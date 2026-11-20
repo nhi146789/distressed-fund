@@ -241,3 +241,39 @@ def test_cap_varies_with_how_the_document_was_negotiated():
     from situations.library import case_ids
     caps = {cap_for(get_case(c).docs) for c in case_ids()}
     assert len(caps) > 1, "every agreement capping savings identically is not a document"
+
+
+# ------------------------------------------- a drill offered where its template is wrong
+#
+# The covenant stub is a leverage schedule: net debt over credit agreement EBITDA, a
+# maximum level stepping down, a cushion in EBITDA. Two names do not have one. Meridian
+# is in Chapter 11 and its covenants are not operative, so the drill built a schedule on
+# the placeholder at 0.00x and divided by it. Tamarind's only financial test is a current
+# ratio, a minimum; the stub told the player to divide net debt by EBITDA and the grader
+# marked the answer against a current ratio of 2.04, so following the sheet's own
+# instructions was wrong. The suite only ever ran the drill on HALC.
+def test_the_covenant_drill_is_not_offered_where_there_is_no_leverage_test():
+    from drills.core import Drill
+    assert COV.why_not(get_case("MERI")), "MERI has no operative covenant to schedule"
+    assert COV.why_not(get_case("TAMA")), "TAMA's test is a current ratio"
+    for cid in ("CALD", "PINE", "HALC", "NRTH"):
+        assert not COV.why_not(get_case(cid)), f"{cid} has a leverage test"
+    assert all(not d.why_not(CASE) for d in __import__("drills").ALL.values())
+    assert Drill.__dataclass_fields__["applies"].default is None
+
+
+def test_where_the_drill_does_not_apply_the_game_says_so_rather_than_exporting(tmp_path,
+                                                                               monkeypatch):
+    import drills.core as core
+    from career import model
+    from web import server
+    monkeypatch.setattr(core, "MODELS_DIR", tmp_path)
+    g = server.Game()
+    r = g.drill("TAMA", "cov", "export")
+    assert not r["ok"] and "current ratio" in r["msg"].lower()
+    assert not list(tmp_path.rglob("*.xlsx")), "a stub was written anyway"
+    assert not g.drill("MERI", "cov", "grade")["ok"]
+    from web.terminal import render
+    import json
+    blob = json.dumps(render(g, "XL", "TAMA"))
+    assert "does not apply" in blob.lower()

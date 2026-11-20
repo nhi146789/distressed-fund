@@ -49,6 +49,13 @@ class Drill:
     checks: Callable        # (situation) -> list[Check]
     unlocks: str | None = None     # a pass counts as having done this research
     minutes: int = 30              # what it should take if you know what you are doing
+    # (situation) -> "" if the drill fits this name, else the reason it does not. A drill
+    # built around one kind of test or one stage must say so rather than hand over a
+    # template that does not describe the company.
+    applies: Callable | None = None
+
+    def why_not(self, s) -> str:
+        return self.applies(s) if self.applies else ""
 
 
 # --------------------------------------------------------------------------- sheet help

@@ -98,6 +98,16 @@ def roll_day(c, hours_per_day: float = 8.0) -> list[str]:
 
 
 
+
+def _signed_money(pnl: float) -> str:
+    """-$0.4M, not $-0.4M."""
+    return f"{'+' if pnl >= 0 else '-'}${abs(pnl):,.1f}M"
+
+
+def _resolved_line(name: str, path_label: str, pnl: float) -> str:
+    # The label is not lower-cased: it carries proper nouns (Fifth Circuit, LME, Chapter 11).
+    return f"{name} resolved \u2014 {path_label}, {_signed_money(pnl)}"
+
 class World:
     def __init__(self, seed: int = 20270111, n_proc: int = 48):
         self.seed, self.n_proc = seed, n_proc
@@ -192,9 +202,7 @@ class World:
         closed = self.resolve_due(c)
         for rec in closed:
             s = self.case(rec["case_id"])
-            sign = "+" if rec["pnl"] >= 0 else ""
-            summary.append(f"{s.name} resolved \u2014 {rec['path_label'].lower()}, "
-                           f"{sign}${rec['pnl']:,.1f}M")
+            summary.append(_resolved_line(s.name, rec["path_label"], rec["pnl"]))
 
         if c.parked():
             summary.append(f"{len(c.parked())} decision{'s' if len(c.parked()) != 1 else ''} "
@@ -235,7 +243,6 @@ class World:
             s = self.case(cid)
             rec = c.book.resolve(cid)
             out.append(rec)
-            sign = "+" if rec["pnl"] >= 0 else ""
 
             # Now the answer is known, so the calls in the memo can be marked. This is
             # the feedback the whole loop exists to deliver, and until it existed the
@@ -256,7 +263,7 @@ class World:
                                   credibility=2 if score >= 60 else -1)
 
             c.post("desk", "Risk", f"{s.name}: {s.hidden.path_label}",
-                   f"{s.hidden.narrative}\n\nYour result: {sign}${rec['pnl']:,.1f}M."
+                   f"{s.hidden.narrative}\n\nYour result: {_signed_money(rec['pnl'])}."
                    f"{verdict_line}\n\n{s.hidden.lesson}", case_id=cid, parked=False)
             c.character.award(xp=60 if rec["pnl"] > 0 else 20,
                               credibility=3 if rec["pnl"] > 0 else -2)

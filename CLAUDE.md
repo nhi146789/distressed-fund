@@ -546,6 +546,71 @@ have — once for a player with every piece of research unlocked and once for a 
 none, across four cases. It cannot be passed by a screen that throws. Both faults
 confirmed by reintroducing them.
 
+### 1.1c-octies-septies The test suite was eating the campaign
+
+**Found by asking "where is my progress".** Vinh had worked Pinewell — screened it,
+worked the industry, called the desk, pulled comps, passed the LTM and three-statement
+drills — and the save held `PINE: ["screened"]`, plus Calderon research he had never
+done and four Calderon comps excluded. His three PINE workbooks had moved into
+`models/archive-20261120-144307/`.
+
+Two tests did it. About a dozen tests built `web.server.Game()` against the **real**
+`data/career.json` and overwrote `knowledge.unlocked` to set up a case; one of them,
+`test_a_comp_can_be_thrown_out_and_the_field_narrows`, then called `exclude_comp`, which
+saves — so every full run replaced the player's research with exactly
+`{"CALD": ["screened", "comps"]}`. And the reset test redirected the save but not
+`MODELS_DIR`, so `Game.reset` archived the player's real workbooks.
+
+**Why nothing caught it:** no test had ever asserted that the suite leaves the player's
+files alone, and each test passed on its own terms. `tests/conftest.py` now redirects the
+save and the models folder for the whole session at import (before `web.server` builds
+its Game), and an autouse session fixture fingerprints every file in `data/` and
+`models/` and fails the run if one changed. Mutation-checked in a throwaway copy: with
+the redirection removed, the guard names the save and every workbook. The campaign was
+restored from the log; the pre-restore save is kept as
+`data/career-before-restore-20261120.json`.
+
+### 1.1c-octies-octies Self-play, November 2026: three more anchor prices and four drill faults
+
+A headless pass rendered every screen for all 54 names, locked and unlocked and at three
+non-zero cycles, walked all six authored cases from screening to debrief, and graded each
+drill's reference model on all 54 names rather than the one the suite used.
+
+- **Three screens still read the anchor price.** `CAP`'s top table (PX, market value)
+  sat directly above an analytics table on the mark — CALD's term loan read 85.2 and
+  90.98/92.48 on one screen. The office board (`state().screen.px`) quoted the anchor.
+  The screening card's *THIS PAPER PAYS* computed its spread at the anchor, and on a name
+  either side of 70 it said "priced to a recovery" about paper trading to maturity
+  (NRTH at +0.5: "no spread" against a real 1,061bp). The existing CAP test asserted the
+  marked price appeared *somewhere* on the screen, which a second copy cannot fail. The
+  new tests assert every printed price is the mark. `capital_structure` takes `book=`.
+- **The waterfall drill's fulcrum check could not be won on 13 names and could be won by
+  typing "e".** It was a substring test either way round, so any fragment of the right
+  name scored; and where the estate covers every claim the answer key was empty and
+  `ok = want and …` was false whatever was typed — Northwind, whose lesson is that
+  distressed is not defaulted, among them. An answer must now identify exactly one claim
+  (full name, two whole words, or initials), and "none"/"equity" is right when nothing is
+  impaired.
+- **The covenant drill was offered where its template is wrong.** It is a leverage
+  schedule. MERI's covenants are not operative (it divided by a 0.00x placeholder) and
+  TAMA's test is a current ratio (the sheet said divide net debt by EBITDA; the grader
+  marked against 2.04). `Drill.applies` now lets a drill decline a name with a reason;
+  `XL`, `ACT` and the server honour it.
+- **A refused SIGN un-parked the solicitation.** `answer()` resolved the inbox message
+  before checking the holding, so selling the loan and typing SIGN left the offer open
+  with nothing parked: the status bar said six days, `MSG` and `ADV` said nothing.
+- **The resolution line** printed `$-0.4M` and lower-cased "LME" and "Fifth Circuit".
+- **A test reference, not the game:** the valuation drill's reference wrote `min(trading)`
+  as the low under a formula of `MIN(trading, precedent)`; on MERI it made low equal high.
+
+**Open, deliberately not fixed:** `credit.recovery.waterfall` pays secured claims of the
+same rank one after another in list order, not pro rata. Only TAMA has two (the double-dip
+loan and the legacy first lien, both rank 2), and its authored outcome — double-dip 100,
+legacy 62 — reconciles only *because* of that ordering. The drill's pari passu check
+therefore marks the engine's own answer wrong on TAMA. The fix is a modelling decision
+about how a double dip is represented (a second claim, or an explicit priority), not a
+one-line change; see §9.
+
 ### 1.1c-septies The office, as a floor
 
 The room was a wall, two small windows, a clock, a rug and five people standing on carpet with no
@@ -875,7 +940,7 @@ economy/      macro_model.py — the OLD macro, for the companies/ universe only
               confused with situations/macro.py, which is the one the game uses. See §9.
 _attic/       code removed from the application but not thrown away, because this project
               is not under version control. Holds the retired Streamlit interface.
-tests/        1,519 tests
+tests/        1,539 tests
 ```
 
 Stack: Python 3.9+, pandas, numpy, pyyaml, openpyxl, pytest. Streamlit and Plotly were
@@ -992,7 +1057,7 @@ Figures used in the cases and in the Library. Do not change these without a sour
 
 ## 8. Verification standard
 
-1,519 tests. New work is not done until they pass. They enforce:
+1,539 tests. New work is not done until they pass. They enforce:
 
 - Income statement, cash flow and balance sheet identities, to within a billionth.
 - Working capital agreeing with itself, which for a long time it did not: on all 54 names
@@ -1126,6 +1191,12 @@ Figures used in the cases and in the Library. Do not change these without a sour
   does not own is refused; and walking to the group under his own steam sets the same flag
   and answers the solicitation it duplicates, so the fee is paid once. Each confirmed by
   reintroducing the bug: six mutations, six failures.
+- The suite never touching the player's own files: every file in `data/` and `models/`
+  is fingerprinted at session start and the run fails if one changed.
+- Every printed price being the mark, not merely the mark appearing somewhere: CAP's
+  table, the office board and the screening card's spread, each at non-zero cycles.
+- A fulcrum answer identifying exactly one claim, and "none" being right on an estate
+  that covers every claim; a drill declining a name its template does not describe.
 - The career rules, as rules rather than as documentation: a long absence is capped, a
   decision parks rather than expiring, one day cannot cover one name, an access gate
   refuses without blocking the work, the committee sends back thin work and cannot be
@@ -1143,6 +1214,7 @@ is not verification.
 |---|---|
 | Alternate endings per authored case | Next priority. Each of the six is hardwired to one resolution, so replay is memorised. The 48 generated names cover for this in the meantime: they are not memorised because there are too many. |
 | ~~Deadlines that park~~ | **Done, 19 Nov 2026.** One offer, deliberately: the Halcyon consent solicitation, on the two-clock design in §1.1c-octies-bis. The mechanism is general — `career/decisions.py` takes an `Offer` with a tranche, a desk-day deadline and a decay ladder — so the remaining five cases are content rather than engine: PINE a restructuring support agreement, TAMA the exchange offer, MERI a plan vote or a DIP objection, CALD the non-pro-rata exchange, NRTH a refinancing tender where declining is probably right. Each needs terms that are genuinely two-sided; an offer always worth taking is a button with a countdown on it. |
+| Pari passu between secured claims of one rank | `waterfall` pays them in list order. Only TAMA is affected and its double-dip lesson currently rests on that ordering, so the waterfall drill cannot be scored in full there. Needs a decision on how a double dip is modelled — a guarantee claim alongside the direct one is the faithful version — and then TAMA's outcome re-reconciled. |
 | The axe sheet | A Street-gated action revealing who holds each tranche. The data is already in `Tranche.note`; the action is not written. |
 
 | More drills | Five exist. An LBO returns model and a basket-capacity model are the obvious next two; each is one file in `drills/` following the same shape. |

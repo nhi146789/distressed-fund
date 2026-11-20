@@ -233,6 +233,11 @@ def _solve_wf(s, ev=None):
     return out, (str(fulc.index[0]) if not fulc.empty else ""), g_ev, cash
 
 
+def _answer(fulc):
+    """What a correct player types: the claim, or that there is none."""
+    return fulc or "none"
+
+
 def _write_wf(tmp, s, lines, fulcrum, ev, cash, formulas=True, admin=None, avail=None):
     wb = WF.build(s)
     ws = wb[WF.sheet]
@@ -531,3 +536,45 @@ def test_both_drills_hand_over_working_capital_the_same_way():
                 f"move of {y.delta_nwc:+.1f} should read as "
                 f"{'negative' if y.delta_nwc > 0 else 'positive'}, the way fin and the "
                 f"filing do")
+
+
+# ------------------------------------------------- the fulcrum answer, both ways it broke
+#
+# The fulcrum check was `said in want or want in said`, on lower-cased strings. Two
+# failures followed. A fragment matched: on CALD, "e" and "Loan" are both substrings of
+# "Term Loan B", and each earned the full twelve marks. And where the estate covers every
+# claim there is no fulcrum, `want` was empty, `ok = want and ...` was falsy whatever was
+# typed, and the mark could not be earned at all — on thirteen names, Northwind among them,
+# whose whole lesson is that distressed is not defaulted. Both were reachable only by a
+# player running the drill on a case other than the one the suite tested.
+@pytest.mark.parametrize("said", ["e", "Loan", "Term", "n"])
+def test_a_fragment_of_a_name_is_not_a_fulcrum(tmp_path, said):
+    lines, fulc, ev, cash = _solve_wf(CASE)
+    assert fulc == "Term Loan B"
+    m = {x.key: x for x in grade(WF, CASE, _write_wf(tmp_path, CASE, lines, said, ev, cash)).marks}
+    assert not m["fulc"].ok, f"{said!r} was accepted as the fulcrum"
+
+
+@pytest.mark.parametrize("said", ["Term Loan B", "term loan b", "TLB", "Term Loan"])
+def test_the_fulcrum_can_be_named_the_way_an_analyst_names_it(tmp_path, said):
+    lines, fulc, ev, cash = _solve_wf(CASE)
+    m = {x.key: x for x in grade(WF, CASE, _write_wf(tmp_path, CASE, lines, said, ev, cash)).marks}
+    assert m["fulc"].ok, f"{said!r} refused: {m['fulc'].detail}"
+
+
+def test_when_every_claim_is_paid_the_right_answer_is_that_there_is_none(tmp_path):
+    s = get_case("NRTH")
+    lines, fulc, ev, cash = _solve_wf(s)
+    assert fulc == "", "NRTH is meant to be covered at this value; pick another case"
+    for said in ("None", "equity", "no fulcrum", "n/a"):
+        m = {x.key: x for x in grade(WF, s, _write_wf(tmp_path, s, lines, said, ev, cash)).marks}
+        assert m["fulc"].ok, f"{said!r} on a covered estate: {m['fulc'].detail}"
+    m = {x.key: x for x in grade(WF, s, _write_wf(tmp_path, s, lines, s.tranches[-1].name,
+                                                  ev, cash)).marks}
+    assert not m["fulc"].ok, "naming a tranche that is paid in full is still wrong"
+
+
+def test_none_is_wrong_when_something_is_impaired(tmp_path):
+    lines, fulc, ev, cash = _solve_wf(CASE)
+    m = {x.key: x for x in grade(WF, CASE, _write_wf(tmp_path, CASE, lines, "none", ev, cash)).marks}
+    assert not m["fulc"].ok

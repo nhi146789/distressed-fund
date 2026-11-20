@@ -173,10 +173,30 @@ def checks(s) -> list[Check]:
     ]
 
 
+def _applies(s) -> str:
+    """The stub is a leverage schedule. Where the company has none, say why, do not export.
+
+    Meridian is in Chapter 11 and its covenants are superseded, so there is nothing to
+    test. Tamarind's only financial test is a current ratio, a minimum, which this
+    template does not describe — the sheet would have told the player to divide net debt
+    by EBITDA and then marked them against a current ratio.
+    """
+    cov = _primary(s)
+    if cov.key == "default":
+        return ("Does not apply: the company is in default or a proceeding and its "
+                "financial covenants are no longer operative. There is nothing to test.")
+    if not cov.metric.endswith("leverage"):
+        return (f"Does not apply: the financial test here is a {cov.name.lower()} "
+                f"({cov.metric.replace('_', ' ')}), not a leverage maintenance test, and "
+                f"this schedule is built for leverage. Read it on COV instead.")
+    return ""
+
+
 DRILL = Drill(key="cov", name="Covenant compliance schedule", sheet=SHEET,
               blurb="Build the compliance schedule across five trailing-twelve-month test "
                     "dates. Credit agreement EBITDA first — including the cap on unrealised "
                     "savings, which is a share of the number it is part of and therefore "
                     "circular. Then the test, with the step-downs, and the cushion in EBITDA "
                     "terms. Figures come from the filings and the debt note.",
-              build=build, checks=checks, unlocks="capstruct", minutes=40)
+              build=build, checks=checks, unlocks="capstruct", minutes=40,
+              applies=_applies)

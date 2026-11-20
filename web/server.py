@@ -163,7 +163,9 @@ class Game:
             s = w.case(l.case_id)
             screen.append({
                 "id": s.id, "name": s.name, "sector": s.sector, "stage": s.stage,
-                "px": round(min(t.mid for t in s.tranches), 1),
+                # Marked, as every price must be: the board is the first place a price
+                # is seen and it was the last still reading the case author's anchor.
+                "px": round(min(sum(c.book.quote(s, t.id)) / 2 for t in s.tranches), 1),
                 "done": sum(1 for k in RESEARCH if c.knowledge.has(s.id, k)),
                 "approved": c.ic_approved.get(s.id),
                 "authored": l.authored,
@@ -356,6 +358,8 @@ class Game:
         s = self.world.case(case_id)
         if d is None:
             return {"ok": False, "msg": f"No drill {key!r}."}
+        if d.why_not(s):
+            return {"ok": False, "msg": d.why_not(s)}
         if action == "export":
             p = xl_export(d, s)
             return {"ok": True, "msg": f"Written to models/{p.name}. Build it in Excel, "

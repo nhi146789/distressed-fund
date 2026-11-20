@@ -332,3 +332,17 @@ def test_the_decision_layer_never_computes_an_answer():
     for forbidden in ("final_prices", "recovery", "waterfall", "ev_at_resolution",
                       "fulcrum", "hidden"):
         assert forbidden not in src, f"the decision layer must not reach {forbidden}"
+
+
+def test_a_refused_signature_leaves_the_decision_parked(held):
+    """`answer` used to un-park the message before it checked the holding. Sell the loan,
+    type SIGN, and the refusal left the offer open with nothing parked: the status bar
+    still showed six days left while MSG and the end of ADV said nothing was waiting."""
+    assert len(held.parked()) == 1
+    held.book.execute("HALC", "HALC_TL", "sell", 25.0)
+    r = dec.answer(held, KEY, "sign")
+    assert not r.ok
+    assert dec.live(held), "the offer is still open"
+    assert len(held.parked()) == 1, "and so it must still be waiting in the inbox"
+    assert dec.answer(held, KEY, "decline").ok
+    assert not held.parked()

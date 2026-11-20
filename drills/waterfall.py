@@ -82,6 +82,36 @@ def build(s) -> Workbook:
     return wb
 
 
+NO_FULCRUM = "<none>"
+_NONE_WORDS = {"none", "equity", "no fulcrum", "n/a", "na", "nothing", "no one", "-"}
+
+
+def _words(text: str) -> list[str]:
+    return [w for w in "".join(ch if ch.isalnum() or ch in ".%" else " "
+                               for ch in text.lower()).split() if w]
+
+
+def _which_claim(said: str, names: list[str]) -> str | None:
+    """The one claim an answer identifies, NO_FULCRUM, or None if it is not one claim.
+
+    It used to be a substring test either way round, so a single letter that appears in
+    the right name scored the mark. An answer now has to point at exactly one claim: its
+    full name, two or more of its whole words, or its initials ("TLB").
+    """
+    s = said.strip().lower()
+    if s in _NONE_WORDS:
+        return NO_FULCRUM
+    sw = _words(said)
+    hits = []
+    for n in names:
+        nw = _words(n)
+        initials = "".join(w[0] for w in nw)
+        if (sw == nw or (len(sw) >= 2 and all(w in nw for w in sw))
+                or (len(sw) == 1 and len(sw[0]) >= 2 and sw[0] == initials)):
+            hits.append(n)
+    return hits[0] if len(hits) == 1 else None
+
+
 def _expected(s, ev, cash, admin_pct, coll_share):
     """The same arithmetic the engine runs, so the grade is reproducible, not asserted."""
     from credit.recovery import Claim, waterfall
@@ -229,8 +259,18 @@ def checks(s) -> list[Check]:
         said = str(g.forms.cell(row=last + 2, column=3).value or "").strip()
         if not said:
             return False, "no fulcrum named"
-        ok = want and (said.lower() in want.lower() or want.lower() in said.lower())
-        return bool(ok), ("the fulcrum is right" if ok else f"you said {said!r}")
+        named = _which_claim(said, [n for n, _, _, _ in cl])
+        if not want:
+            # Every claim is paid in full. There is no fulcrum, and saying so is the answer.
+            ok = named == NO_FULCRUM
+            return ok, ("right: every claim is covered, the equity takes the residual"
+                        if ok else "every claim is paid in full at this value — "
+                                   "there is no fulcrum")
+        if named is None:
+            return False, (f"{said!r} does not identify one claim. Use its name, or "
+                           f"enough of it that only one claim fits")
+        ok = named == want
+        return ok, ("the fulcrum is right" if ok else f"you said {said!r}")
 
     def formulas(g):
         hit, n = g.all_built(rows, [COL_PAID, COL_PCT])

@@ -329,6 +329,13 @@ def answer(c, key: str, choice: str) -> Outcome:
     face = held_face(c, o)
     t = tier_now(c, o, p)
     elapsed = days_elapsed(c, p)
+    # Refuse before touching anything. This check once sat after the inbox message had
+    # been un-parked, so a refused signature left the offer open and nothing waiting.
+    if choice == "sign" and face <= 0:
+        return Outcome(False, "Nothing to consent with",
+                       "You hold none of the affected loans. A consent is an exercise of "
+                       "a right attached to the paper, so there is nothing for you to "
+                       "sign. Buy the loan or decline.")
     p.answer, p.face = choice, face
     p.answered_world, p.answered_desk = c.clock.world_day, c.clock.desk_day
 
@@ -338,13 +345,6 @@ def answer(c, key: str, choice: str) -> Outcome:
 
     notes: list[str] = []
     if choice == "sign":
-        if face <= 0:
-            p.answer = ""
-            _store(c, ps)
-            return Outcome(False, "Nothing to consent with",
-                           "You hold none of the affected loans. A consent is an exercise of "
-                           "a right attached to the paper, so there is nothing for you to "
-                           "sign. Buy the loan or decline.")
         fee = round(face * t.fee_bp / 10_000.0, 3)
         p.fee_bp, p.fee_cash = t.fee_bp, fee
         c.book.cash += fee

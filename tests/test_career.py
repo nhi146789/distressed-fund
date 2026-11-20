@@ -714,3 +714,14 @@ def test_an_excluded_set_survives_a_save():
     d = Career().to_dict()
     d.pop("excluded")
     assert Career.from_dict(d).excluded == {}, "a save written before this still loads"
+
+
+def test_a_resolution_line_reads_like_money_and_keeps_its_proper_nouns():
+    """It printed "$-0.4M" and lower-cased the path label into "after the lme" and "the
+    fifth circuit"."""
+    from career.world import _signed_money, _resolved_line
+    assert _signed_money(-0.391) == "-$0.4M"
+    assert _signed_money(0.07) == "+$0.1M"
+    line = _resolved_line("Halcyon Software Group",
+                          "Non-pro-rata uptier, then litigation in the Fifth Circuit", -0.37)
+    assert "Fifth Circuit" in line and "-$0.4M" in line and "$-" not in line

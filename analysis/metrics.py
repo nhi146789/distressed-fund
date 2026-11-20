@@ -103,8 +103,21 @@ def maturity_ladder(s: Situation) -> pd.DataFrame:
 
 # --------------------------------------------------------------- Step 3(c) capital structure
 def capital_structure(s: Situation, ebitda: float | None = None, capitalise_leases: bool = False,
-                      lease_multiple: float = 8.0, include_factoring: bool = False) -> pd.DataFrame:
-    """Gatto's capital structure table: cumulative leverage through each tranche."""
+                      lease_multiple: float = 8.0, include_factoring: bool = False,
+                      book=None) -> pd.DataFrame:
+    """Gatto's capital structure table: cumulative leverage through each tranche.
+
+    Pass the book and each tranche is priced at its marked mid, the price the order
+    ticket fills at. Without it the authored anchor is used. CAP once called this without
+    the book, so its top table printed the anchor directly above an analytics table that
+    printed the mark: two prices for one tranche on one screen.
+    """
+    def px(t):
+        if book is None:
+            return t.mid
+        lo, hi = book.quote(s, t.id)
+        return (lo + hi) / 2
+
     e = ebitda if ebitda is not None else s.ltm.adjusted_ebitda
     y = s.ltm
     eff_e = e + (y.rent if capitalise_leases else 0.0)
@@ -117,7 +130,7 @@ def capital_structure(s: Situation, ebitda: float | None = None, capitalise_leas
     for t in s.tranches:
         cum += t.amount
         rows.append({"Tranche": t.name, "Amount $M": t.amount, "Cumulative $M": cum,
-                     "Price": t.mid, "Market value $M": t.amount * t.mid / 100,
+                     "Price": px(t), "Market value $M": t.amount * px(t) / 100,
                      "Leverage through": cum / eff_e if eff_e > 0 else 99.0})
     if capitalise_leases and y.rent:
         cum += lease_multiple * y.rent

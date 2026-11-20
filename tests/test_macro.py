@@ -312,3 +312,62 @@ def test_the_cheapest_paper_is_cheapest_at_today_s_price():
     s = g.world.case("CALD")
     cheap = _cheapest(g, s)
     assert _px(g, s, cheap.id)[0] == min(_px(g, s, t.id)[0] for t in s.tranches)
+
+
+# ------------------------------------------- every price on a screen, not just one of them
+#
+# The CAP test above asserts the marked price appears *somewhere* on the screen. The
+# analytics table satisfied it, while the table directly above it printed the author's
+# anchor for the same tranche: at a cycle of +0.37 CALD's term loan read 85.2 in one table
+# and 90.98/92.48 in the next. A test for presence cannot catch a second copy. These
+# assert that every printed price is the mark, which is the property that matters.
+@pytest.mark.parametrize("cycle", [-0.6, 0.5])
+def test_every_price_on_the_capital_structure_is_the_marked_price(cycle):
+    from web.terminal import _pxmid, render
+    g = _at_cycle(cycle)
+    s = g.world.case("CALD")
+    top = _rows(render(g, "CAP", "CALD"))[0]
+    by_name = {str(r[0][0]): r for r in top["rows"]}
+    for t in s.tranches:
+        row = by_name[t.name[:30]]
+        mid = _pxmid(g, s, t.id)
+        assert float(row[3][0]) == pytest.approx(mid, abs=0.051), (
+            f"{t.name}: CAP prints {row[3][0]} and the book marks {mid:.2f}")
+        assert float(row[4][0].replace(",", "")) == pytest.approx(
+            t.amount * mid / 100, abs=0.51), f"{t.name}: market value off the anchor"
+
+
+@pytest.mark.parametrize("cycle", [-0.6, 0.5])
+def test_the_office_board_quotes_the_marked_price(cycle):
+    from web.terminal import _pxmid
+    g = _at_cycle(cycle)
+    for row in g.state()["screen"]:
+        s = g.world.case(row["id"])
+        want = min(_pxmid(g, s, t.id) for t in s.tranches)
+        assert row["px"] == pytest.approx(round(want, 1), abs=0.051), (
+            f"{row['id']}: the board shows {row['px']}, the book marks {want:.2f}")
+
+
+@pytest.mark.parametrize("cycle", [0.3, 0.5])
+def test_the_cohort_spread_is_what_the_quoted_price_pays(cycle):
+    """'THIS PAPER PAYS' sat two rows below a marked price and was computed on the anchor."""
+    from credit.bondmath import tranche_analytics, yield_is_meaningful
+    from web.terminal import _cheapest, _pxmid, render
+    g = _at_cycle(cycle)
+    hits = 0
+    for cid in ("NRTH", "HALC", "CALD", "PINE"):
+        g.career.knowledge.unlock(cid, "screened")
+        s = g.world.case(cid)
+        cheap = _cheapest(g, s)
+        m = g.career.book.macro
+        marked = tranche_analytics(cheap, price=_pxmid(g, s, cheap.id), macro=m)
+        anchor = tranche_analytics(cheap, macro=m)
+        if not yield_is_meaningful(marked) or abs(marked.spread_bp - anchor.spread_bp) < 5:
+            continue
+        hits += 1
+        cards = [c for b in render(g, "DES", cid)["blocks"] if b["type"] == "readout"
+                 for c in b["cards"]]
+        pays = next(c for c in cards if c["label"] == "THIS PAPER PAYS")
+        assert pays["value"] == f"{marked.spread_bp:,.0f}bp", (
+            f"{cid}: card says {pays['value']}, the quoted price pays {marked.spread_bp:,.0f}bp")
+    assert hits, "no case where the anchor and the mark give different spreads; widen the cycle"

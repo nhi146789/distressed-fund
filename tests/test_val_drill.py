@@ -95,7 +95,10 @@ def _fill(s, path, break_: str | None = None):
                       ("f_plo", min(prec)), ("f_phi", max(prec))):
         put(R[key], 3, mult * e, f"={_ref(R['yours'], 3)}*{mult}")
 
-    lo, hi = min(trade) * e, max(prec + trade) * e
+    # The formula written below is MIN of both lows, so the value must be too. Using the
+    # trading low alone disagreed with it wherever a precedent sat below every trading
+    # comp, and on MERI made the low equal the high.
+    lo, hi = min(prec + trade) * e, max(prec + trade) * e
     if break_ == "range_too_wide":
         lo, hi = lo * 0.45, hi * 1.9
     put(R["r_lo"], 3, lo, f"=MIN({_ref(R['f_tlo'],3)},{_ref(R['f_plo'],3)})")

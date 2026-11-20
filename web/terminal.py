@@ -253,7 +253,11 @@ def _cohort_block(g, s, cheap):
         card("WHAT THAT PAYS", f"{cohort:,.0f}bp", "m",
              f"across the market this week \u00b7 {word.lower()}"),
     ]
-    a = tranche_analytics(cheap, macro=m)
+    # At the marked price, not the anchor. Left to its default this computed the spread
+    # on the author's price two rows below a card quoting the market's, and on a name
+    # sitting either side of seventy cents it could say "priced to a recovery" about
+    # paper the market was pricing to maturity.
+    a = tranche_analytics(cheap, price=_pxmid(g, s, cheap.id), macro=m)
     if yield_is_meaningful(a):
         gap = a.spread_bp - cohort
         cards.append(card("THIS PAPER PAYS", f"{a.spread_bp:,.0f}bp",
@@ -406,7 +410,7 @@ def scr_cap(g, s):
     if not g.career.knowledge.has(s.id, "capstruct"):
         return _locked("CAP", s, "Map the capital structure at your desk first. "
                                  "1.5 hours. Until then this screen is a price and nothing else.")
-    cs = capital_structure(s)
+    cs = capital_structure(s, book=g.career.book)
     rows = []
     for _, r in cs.iterrows():
         rows.append([[str(r["Tranche"])[:30], "w"],
@@ -525,7 +529,7 @@ def _act_drills(g, s):
     done = c.drills.get(s.id, {})
     rows = []
     for i, (key, d) in enumerate(ALL.items(), 1):
-        if not d.unlocks:
+        if not d.unlocks or d.why_not(s):
             continue
         have = c.knowledge.has(s.id, d.unlocks)
         passed = bool(done.get(key, {}).get("passed"))
@@ -1853,7 +1857,9 @@ def scr_xl(g, s):
     for i, (key, d) in enumerate(DRILLS.items(), 1):
         rec = done.get(key, {})
         p = path_for(s, d)
-        if rec.get("passed"):
+        if d.why_not(s):
+            status, cl = "does not apply", "m"
+        elif rec.get("passed"):
             status, cl = f"PASSED {rec['pct']}%", "g"
         elif rec:
             status, cl = f"{rec['pct']}% \u2014 {rec.get('attempts', 1)} attempt"\
@@ -1865,9 +1871,12 @@ def scr_xl(g, s):
         rows.append([[str(i), "k"], [d.name[:44], "w"], [f"{d.minutes}m", "m"],
                      [d.unlocks or "\u2014", "m"], [status, cl]])
     last = max((r.get("day", -1) for r in done.values()), default=-1)
+    skipped = [note(f"{d.name} \u2014 {d.why_not(s)}") for d in DRILLS.values()
+               if d.why_not(s)]
     return {"title": f"{s.id} XL \u00b7 MODELLING DRILLS", "sub": s.name, "blocks": [
         table([col("#", "l", 4), col("MODEL", "l", 45), col("TARGET", "r", 8),
                col("UNLOCKS", "l", 11), col("LAST RESULT", "l", 26)], rows),
+    ] + skipped + [
         note("XL 1 writes the stub to the models folder beside the game. Build it in "
              "Excel, save it there under the same name, then GRADE 1."),
         rule(), head("HOW IT IS MARKED"),
