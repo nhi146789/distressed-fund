@@ -1,0 +1,647 @@
+"""A thin HTTP layer over the engine, for the pixel front end.
+
+This exists so the office can be drawn on a canvas instead of assembled out of Streamlit
+widgets. It adds no behaviour: every decision is still taken by `career.actions.do`, every
+number still comes out of `analysis` and `credit`, and the save file is the same one the
+Streamlit app reads, so a career started in either is continued in the other.
+
+Standard library only, deliberately. A prototype that needs `pip install` before it runs is
+a prototype that does not get run.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import threading
+import time
+from datetime import date
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT.parent))
+
+try:                                                             # noqa: E402
+    from career.actions import ACTIONS, RESEARCH, do, offers
+    from career.model import Career
+    from career.world import World
+    from situations.library import register
+    from drills import ALL as DRILLS
+    from drills.core import export as xl_export, grade as xl_grade, path_for
+    from career.judgement import CONFIDENCES, Calls, LME_KEYS, mark, review
+    from web import terminal as TERM
+except ImportError as e:
+    print(f"\n  The engine will not import: {e}\n"
+          "\n  This almost always means the wrong Python. The engine needs numpy and"
+          "\n  pandas, which live in the project's own .venv, not in the system Python."
+          "\n  Start it with play.command, which activates that environment, or:"
+          "\n"
+          "\n      cd ~/Documents/DistressedFund"
+          "\n      source .venv/bin/activate"
+          "\n      python web/server.py"
+          "\n\n  Nothing was started.\n", file=sys.stderr)
+    raise SystemExit(1)
+
+N_PROCEDURAL = 48
+
+# Where in the office each verb happens. The room is the action list, laid out in space:
+# walking to the filing cabinet to read a credit agreement is the same decision as clicking
+# a button, and the point of the prototype is to find out whether it feels different.
+STATIONS = [
+    {"key": "board",     "name": "Screen",        "sub": "what is being shown today",
+     "x": 56,  "y": 118, "kind": "board",   "actions": []},
+    {"key": "research",  "name": "Research",      "sub": "industry and comparables",
+     "x": 150, "y": 118, "kind": "shelf",   "actions": ["industry", "comps"]},
+    {"key": "legal",     "name": "Documents",     "sub": "credit agreements, counsel",
+     "x": 214, "y": 118, "kind": "cabinet", "actions": ["docs", "call_counsel"]},
+    {"key": "boardroom", "name": "Committee",     "sub": "they approve the size",
+     "x": 286, "y": 118, "kind": "door",    "actions": ["ic"]},
+    {"key": "group",     "name": "Group",         "sub": "restricted, if they have you",
+     "x": 348, "y": 118, "kind": "door",    "actions": ["join_group", "hearing"]},
+    {"key": "desk",      "name": "Your desk",     "sub": "filings, the model, the memo",
+     "x": 56,  "y": 206, "kind": "desk",
+     "actions": ["screen", "filings", "capstruct", "model", "memo"]},
+    {"key": "phones",    "name": "Dealers",       "sub": "the street, and lender calls",
+     "x": 310, "y": 206, "kind": "phones",  "actions": ["call_sellside", "call_in"]},
+    {"key": "exit",      "name": "Go home",       "sub": "end the day",
+     "x": 410, "y": 118, "kind": "exit",    "actions": []},
+]
+STATION_OF = {k: s["key"] for s in STATIONS for k in s["actions"]}
+
+# The floor around you. Scenery, every one of them: nothing here decides anything, which
+# is the rule the whole career layer is built on. They have desks because an analyst who
+# is the only person on the floor with a monitor is not on a floor, they are in a room.
+#
+# `seat` is which way the desk faces — 'n' means the monitor is at the back of the desk
+# and the person sits in front of it, facing you.
+NPCS = [
+    {"x": 146, "y": 172, "shirt": "#3f6cc0", "hair": "#2b1d14",
+     "name": "Marcus", "role": "trading"},
+    {"x": 228, "y": 172, "shirt": "#4c9e74", "hair": "#4a3a28",
+     "name": "Hana", "role": "legal"},
+    {"x": 146, "y": 236, "shirt": "#8a5fc0", "hair": "#1d1510",
+     "name": "Tom", "role": "analyst"},
+    {"x": 228, "y": 236, "shirt": "#c08a3f", "hair": "#5a3b1e",
+     "name": "Ade", "role": "research"},
+]
+
+# The corner office, and the person in it. You do not interact with her yet; she is here
+# because a floor without somebody who outranks everyone on it reads as a co-working
+# space, and because the committee she chairs is already a door on this floor.
+BOSS = {"x": 412, "y": 182, "shirt": "#1f2f52", "hair": "#2b2118",
+        "name": "Elena Vasquez", "role": "Managing Director"}
+
+
+class Game:
+    """One career, one world, loaded once and saved after anything that changes it."""
+
+    def __init__(self) -> None:
+        self._boot()
+
+    def _boot(self) -> None:
+        """Load the save, or start a campaign if there is none. Used by reset too."""
+        self.world = World(n_proc=N_PROCEDURAL)
+        register(self.world.case(l.case_id) for l in self.world.schedule())
+        self.caught_up: list[str] = []
+        self.last_marks: dict[str, list] = {}
+        self.career = Career.load()
+        today = date.today()
+        if self.career is None:
+            self.career = Career()
+            self.career.clock.ensure_started(today)
+            self.world.open_campaign(self.career)
+        else:
+            days = self.career.clock.catch_up(today)
+            if days:
+                self.caught_up = self.world.catch_up(self.career, days)
+        # Mark the book to the cycle the campaign is actually in, before anything reads
+        # a price. Derived from the week, so this is correct on a fresh campaign, on a
+        # load, and after a catch-up.
+        self.world.mark_book(self.career)
+        self.career.save()
+        live = self.world.live(self.career.clock.world_day)
+        self.current = (self.career.covered[-1] if self.career.covered
+                        else (live[0].case_id if live else None))
+
+    def reset(self, confirmed: bool) -> dict:
+        """Start again. The old campaign is archived, never deleted.
+
+        Two steps on purpose. The first reports what is about to be lost, because the
+        record is the whole point of a career layer and a single mistyped word should
+        not end one. The second does it, and says where the old save went so it can be
+        brought back by renaming it.
+        """
+        if not confirmed:
+            return {"ok": False, "msg": "Type RESET CONFIRM to start again.",
+                    "state": self.state()}
+        from datetime import datetime
+        from drills.core import archive_models
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        dest = Career.archive(stamp=stamp)
+        # The workbooks go with the save. Left in place, a model completed in the old
+        # campaign still grades in the new one, which would make the reset cosmetic.
+        books = archive_models(stamp)
+        self._boot()
+        where = dest.name if dest else "nothing to archive"
+        msg = (f"New campaign. The old one is kept as {where} — rename it to "
+               f"career.json to bring it back.")
+        if books:
+            msg += (f" {books} graded workbook{'s' if books != 1 else ''} moved to "
+                    f"models/archive-{stamp}.")
+        return {"ok": True, "archived": where, "workbooks": books,
+                "msg": msg, "state": self.state()}
+
+    # ---- views
+    def state(self) -> dict:
+        c, w = self.career, self.world
+        ch = c.character
+        nxt = ch.next_rank
+        screen = []
+        for l in w.live(c.clock.world_day):
+            s = w.case(l.case_id)
+            screen.append({
+                "id": s.id, "name": s.name, "sector": s.sector, "stage": s.stage,
+                "px": round(min(t.mid for t in s.tranches), 1),
+                "done": sum(1 for k in RESEARCH if c.knowledge.has(s.id, k)),
+                "approved": c.ic_approved.get(s.id),
+                "authored": l.authored,
+                "screened": c.knowledge.has(s.id, "screened")})
+        screen.sort(key=lambda r: (-r["done"], r["px"]))
+        if self.current not in {r["id"] for r in screen} and screen:
+            self.current = screen[0]["id"]
+        return {
+            "name": ch.name,
+            "day": c.clock.world_day, "date": c.clock.world_date().strftime("%a %d %b %Y"),
+            "hours": round(c.clock.hours_left, 2), "hours_max": ch.hours_per_day,
+            "rank": ch.rank, "xp": ch.xp,
+            "next_rank": list(nxt) if nxt else None, "progress": round(ch.progress(), 3),
+            "capital": ch.capital, "standing": ch.standing, "street": ch.street,
+            "credibility": ch.credibility,
+            "unread": len(c.unread()), "parked": len(c.parked()),
+            "desk_day": c.clock.desk_day, "decision": self._decision_badge(),
+            "caught_up": self.caught_up, "screen": screen, "current": self.current,
+            "ticker": self.ticker(), "stations": STATIONS, "npcs": NPCS, "boss": BOSS,
+        }
+
+    def ticker(self) -> list[str]:
+        c, w = self.career, self.world
+        out = []
+        for m in reversed(c.inbox[-30:]):
+            if m.kind in ("news", "desk"):
+                out.append(f"{m.sender.upper()}  {m.subject}")
+            if len(out) >= 8:
+                break
+        if not out:
+            out = ["DESK   Paper is being shown. Screen a name to begin."]
+        return out
+
+    def case(self, case_id: str) -> dict:
+        c, w = self.career, self.world
+        s = w.case(case_id)
+        offs = {o.action.key: o for o in offers(c, case_id, s.stage)}
+        by_station: dict[str, list] = {st["key"]: [] for st in STATIONS}
+        for a in ACTIONS:
+            o = offs.get(a.key)
+            if o is None:
+                continue
+            by_station[STATION_OF[a.key]].append({
+                "key": a.key, "label": a.label, "hours": a.hours, "blurb": a.blurb,
+                "available": o.available, "reason": o.reason})
+        return {
+            "id": s.id, "name": s.name, "sector": s.sector, "stage": s.stage,
+            "one_liner": s.one_liner, "as_of": s.as_of,
+            "done": [k for k in RESEARCH if c.knowledge.has(case_id, k)],
+            "research": list(RESEARCH),
+            "approved": c.ic_approved.get(case_id),
+            "by_station": by_station}
+
+    # ---- changes
+    def act(self, case_id: str, key: str) -> dict:
+        s = self.world.case(case_id)
+        r = do(self.career, case_id, s.name, key, s.stage)
+        if r.ok and key == "join_group":
+            self.career.log.append(f"d{self.career.clock.world_day}: restricted on {case_id}")
+        self.career.save()
+        self.caught_up = []
+        return {"ok": r.ok, "headline": r.headline, "detail": r.detail,
+                "notes": r.notes, "approved": r.approved}
+
+    def advance(self, days: int) -> dict:
+        self.caught_up = self.world.advance(self.career, days)
+        self.career.save()
+        return {"caught_up": self.caught_up, "days": days}
+
+    def end_day(self) -> dict:
+        from career.world import roll_day
+        c = self.career
+        notes = roll_day(c, c.character.hours_per_day)
+        self.caught_up = notes + self.world.catch_up(c, 1)
+        c.save()
+        return {"caught_up": self.caught_up}
+
+    def work_late(self) -> dict:
+        """Four more hours tonight. Two a week, and they are what burnout is made of."""
+        c = self.career
+        ok, msg = c.week.work_late(c.clock.world_day)
+        if ok:
+            from career.week import HOURS_PER_DAY
+            c.clock.hours_left = round(min(HOURS_PER_DAY + 4.0, c.week.hours_left), 2)
+            c.save()
+        return {"ok": ok, "msg": msg, "state": self.state()}
+
+    def _decision_badge(self) -> dict | None:
+        """The most urgent decision waiting, for the status bar.
+
+        A clock the player cannot see is not a deadline. This is the only place in the
+        interface allowed to interrupt them about one, and it says the number that
+        matters: working days, not calendar days.
+        """
+        from career import decisions as dec
+        waiting = dec.live(self.career)
+        if not waiting:
+            return None
+        o, p = min(waiting, key=lambda pair: dec.desk_days_left(
+            self.career, pair[0], pair[1]))
+        return {"case": o.case_id, "left": dec.desk_days_left(self.career, o, p),
+                "fee": dec.tier_now(self.career, o, p).label}
+
+    def decide(self, choice: str, key: str = "") -> dict:
+        """Answer the decision in front of you. Costs no hours: deciding is not research.
+
+        No case id is needed. A solicitation is addressed to you, not to a screen, and
+        there is at most a handful open at once, so the oldest unanswered one is the one
+        SIGN and DECLINE mean unless a key is given.
+        """
+        from career import decisions as dec
+        c = self.career
+        waiting = dec.live(c)
+        if not waiting:
+            return {"ok": False, "msg": "Nothing is waiting on you.",
+                    "state": self.state()}
+        if key:
+            pick = next((pair for pair in waiting if pair[0].key == key), None)
+            if pick is None:
+                return {"ok": False, "msg": f"No open decision called {key}.",
+                        "state": self.state()}
+        else:
+            pick = waiting[0]
+        r = dec.answer(c, pick[0].key, choice)
+        c.save()
+        return {"ok": r.ok, "msg": r.headline + (" \u2014 " + r.detail.split("\n")[0]
+                                                 if r.detail else ""),
+                "headline": r.headline, "detail": r.detail, "notes": r.notes,
+                "state": self.state()}
+
+    def exclude_comp(self, case_id: str, n: int) -> dict:
+        """Throw a comparable out of the set, or put it back.
+
+        The set a case hands you always contains at least one name that is not a fair
+        comparison, and the note says so. Saying so and acting on it were two different
+        things until now: the football field used every comp in the list whatever the
+        note underneath it read.
+        """
+        c = self.career
+        s = self.world.case(case_id)
+        if not 1 <= n <= len(s.comps):
+            return {"ok": False, "msg": f"There are {len(s.comps)} comparables. EX 1 to "
+                                        f"EX {len(s.comps)}."}
+        name = s.comps[n - 1].name
+        out = list(c.excluded.get(case_id, []))
+        if name in out:
+            out.remove(name)
+            msg = f"{name} is back in the set."
+        else:
+            out.append(name)
+            msg = f"{name} is out of the set. The field is redrawn without it."
+        if len(out) >= len(s.comps):
+            return {"ok": False, "msg": "You cannot throw out every comparable. A field "
+                                        "with nothing in it is not a view."}
+        c.excluded[case_id] = out
+        c.save()
+        return {"ok": True, "msg": msg, "state": self.state()}
+
+    def trade(self, case_id: str, tranche_id: str, side: str, size: float) -> dict:
+        c = self.career
+        approved = c.ic_approved.get(case_id)
+        if not approved:
+            return {"ok": False, "msg": "The committee has not approved a size in this "
+                                        "name. Write a memo and take it to them."}
+        exposure = c.book.case_exposure(case_id)
+        s = self.world.case(case_id)
+        px = c.book.fill_price(s, tranche_id, side, size)
+        adding = size * (px / (1 if tranche_id == "EQUITY" else 100))
+        if exposure + adding > approved * 1.02:
+            return {"ok": False, "msg": f"That would take you to "
+                    f"${exposure + adding:,.1f}M against ${approved:,.1f}M approved."}
+        ok, msg = c.book.execute(case_id, tranche_id, side, size)
+        if ok:
+            c.log.append(f"d{c.clock.world_day}: {case_id} {side} {size} {tranche_id}")
+            c.save()
+        return {"ok": ok, "msg": msg}
+
+    def commit(self, case_id: str) -> dict:
+        out = self.world.commit(self.career, case_id)
+        self.career.save()
+        return out
+
+    def drill(self, case_id: str, key: str, action: str) -> dict:
+        """Export a stub, or grade the workbook sitting in the models folder.
+
+        A pass unlocks the research it stands in for, without charging the hours. You
+        did that work \u2014 harder, and in the tool the job actually uses.
+        """
+        d = DRILLS.get(key)
+        s = self.world.case(case_id)
+        if d is None:
+            return {"ok": False, "msg": f"No drill {key!r}."}
+        if action == "export":
+            p = xl_export(d, s)
+            return {"ok": True, "msg": f"Written to models/{p.name}. Build it in Excel, "
+                                       f"save it there, then GRADE {key}."}
+        r = xl_grade(d, s, path_for(s, d))
+        if r.error:
+            return {"ok": False, "msg": r.error}
+        c = self.career
+        prev = c.drills.get(case_id, {}).get(key, {})
+        c.drills.setdefault(case_id, {})[key] = {
+            "score": r.score, "total": r.total, "pct": r.pct, "passed": r.passed,
+            "day": c.clock.world_day, "attempts": int(prev.get("attempts", 0)) + 1}
+        notes = []
+        if r.passed and not prev.get("passed"):
+            if d.unlocks:
+                c.knowledge.unlock(case_id, "screened")
+                c.knowledge.unlock(case_id, d.unlocks)
+            notes = c.character.award(xp=70, credibility=4)
+            if case_id not in c.covered:
+                c.covered.append(case_id)
+            c.log.append(f"d{c.clock.world_day}: {case_id} passed the {key} drill")
+        c.save()
+        self.last_marks[case_id] = [
+            {"label": m.label, "ok": m.ok, "weight": m.weight, "detail": m.detail,
+             "teaches": m.teaches, "gate": m.gate} for m in r.marks]
+        return {"ok": True, "passed": r.passed, "pct": r.pct, "notes": notes,
+                "marks": [{"label": m.label, "ok": m.ok, "weight": m.weight,
+                           "detail": m.detail, "teaches": m.teaches, "gate": m.gate}
+                          for m in r.marks],
+                "msg": (f"{r.pct}% \u2014 passed" if r.passed else f"{r.pct}% \u2014 not yet")}
+
+    def call(self, case_id: str, field: str, args: list[str]) -> dict:
+        """Record one of the five calls. Nothing here is marked yet."""
+        s = self.world.case(case_id)
+        c = self.career
+        calls = Calls.from_dict(c.calls.get(case_id))
+        f = (field or "").lower()
+        try:
+            if f == "fulcrum":
+                a = (args[0] or "").upper()
+                if a in ("NONE", "0"):
+                    calls.fulcrum = "NONE"
+                else:
+                    i = int(a)
+                    if not 1 <= i <= len(s.tranches):
+                        return {"ok": False, "msg": f"Line 1 to {len(s.tranches)}, or NONE."}
+                    calls.fulcrum = s.tranches[i - 1].id
+            elif f == "ebitda":
+                calls.ebitda = float(args[0])
+            elif f == "ev":
+                lo, hi = float(args[0]), float(args[1])
+                calls.ev_low, calls.ev_high = min(lo, hi), max(lo, hi)
+                if len(args) > 2:
+                    # The third argument is how sure you say you are. It is the whole
+                    # input to CAL: a range without one cannot be scored for calibration,
+                    # only for whether it happened to contain the answer.
+                    conf = int(float(str(args[2]).rstrip("%")))
+                    if conf not in CONFIDENCES:
+                        return {"ok": False,
+                                "msg": "Confidence is one of "
+                                       + ", ".join(f"{c}" for c in CONFIDENCES) + "."}
+                    calls.ev_conf = conf
+            elif f == "lme":
+                picks = [a.lower() for a in args]
+                if picks and picks[0] in ("none", "-"):
+                    calls.lme = []
+                else:
+                    bad = [a for a in picks if a not in LME_KEYS]
+                    if bad:
+                        return {"ok": False, "msg": f"Not a structure: {bad[0]}. "
+                                                    f"One or more of {', '.join(LME_KEYS)}, "
+                                                    f"or NONE."}
+                    calls.lme = sorted(set(picks))
+            elif f == "view":
+                d = args[0].lower()
+                if d not in ("long", "short", "pass"):
+                    return {"ok": False, "msg": "long, short or pass."}
+                calls.direction = d
+                if len(args) > 1:
+                    calls.conviction = max(1, min(5, int(args[1])))
+            else:
+                return {"ok": False, "msg": "FULCRUM, EBITDA, EV, LME or VIEW."}
+        except (ValueError, IndexError):
+            return {"ok": False, "msg": "Could not read that. See MEMO for the form."}
+        calls.day = c.clock.world_day
+        c.calls[case_id] = calls.to_dict()
+        c.save()
+        left = calls.missing()
+        return {"ok": True, "msg": f"{f.upper()} noted." +
+                (f" Still to call: {', '.join(left)}." if left else
+                 " The memo is complete \u2014 take it to the committee.")}
+
+    def select(self, case_id: str) -> None:
+        self.current = case_id
+
+    def stations_in_order(self):
+        return STATIONS
+
+    def login(self, name: str) -> dict:
+        name = (name or "").strip()[:28] or "New analyst"
+        self.career.character.name = name
+        self.career.save()
+        return self.state()
+
+
+# Built at import. If anything in here throws, the process dies before it binds a port and
+# the browser says only "cannot connect", so say what actually went wrong, loudly.
+try:
+    GAME = Game()
+except Exception:
+    import traceback
+    print("\n  The office could not open. The engine raised:\n", file=sys.stderr)
+    traceback.print_exc()
+    print("\n  Nothing was started. If this mentions numpy or pandas, the launcher is"
+          "\n  using the wrong Python: run play.command rather than the file"
+          "\n  directly, so it uses the project's own .venv.\n", file=sys.stderr)
+    raise SystemExit(1)
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *a, **kw):
+        super().__init__(*a, directory=str(ROOT), **kw)
+
+    def log_message(self, *a):           # the console is for errors, not every GET
+        pass
+
+    def end_headers(self):
+        """Never let the browser cache anything this server serves.
+
+        This cost an evening. `--reload` restarts the server when a source file changes,
+        so the Python side is always current — but `index.html` is a static file served
+        with default headers, and Safari happily kept serving yesterday's copy from disk
+        cache. The result is the worst kind of confusing: the station layout updates
+        (that comes from the server) while the drawing does not (that comes from the
+        cached page), so the office looks half-changed and nothing in the console says
+        why. A development server has no business caching at all.
+        """
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+        self.send_header("Pragma", "no-cache")
+        self.send_header("Expires", "0")
+        super().end_headers()
+
+    def _json(self, payload, code=200) -> None:
+        body = json.dumps(payload).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        q = parse_qs(u.query)
+        try:
+            if u.path == "/api/state":
+                return self._json(GAME.state())
+            if u.path == "/api/term":
+                fn = q.get("fn", ["SCRN"])[0]
+                cid = q.get("id", [GAME.current])[0] or GAME.current
+                if cid and cid != GAME.current:
+                    GAME.select(cid)
+                out = TERM.render(GAME, fn, GAME.current)
+                out["fn"] = fn.upper()
+                out["fkeys"] = TERM.FKEYS
+                out["current"] = GAME.current
+                out["name"] = GAME.career.character.name
+                out["tickers"] = [r["id"] for r in GAME.state()["screen"]]
+                return self._json(out)
+            if u.path == "/api/case":
+                cid = q.get("id", [GAME.current])[0]
+                if not cid:
+                    return self._json({"error": "no names on the screen yet"}, 404)
+                return self._json(GAME.case(cid))
+        except Exception as e:                      # a prototype should say what broke
+            return self._json({"error": f"{type(e).__name__}: {e}"}, 500)
+        if u.path == "/":
+            self.path = "/index.html"
+        return super().do_GET()
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        n = int(self.headers.get("Content-Length", 0))
+        data = json.loads(self.rfile.read(n) or b"{}")
+        try:
+            if u.path == "/api/do":
+                out = GAME.act(data["id"], data["key"])
+                out["state"] = GAME.state()
+                return self._json(out)
+            if u.path == "/api/endday":
+                out = GAME.end_day()
+                out["state"] = GAME.state()
+                return self._json(out)
+            if u.path == "/api/advance":
+                out = GAME.advance(int(data.get("days", 1)))
+                out["state"] = GAME.state()
+                return self._json(out)
+            if u.path == "/api/call":
+                out = GAME.call(data["id"], data["field"], data.get("args", []))
+                out["state"] = GAME.state()
+                return self._json(out)
+            if u.path == "/api/drill":
+                out = GAME.drill(data["id"], data["key"], data.get("action", "grade"))
+                out["state"] = GAME.state()
+                return self._json(out)
+            if u.path == "/api/trade":
+                out = GAME.trade(data["id"], data["tranche_id"], data["side"],
+                                 float(data["size"]))
+                out["state"] = GAME.state()
+                return self._json(out)
+            if u.path == "/api/commit":
+                out = GAME.commit(data["id"])
+                out["state"] = GAME.state()
+                return self._json(out)
+            if u.path == "/api/decide":
+                return self._json(GAME.decide(data.get("choice", ""),
+                                              data.get("key", "")))
+            if u.path == "/api/excomp":
+                return self._json(GAME.exclude_comp(data["id"], int(data["n"])))
+            if u.path == "/api/late":
+                return self._json(GAME.work_late())
+            if u.path == "/api/reset":
+                return self._json(GAME.reset(bool(data.get("confirmed"))))
+            if u.path == "/api/login":
+                return self._json(GAME.login(data.get("name", "")))
+            if u.path == "/api/select":
+                GAME.select(data["id"])
+                return self._json(GAME.state())
+        except Exception as e:
+            return self._json({"error": f"{type(e).__name__}: {e}"}, 500)
+        return self._json({"error": "unknown endpoint"}, 404)
+
+
+def _watch_and_restart(poll: float = 1.0) -> None:
+    """Restart the process when a source file changes.
+
+    Python reads a module once, so an edit to the engine or to a terminal screen does
+    nothing until the server starts again. Doing that by hand for every change is the
+    kind of friction that stops you making small changes at all.
+    """
+    watched = {}
+    # `drills` belongs here as much as any of the others: it builds the workbook the
+    # player is handed and grades the one they build back. Leaving it out meant a
+    # corrected stub sat on disk while the running server went on exporting the old one,
+    # which looks exactly like the fix not working.
+    roots = [ROOT, ROOT.parent / "career", ROOT.parent / "situations",
+             ROOT.parent / "analysis", ROOT.parent / "credit",
+             ROOT.parent / "drills"]
+
+    def stamps():
+        out = {}
+        for r in roots:
+            if not r.is_dir():
+                continue
+            for f in r.rglob("*.py"):
+                if "__pycache__" in f.parts:
+                    continue
+                try:
+                    out[f] = f.stat().st_mtime
+                except OSError:
+                    pass
+        return out
+
+    watched = stamps()
+    while True:
+        time.sleep(poll)
+        now = stamps()
+        changed = [f for f, m in now.items() if watched.get(f) != m]
+        if changed:
+            names = ", ".join(sorted(f.name for f in changed)[:3])
+            print(f"\n  {names} changed \u2014 restarting. Refresh the browser.\n", flush=True)
+            time.sleep(0.4)                      # let an in-flight request finish
+            os.execv(sys.executable, [sys.executable, *sys.argv])
+
+
+def main(port: int = 8777, reload: bool = False) -> None:
+    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    if reload:
+        threading.Thread(target=_watch_and_restart, daemon=True).start()
+    print(f"The office is open at http://localhost:{port}  (Control-C to close)"
+          + ("\n  Watching for changes: edit a file and just refresh the browser." if reload else ""))
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        print("\nClosed.")
+
+
+if __name__ == "__main__":
+    args = [a for a in sys.argv[1:] if not a.startswith("-")]
+    main(int(args[0]) if args else 8777, reload="--reload" in sys.argv)

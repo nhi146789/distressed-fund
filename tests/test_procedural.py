@@ -1,0 +1,156 @@
+"""The generated universe must hold to the same standard as the authored cases.
+
+Nothing here checks that a company is interesting. These check that it is *honest*: that
+its statements reconcile, that its stated resolution is one its own enterprise value
+supports, that no junior tranche recovers more than a senior one, that the resolution path
+is permitted by the document the generator wrote, and that the same seed gives the same
+world.
+"""
+from __future__ import annotations
+
+import pytest
+
+from analysis.metrics import capital_structure, credit_ratios, recovery_at
+from credit.lme import available_structures
+from situations.procedural import PATH_STRUCTURE, generate, universe
+
+N = 48
+UNIVERSE = universe(20270111, N)
+
+
+def test_the_universe_is_the_size_asked_for_with_unique_ids():
+    assert len(UNIVERSE) == N
+    assert len({s.id for s in UNIVERSE}) == N
+    assert len({t.id for s in UNIVERSE for t in s.tranches}) == sum(len(s.tranches) for s in UNIVERSE)
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_statements_reconcile(s):
+    for y in s.years:
+        assert y.gross_profit == pytest.approx(y.revenue - y.cogs, abs=1e-6)
+        assert y.ebitda == pytest.approx(y.gross_profit - y.sga, abs=1e-6)
+        assert y.ebit == pytest.approx(y.ebitda - y.da, abs=1e-6)
+        assert y.net_income == pytest.approx(y.pretax - y.tax, abs=1e-6)
+        assert y.fcf == pytest.approx(y.cfo - y.capex, abs=1e-6)
+        assert y.honest_ebitda <= y.adjusted_ebitda + 1e-9
+        assert y.ebitda <= y.honest_ebitda + 1e-9
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_capital_structure_sums_to_reported_debt(s):
+    cs = capital_structure(s)
+    debt_rows = cs[cs["Tranche"] != "Less: cash"]
+    assert debt_rows["Amount $M"].sum() == pytest.approx(s.total_debt + s.abl_drawn, abs=0.5)
+    # Leverage through each layer must be monotonic: a lower tranche is never less levered.
+    through = debt_rows["Leverage through"].tolist()
+    assert through == sorted(through), f"{s.id}: cumulative leverage {through} is not monotonic"
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_prices_are_two_way_and_inside_sane_bounds(s):
+    for t in s.tranches:
+        assert t.bid < t.ask, f"{t.id} is crossed"
+        assert 1.0 <= t.bid <= 102.0 and t.ask <= 103.0
+        assert t.amount > 0 and t.months_to_maturity > 0
+    assert s.equity.bid < s.equity.ask
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_seniority_is_respected_at_resolution(s):
+    """A junior tranche may never recover more than a senior one."""
+    ranked = sorted(s.tranches, key=lambda t: t.rank)
+    prices = [s.hidden.final_prices[t.id] for t in ranked]
+    for senior, junior in zip(prices, prices[1:]):
+        assert junior <= senior + 0.5, f"{s.id}: {prices} inverts priority"
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_stated_recoveries_are_supported_by_a_waterfall(s):
+    """The same standard the authored cases are held to: within 20 points.
+
+    A restructuring is a negotiation, so a class can do better or worse than mechanical
+    priority. It cannot do twenty points better without an explanation.
+    """
+    h = s.hidden
+    if h.path == "recovers":
+        pytest.skip("no distribution: the paper is refinanced, not restructured")
+    admin_pct = h.admin_costs / max(h.ev_at_resolution, 1)
+    wf = recovery_at(s, h.ev_at_resolution, admin_pct=admin_pct).set_index("claim")
+    for t in s.tranches:
+        if t.name in wf.index:
+            assert abs(wf.loc[t.name, "recovery_pct"] - h.final_prices[t.id]) <= 20, \
+                f"{s.id} {t.name}: stated {h.final_prices[t.id]}, waterfall " \
+                f"{wf.loc[t.name, 'recovery_pct']:.1f}"
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_the_plan_never_distributes_more_than_the_estate_holds(s):
+    distributed = sum(f[2] for f in s.hidden.plan_flows if "Cancelled" not in f[1])
+    recovered = sum(t.amount * s.hidden.final_prices[t.id] / 100 for t in s.tranches)
+    assert distributed <= recovered * 1.02 + 1.0
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_the_resolution_path_is_permitted_by_the_documents(s):
+    """The generator may not assert an uptier against a document that forbids one."""
+    key = PATH_STRUCTURE.get(s.hidden.path)
+    if key is None:
+        return
+    structures = {a.key: a for a in available_structures(s.docs)}
+    assert structures[key].available, \
+        f"{s.id}: resolves by {s.hidden.path} but the document blocks it — {structures[key].why}"
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_every_case_carries_what_a_case_must_carry(s):
+    assert len(s.industry) > 400 and len(s.business) > 400 and len(s.management) > 300
+    assert len(s.news) >= 10
+    assert any(not n.signal for n in s.news), "no red herring"
+    assert len(s.risk_flags) == 8 and all(1 <= v <= 5 for v in s.risk_flags.values())
+    assert len(s.comps) >= 4 and len(s.asset_values) >= 2
+    assert s.hidden.fulcrum_id in {t.id for t in s.tranches}
+    assert s.hidden.lesson and s.hidden.narrative
+    assert sum(src for _, src, _ in s.sources_uses) > 0
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_leverage_is_a_number_a_credit_analyst_would_recognise(s):
+    r = credit_ratios(s)
+    assert 0.5 < r["Gross leverage"] < 60, f"{s.id}: {r['Gross leverage']:.1f}x gross"
+    assert r["Net leverage"] <= r["Gross leverage"] + 1e-6
+    assert r["Secured leverage"] <= r["Gross leverage"] + 1e-6
+    # Lease-adjusted leverage is struck on net debt plus 8x rent over EBITDAR, so it only
+    # exceeds net leverage while net leverage is below 8x. Above that, capitalising the
+    # leases genuinely lowers the ratio, which is why it is quoted alongside and not instead.
+    if r["Net leverage"] < 7.5:
+        assert r["Lease-adjusted leverage"] >= r["Net leverage"] - 1e-6
+    assert 0.5 < r["Interest coverage"] < 25, "a credit with no interest expense is not a credit"
+
+
+def test_the_same_seed_gives_the_same_company():
+    a, b = generate(20270111, 17), generate(20270111, 17)
+    assert a.id == b.id and a.name == b.name
+    assert [t.bid for t in a.tranches] == [t.bid for t in b.tranches]
+    assert a.hidden.final_prices == b.hidden.final_prices
+
+
+def test_a_company_is_unaffected_by_how_many_others_exist():
+    small, large = universe(20270111, 12), universe(20270111, N)
+    one = next(s for s in small if s.id == small[5].id)
+    same = next(s for s in large if s.id == one.id)
+    assert one.name == same.name and one.hidden.path == same.hidden.path
+    assert [t.bid for t in one.tranches] == [t.bid for t in same.tranches]
+
+
+def test_a_different_seed_gives_a_different_world():
+    assert [s.name for s in universe(1, 12)] != [s.name for s in universe(2, 12)]
+
+
+def test_the_universe_is_not_uniformly_distressed():
+    """A screen on which everything is broken teaches nothing about triage."""
+    cheapest = [min(t.mid for t in s.tranches) for s in UNIVERSE]
+    assert sum(1 for p in cheapest if p < 70) >= 6, "nothing is distressed"
+    assert sum(1 for p in cheapest if p > 85) >= 6, "everything is distressed"
+    assert len({s.stage for s in UNIVERSE}) >= 4
+    assert len({s.hidden.path for s in UNIVERSE}) >= 4
+    assert len({s.sector for s in UNIVERSE}) >= 6

@@ -1,0 +1,1693 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  /* The office is drawn 480x270 and scaled up. On a 16:9 monitor it fills the screen
+     exactly; on a 16:10 laptop or an ultrawide the leftover strip is painted to continue
+     the room — dark ceiling above, floor below — rather than left as black. */
+  html,body{margin:0;height:100%;overflow:hidden;
+            background:linear-gradient(180deg,#070a14 0%,#0b1020 44%,#1d2540 100%);
+            display:flex;align-items:center;justify-content:center}
+  canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
+
+  /* ------------------------------------------------- the terminal overlay */
+  #term{position:fixed;inset:0;display:none;background:#000;color:#e9e9e4;
+        font:var(--tfs,13px)/1.42 ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+        flex-direction:column;opacity:0;transition:opacity .22s ease}
+  #term.on{display:flex;opacity:1}
+  #term b{font-weight:600}
+  .t-bar{display:flex;gap:16px;align-items:center;padding:5px 12px;
+         background:#141008;border-bottom:1px solid #4a3410;color:#ff9e2c;
+         font-size:calc(var(--tfs,13px) * .92);letter-spacing:.06em;flex:0 0 auto}
+  .t-bar .sp{flex:1}
+  .t-btn{background:#1d1708;border:1px solid #4a3410;color:#ff9e2c;font:inherit;
+         font-size:calc(var(--tfs,13px) * .85);letter-spacing:.08em;padding:.15em .8em;cursor:pointer}
+  .t-btn:hover{background:#2a2110;color:#ffc24d}
+  .t-btn.off{border-color:#5a2218;color:#ff7b6d;background:#1a0d0a}
+  .t-btn.off:hover{background:#2a1512;color:#ff9e92}
+  .t-body{flex:1;overflow:auto;padding:.8em 1.1em 1.4em}
+  /* --- prose -------------------------------------------------------------
+     Numbers, labels, tables and the command line stay monospaced: they are
+     columns and they have to align. Sentences do not align with anything, and
+     setting them in a typewriter face costs about a third of the reading speed
+     for no gain. The prose face is a system stack, so no asset file ships. */
+  :root{--prose: ui-sans-serif,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",
+                 Arial,system-ui,sans-serif;
+        --pfs: calc(var(--tfs,13px) * 1.06);}
+  .t-title{color:#ff9e2c;font-weight:700;letter-spacing:.07em}
+  .t-sub{color:#8d8f99;margin:2px 0 10px}
+  .t-head{color:#ff9e2c;letter-spacing:.1em;font-size:calc(var(--tfs,13px) * .85);margin:1.1em 0 .3em;
+          border-bottom:1px solid #322714;padding-bottom:3px}
+  .t-rule{border-top:1px solid #23262f;margin:12px 0}
+  .t-text p{margin:0 0 .62em;max-width:74ch;color:#d6d8de;
+            font:var(--pfs)/1.6 var(--prose);letter-spacing:.004em}
+  .t-note{border-left:2px solid #4a3410;padding:7px 13px;margin:11px 0;
+          color:#a9acb6;max-width:74ch;
+          font:var(--pfs)/1.58 var(--prose);letter-spacing:.004em}
+  .roc .ron{font-family:var(--prose);letter-spacing:0}
+  .t-sub{font-family:var(--prose)}
+  .fulc{margin:8px 0 4px}
+  svg.gfx{max-width:var(--gw,860px);height:auto;display:block}
+  .fulc-ctl{display:flex;align-items:center;gap:14px;max-width:var(--gw,860px);margin:6px 0 0}
+  .fulc-ctl input{flex:1;accent-color:#ff9e2c;background:transparent}
+  .fulc-ev{color:#5aa9ff;font-size:calc(var(--tfs,13px) * .92);min-width:20ch;font-variant-numeric:tabular-nums}
+  .t-bars{margin:6px 0;max-width:110ch}
+  .t-bar{display:flex;align-items:center;gap:12px;padding:1px 0}
+  .t-bar .bl{width:28ch;color:#a4a7b1;font-size:calc(var(--tfs,13px) * .85);letter-spacing:.06em;
+             text-transform:uppercase;white-space:nowrap;overflow:hidden}
+  .t-bar .bt{flex:1;height:9px;background:#14171f;position:relative}
+  .t-bar .bt i{position:absolute;inset:0 auto 0 0;display:block}
+  .t-bar .bt i.f-g{background:#2ee07a}.t-bar .bt i.f-a{background:#ffc24d}
+  .t-bar .bt i.f-r{background:#ff5b4d}.t-bar .bt i.f-k{background:#ff9e2c}
+  .t-bar .bt i.f-m{background:#2a2e38}
+  .t-bar .bv{width:8ch;text-align:right;font-variant-numeric:tabular-nums}
+  /* the live readout: a value and its consequence, side by side */
+  .t-ro{display:flex;flex-wrap:wrap;gap:8px;margin:7px 0 10px;max-width:150ch}
+  .roc{flex:1 1 15ch;min-width:15ch;background:#0c0f17;border:1px solid #1e212a;
+       border-left-width:3px;padding:6px 10px 7px;display:flex;flex-direction:column;gap:1px}
+  .roc .rol{color:#9296a1;font-size:calc(var(--tfs,13px) * .76);letter-spacing:.1em;
+            text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .roc .rov{font-size:calc(var(--tfs,13px) * 1.22);font-variant-numeric:tabular-nums;
+            line-height:1.25}
+  .roc .ron{color:#80838f;font-size:calc(var(--tfs,13px) * .84);line-height:1.42;margin-top:3px}
+  .c-edge-w{border-left-color:#4a4e5a}.c-edge-m{border-left-color:#2a2e38}
+  .c-edge-k{border-left-color:#ff9e2c}.c-edge-g{border-left-color:#2ee07a}
+  .c-edge-r{border-left-color:#ff5b4d}.c-edge-a{border-left-color:#ffc24d}
+  .c-edge-b{border-left-color:#5aa9ff}
+  /* status pills */
+  .t-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 9px;max-width:var(--gw,860px)}
+  .chip{border:1px solid currentColor;padding:1px 8px 2px;font-size:calc(var(--tfs,13px) * .8);
+        letter-spacing:.09em;text-transform:uppercase;opacity:.75;white-space:nowrap}
+  .chip.on{opacity:1;font-weight:700}
+  /* sparklines */
+  .t-sparks{margin:5px 0 8px;max-width:110ch}
+  .spk{display:flex;align-items:center;gap:16px;padding:2px 0;
+       border-bottom:1px dotted #1a1d26}
+  .spk .spl{width:30ch;color:#a4a7b1;font-size:calc(var(--tfs,13px) * .85);letter-spacing:.06em;
+            text-transform:uppercase;white-space:nowrap;overflow:hidden}
+  .spk .spg{flex:0 0 auto;display:block;background:#0c0f17;border-bottom:1px solid #1e212a}
+  .spk .spv{flex:1;text-align:right;font-variant-numeric:tabular-nums;
+            font-size:calc(var(--tfs,13px) * .95)}
+  svg.gfx.cal{max-width:min(var(--gw,860px), 480px)}
+  .t-kv{display:grid;gap:2px 26px;margin:4px 0;max-width:150ch}
+  .t-kv div{display:flex;gap:8px;justify-content:space-between;
+            border-bottom:1px dotted #1e212a;padding:3px 0}
+  .t-kv span.k{color:#9296a1;font-size:calc(var(--tfs,13px) * .85);letter-spacing:.06em;white-space:nowrap}
+  table.t{border-collapse:collapse;margin:2px 0 6px;font-variant-numeric:tabular-nums;
+          max-width:150ch}
+  table.t th{color:#9296a1;font-weight:500;font-size:calc(var(--tfs,13px) * .85);letter-spacing:.08em;
+             text-align:left;padding:2px 14px 5px 0;border-bottom:1px solid #322714;
+             white-space:nowrap}
+  table.t td{padding:3px 14px 3px 0;white-space:nowrap}
+  table.t tr.sel td{background:#1d1708}
+  table.t tr.pick{cursor:pointer}
+  table.t tr.pick:hover td{background:#14171f}
+  .c-w{color:#ecece8}.c-m{color:#8f929d}.c-k{color:#ff9e2c}.c-g{color:#2ee07a}
+  .c-r{color:#ff5b4d}.c-a{color:#ffc24d}.c-b{color:#5aa9ff}
+  .t-cmd{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:6px 12px;
+         background:#0a0d14;border-top:1px solid #23262f}
+  .t-cmd label{color:#ff9e2c;font-size:calc(var(--tfs,13px) * .92);letter-spacing:.08em}
+  .t-cmd input{flex:1;background:transparent;border:0;outline:0;color:#e9e9e4;
+               font:inherit;text-transform:uppercase;letter-spacing:.06em}
+  .t-cmd .go{color:#2ee07a;font-size:calc(var(--tfs,13px) * .85);letter-spacing:.1em}
+  .t-fk{flex:0 0 auto;display:flex;background:#0a0d14;border-top:1px solid #23262f}
+  .t-fk button{flex:1;background:transparent;border:0;border-right:1px solid #1a1d26;
+               color:#8d8f99;font:inherit;font-size:calc(var(--tfs,13px) * .85);letter-spacing:.06em;
+               padding:.45em 2px;cursor:pointer}
+  .t-fk button b{color:#ff9e2c;margin-right:5px}
+  .t-fk button:hover{background:#14171f;color:#e9e9e4}
+  .t-fk button.on{background:#1d1708;color:#ff9e2c}
+  .t-boot{padding:3em;color:#2ee07a;white-space:pre-wrap;font-size:1em}
+  .t-login{display:flex;align-items:center;justify-content:center;min-height:72vh}
+  .t-login .box{border:1px solid #4a3410;background:#0a0d14;padding:2em 2.6em;min-width:29em}
+  .t-login h1{color:#ff9e2c;font-size:calc(var(--tfs,13px) * 1.08);letter-spacing:.18em;margin:0 0 .3em;font-weight:700}
+  .t-login .co{color:#7d808c;font-size:calc(var(--tfs,13px) * .85);letter-spacing:.1em;margin-bottom:1.7em}
+  .t-login label{display:block;color:#7d808c;font-size:calc(var(--tfs,13px) * .85);letter-spacing:.1em;margin:1.1em 0 .3em}
+  .t-login input{width:100%;background:#000;border:1px solid #322714;color:#e9e9e4;
+                 font:inherit;padding:7px 9px;outline:0;letter-spacing:.06em}
+  .t-login input:focus{border-color:#ff9e2c}
+  .t-login .hint{color:#4e515c;font-size:calc(var(--tfs,13px) * .85);margin-top:1.4em}
+  .t-err{color:#ff5b4d;padding:4px 0}
+  body.term #hint{display:none}
+  #hint{position:fixed;bottom:6px;left:0;right:0;text-align:center;color:#4a5570;
+        font:var(--hs,11px) ui-monospace,Menlo,monospace;letter-spacing:.08em;
+        text-shadow:0 1px 0 #070a14;pointer-events:none}
+</style>
+<canvas id="c"></canvas>
+
+<div id="term">
+  <div class="t-bar">
+    <button class="t-btn" id="tb-back" title="back to the list of names">&lsaquo; BACK</button>
+    <span id="tb-left">HOWE &amp; PARTNERS</span><span id="tb-case"></span>
+    <span class="sp"></span><span id="tb-right"></span>
+    <button class="t-btn" id="tb-snd" title="sound on or off">♪</button>
+    <button class="t-btn off" id="tb-off" title="stand up from the desk">OFF</button>
+  </div>
+  <div class="t-body" id="t-body"></div>
+  <div class="t-cmd"><label>CMD</label>
+    <input id="t-input" autocomplete="off" spellcheck="false"
+           placeholder="ticker, function, or both — try HELP">
+    <span class="go">&lt;GO&gt;</span></div>
+  <div class="t-fk" id="t-fk"></div>
+</div>
+<div id="hint">WASD / ARROWS MOVE &nbsp;·&nbsp; E INTERACT &nbsp;·&nbsp; 1-9 CHOOSE &nbsp;·&nbsp; TAB THE SCREEN &nbsp;·&nbsp; ` BACK &nbsp;·&nbsp; M MUTE &nbsp;·&nbsp; N MUSIC &nbsp;·&nbsp; F FULL SCREEN</div>
+<script>
+const W = 480, H = 270;
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+cv.width = W; cv.height = H;
+
+/* ---------------------------------------------------------------- palette */
+const C = {
+  bg:'#0b1020', wall:'#1b2338', wallTop:'#232c46', skirt:'#2e3a5c',
+  floor:'#2a3350', floorLine:'#242c45', rug:'#33405f',
+  glass:'#101a33', star:'#3d4e7d',
+  ink:'#e8e6df', mute:'#8a93ad', dim:'#5b6480',
+  gold:'#e0a93b', green:'#4caf7d', red:'#e0574c', amber:'#d9a441', blue:'#5a7fd0',
+  panel:'#131b30', panel2:'#0e1527', line:'#2e3a5c', shadow:'rgba(0,0,0,.35)'
+};
+
+/* ------------------------------------------------------------------ utils */
+function px(x,y,w,h,col){ ctx.fillStyle=col; ctx.fillRect(x|0,y|0,w|0,h|0); }
+function frame(x,y,w,h,fill,edge){ px(x,y,w,h,edge); px(x+1,y+1,w-2,h-2,fill); }
+
+let CW = 8, CH = 8;                       // measured character cell
+function setFont(){ ctx.font = '8px "Press Start 2P", ui-monospace, monospace';
+                    ctx.textBaseline = 'top'; CW = ctx.measureText('M').width; }
+function text(s,x,y,col){ ctx.fillStyle=col; setFont(); ctx.fillText(s,x|0,y|0); }
+function textR(s,x,y,col){ setFont(); ctx.fillStyle=col;
+                           ctx.fillText(s,(x-ctx.measureText(s).width)|0,y|0); }
+function cols(w){ return Math.max(8, Math.floor(w/CW)); }
+
+function wrap(s, max){
+  const out=[];
+  for(const para of String(s||'').split('\n')){
+    if(!para.trim()){ out.push(''); continue; }
+    let line='';
+    for(const word of para.split(/\s+/)){
+      if(!line.length) line = word;
+      else if((line+' '+word).length <= max) line += ' '+word;
+      else { out.push(line); line = word; }
+    }
+    if(line.length) out.push(line);
+  }
+  return out;
+}
+
+/* ---------------------------------------------------------------- sprites */
+const PERSON = [
+  "...hhhh...","..hhhhhh..","..hssssh..","..sksksh..",
+  "..ssssss..","...sss....","..aBBBBa..",".aBBBBBBa.",
+  ".aBBBBBBa.","..BBBBBB..","..BBBBBB..","..pp..pp..",
+  "..pp..pp..","..pp..pp..","..ff..ff..",".fff..fff."
+];
+function person(x, y, shirt, hair, skin, trousers){
+  const pal = { h:hair||'#2d2118', s:skin||'#d8a579', k:'#1a1410', a:skin||'#d8a579',
+                B:shirt, p:trousers||'#2b3350', f:'#171c2c' };
+  px(x-1, y+16, 12, 2, C.shadow);
+  for(let r=0;r<PERSON.length;r++){
+    const row = PERSON[r];
+    for(let i=0;i<row.length;i++){
+      const ch = row[i];
+      if(ch==='.') continue;
+      px(x+i, y+r, 1, 1, pal[ch]);
+    }
+  }
+}
+
+/* --------------------------------------------------------------- the room */
+const FLOOR_TOP = 132, FLOOR_BOT = 258, X_MIN = 14, X_MAX = 466;
+const MD_X = 362;                       // where the corner office partition starts
+
+/* The view. Three depths of skyline so the city has distance in it, drawn once into an
+   offscreen canvas because it never changes and redrawing a hundred lit windows every
+   frame is the one thing on this canvas that would actually cost something. */
+let SKY = null;
+function buildSky(){
+  const c = document.createElement('canvas');
+  c.width = W; c.height = 104;
+  const g = c.getContext('2d');
+  const P = (x,y,w,h,col) => { g.fillStyle = col; g.fillRect(x|0,y|0,w|0,h|0); };
+  // night gradient
+  const grd = g.createLinearGradient(0,0,0,104);
+  grd.addColorStop(0, '#070b18'); grd.addColorStop(0.62, '#101a33'); grd.addColorStop(1, '#1b2a4a');
+  g.fillStyle = grd; g.fillRect(0,0,W,104);
+  // the moon, low and small
+  P(402, 16, 7, 7, '#d8dcea'); P(404, 15, 4, 9, '#d8dcea'); P(405, 17, 3, 4, '#c3c8da');
+  let seed = 7;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  // far, mid, near — each darker and taller than the last, which is what reads as depth
+  const layers = [
+    {col:'#161f3a', lit:'#26406e', top:46, vary:22, wmin:12, wmax:26, step:3, chance:0.10},
+    {col:'#111831', lit:'#3a5c96', top:58, vary:28, wmin:16, wmax:34, step:4, chance:0.16},
+    {col:'#0b1124', lit:'#c79a44', top:70, vary:30, wmin:22, wmax:44, step:5, chance:0.13},
+  ];
+  for(const L of layers){
+    let x = -8;
+    while(x < W + 8){
+      const bw = L.wmin + Math.floor(rnd() * (L.wmax - L.wmin));
+      const bh = L.vary * (0.45 + rnd() * 0.55);
+      const by = 104 - (104 - L.top) * (0.5 + rnd() * 0.5) - bh * 0.2;
+      P(x, by, bw, 104 - by, L.col);
+      // a few of the taller ones get a mast
+      if(bw > 28 && rnd() > 0.72){ P(x + (bw>>1), by - 9, 1, 9, L.col); P(x + (bw>>1), by - 10, 1, 1, '#e0574c'); }
+      for(let wy = by + 4; wy < 100; wy += L.step + 2){
+        for(let wx = x + 3; wx < x + bw - 3; wx += L.step){
+          if(rnd() < L.chance) P(wx, wy, 2, 2, L.lit);
+        }
+      }
+      x += bw + 2 + Math.floor(rnd() * 5);
+    }
+  }
+  SKY = c;
+}
+
+/* A warm pool of light under a lamp. Four stacked rectangles at low alpha is a cheaper
+   radial gradient than a radial gradient, and at this resolution reads the same. */
+function pool(x, y, w, h, col){
+  ctx.save();
+  for(let i=3;i>=0;i--){
+    ctx.globalAlpha = 0.045 + i*0.012;
+    ctx.fillStyle = col;
+    const k = (3-i);
+    ctx.fillRect((x - w/2 - k*5)|0, (y - h/2 - k*2)|0, (w + k*10)|0, (h + k*4)|0);
+  }
+  ctx.restore();
+}
+
+function drawRoom(){
+  if(!SKY) buildSky();
+  px(0,0,W,H,C.bg);
+
+  // ---- the window wall: the whole back of the floor is glass, which is the single
+  // change that turns a room into a floor forty storeys up.
+  px(0, 28, W, FLOOR_TOP-28, C.wall);
+  ctx.drawImage(SKY, 0, 30, W, 78, 0, 32, MD_X - 6, 76);
+  // the corner office keeps its own slice of the view, seen through its partition
+  ctx.drawImage(SKY, MD_X, 30, W-MD_X, 78, MD_X + 2, 32, W-MD_X-2, 76);
+  // mullions, head and sill
+  for(let x=0;x<W;x+=48) px(x, 32, 2, 76, '#1d2742');
+  px(0, 28, W, 4, C.wallTop);
+  px(0, 106, W, 3, C.skirt);
+  px(0, 109, W, FLOOR_TOP-109, C.wall);
+  // reflection of the floor lights in the glass, very faint
+  ctx.save(); ctx.globalAlpha = 0.07; ctx.fillStyle = '#d9a441';
+  for(const rx of [96, 196, 296]) ctx.fillRect(rx, 86, 26, 20);
+  ctx.restore();
+
+  // ---- ceiling strip lights
+  for(const lx of [60, 180, 300]) { px(lx, 29, 56, 2, '#2c3a60'); px(lx+4, 30, 48, 1, '#5e78b4'); }
+
+  // ---- the clock everyone on a desk watches
+  px(238, 42, 18, 18, C.skirt); px(240, 44, 14, 14, '#0d1428');
+  px(246, 45, 1, 1, C.dim); px(246, 56, 1, 1, C.dim);
+  px(241, 50, 1, 1, C.dim); px(252, 50, 1, 1, C.dim);
+  px(246, 47, 1, 4, C.ink); px(247, 50, 3, 1, C.gold); px(246, 50, 1, 1, C.ink);
+
+  // ---- floor: carpet tiles, not a wireframe grid
+  px(0, FLOOR_TOP, W, H-FLOOR_TOP, C.floor);
+  for(let y=FLOOR_TOP;y<H;y+=16)
+    for(let x=((y/16)%2)?0:8;x<W;x+=16) px(x, y, 8, 8, '#2d3758');
+  px(0, FLOOR_TOP, W, 1, '#39456b');
+
+  // ---- the MD's corner office
+  mdOffice();
+
+  // ---- scenery
+  plant(28, 164); plant(344, 168); plant(104, 264);
+  // water cooler
+  px(336, 236, 10, 12, '#4a6fa8'); px(337, 237, 8, 10, '#6f9bd6');
+  px(334, 248, 14, 16, '#e3e6ee'); px(335, 252, 12, 2, '#aab3c6');
+  px(337, 264, 8, 3, '#1d2540');
+}
+
+/* The corner office: glass partition, a bigger desk, a rug, and the person who chairs
+   the committee that sizes you. */
+function mdOffice(){
+  const x0 = MD_X;
+  px(x0, FLOOR_TOP, W-x0, H-FLOOR_TOP, '#303a5e');            // better carpet
+  for(let y=FLOOR_TOP;y<H;y+=16)
+    for(let xx=x0+(((y/16)%2)?0:8);xx<W;xx+=16) px(xx, y, 8, 8, '#343f66');
+  // a rug under the seat, not a slab of colour on the far side of the room
+  frame(374, 188, 92, 46, '#39304a', '#473c5c');
+  px(380, 194, 80, 34, '#322a41');
+  // the glass partition down the floor, with a doorway in it
+  for(let y=FLOOR_TOP;y<H;y+=2){
+    if(y > 212 && y < 242) continue;
+    px(x0, y, 2, 1, '#44568a');
+  }
+  px(x0-1, 212, 4, 2, C.gold); px(x0-1, 240, 4, 2, C.gold);
+  px(x0, 108, 2, FLOOR_TOP-108, '#44568a');
+  plant(470, 168);
+}
+
+function plant(x, y){
+  px(x-4, y, 8, 9, '#6b4a2e'); px(x-4, y, 8, 2, '#86603d');
+  for(const [dx,dy,w,h] of [[-7,-8,6,9],[1,-8,6,9],[-3,-13,6,9],[-6,-4,5,6],[1,-4,5,6]])
+    px(x+dx, y+dy, w, h, (dx+dy)%2 ? '#2f7a52' : '#3b9465');
+  px(x-1, y-15, 2, 6, '#3b9465');
+}
+
+/* ------------------------------------------------------ colleagues at desks
+   A floor is desks. One analyst alone with a monitor in an empty room is a study; six
+   people each with a screen, a lamp and a name is a floor, and the difference is almost
+   entirely this function. */
+function colleague(n, now){
+  deskPod(n.x, n.y, n.shirt, n.hair, now, n.name);
+}
+
+/* One seat. The person is drawn first and the desk slab over the lower half of them, so
+   they read as sitting behind it rather than standing beside it — which is what the
+   first version did, and it made the floor look like a furniture showroom. */
+function deskPod(x, y, shirt, hair, now, key, w){
+  w = w || 26;
+  const dy = y + 9;                       // the slab crosses them at the waist
+  const my = dy - 16;                     // monitor, standing on the far edge of the slab
+  frame(x + 4, my, 21, 14, '#0f1730', '#2b3659');
+  const seed = (String(key||'').charCodeAt(0) || 7) + x;
+  for(let i=0;i<4;i++){
+    const bw = 3 + ((seed + i*7 + ((now/1500 + i)|0)*3) % 12);
+    px(x + 7, my + 3 + i*3, bw, 2, i===1 ? C.amber : '#3360a8');
+  }
+  px(x + 12, my + 14, 5, 2, '#1f2740');
+  px(x + 11, my + 16, 7, 1, '#2b3659');
+  person(x - 5, y, shirt, hair);
+  px(x - w, dy, w*2, 11, '#3a2f22');
+  px(x - w, dy, w*2, 2, '#4f412f');
+  px(x - w + 2, dy + 11, 3, 8, '#241c14');
+  px(x + w - 5, dy + 11, 3, 8, '#241c14');
+  const lx = x - w + 5;
+  px(lx, dy - 8, 2, 8, '#8a6a3a'); px(lx - 3, dy - 11, 8, 3, '#d9a441');
+  pool(lx + 1, dy + 4, 26, 13, '#d9a441');
+  px(x - w + 12, dy + 3, 4, 4, '#c05a4a');
+  px(x - 2, dy + 4, 8, 5, '#c9cedd'); px(x - 1, dy + 6, 6, 1, '#8d93a6');
+}
+
+/* The managing director, at her own desk in the corner office. She is scenery: the
+   committee she chairs is already a door on this floor, and the point of her being
+   visible is that a floor needs somebody who outranks everyone on it. */
+function boss(b, now){
+  deskPod(b.x - 6, b.y, b.shirt, b.hair, now, b.name, 32);
+  px(b.x - 16, b.y + 2, 20, 3, '#2b2238');
+}
+
+/* A small plate above a colleague. Names on a floor are how you learn who is who. */
+function nameplate(n){
+  const lbl = n.name.toUpperCase();
+  setFont();
+  const w = ctx.measureText(lbl).width;
+  const x = Math.max(2, Math.min(W-w-2, n.x - w/2));
+  const y = n.y - 34;
+  px(x-3, y-1, w+6, 10, 'rgba(8,12,24,.85)');
+  px(x-3, y-1, w+6, 1, C.line);
+  text(lbl, x, y, C.mute);
+}
+
+/* ------------------------------------------------------------- the pieces */
+function drawStation(s, near){
+  const x = s.x, y = s.y, hl = near ? C.gold : C.skirt;
+  if(s.kind==='board'){
+    frame(x-26, y-30, 52, 34, C.panel2, hl);
+    for(let i=0;i<5;i++){
+      px(x-22, y-25+i*6, 20, 3, '#2b3659');
+      const up = (i%2===0);
+      px(x+2, y-25+i*6, 6+((i*5)%10), 3, up?C.green:C.red);
+    }
+  } else if(s.kind==='desk'){
+    // Your own seat, and it should be the best one on the floor: two screens, a lamp,
+    // a chair and a mug. Everyone else gets one monitor.
+    pool(x-16, y+6, 34, 16, '#d9a441');
+    px(x-30, y-2, 60, 12, '#44361f'); px(x-30, y-2, 60, 2, '#63512f');
+    px(x-28, y+10, 3, 9, '#2a2117'); px(x+25, y+10, 3, 9, '#2a2117');
+    frame(x-22, y-18, 21, 16, '#0f1730', hl);
+    frame(x+1,  y-18, 21, 16, '#0f1730', hl);
+    for(let i=0;i<4;i++){
+      px(x-19, y-15+i*4, 5+((i*7)%11), 2, i===1?C.amber:'#3360a8');
+      px(x+4,  y-15+i*4, 4+((i*5)%13), 2, i===2?C.green:'#3360a8');
+    }
+    px(x-13, y-2, 5, 2, '#1f2740'); px(x+10, y-2, 5, 2, '#1f2740');
+    px(x-27, y-9, 2, 7, '#8a6a3a'); px(x-30, y-12, 8, 3, '#d9a441');
+    px(x+18, y+2, 4, 4, '#c05a4a');
+    px(x-6, y+11, 13, 3, '#2b3350');
+  } else if(s.kind==='shelf'){
+    frame(x-16, y-34, 32, 38, '#2c2318', hl);
+    const spines = [C.red, C.green, C.blue, C.gold, '#9a5fc0', '#4aa3a0'];
+    for(let r=0;r<3;r++){
+      px(x-14, y-10+r*-11+1, 28, 1, '#40331f');
+      for(let i=0;i<7;i++)
+        px(x-14+i*4, y-20+r*-11, 3, 9, spines[(i+r*3)%spines.length]);
+    }
+  } else if(s.kind==='cabinet'){
+    frame(x-13, y-32, 26, 36, '#2b3350', hl);
+    for(let r=0;r<3;r++){ px(x-10, y-28+r*11, 20, 9, '#1d2540'); px(x-3, y-25+r*11, 6, 2, C.mute); }
+  } else if(s.kind==='phones'){
+    px(x-18, y-2, 36, 11, '#3a2f22'); px(x-18, y-2, 36, 2, '#4d4030');
+    for(const dx of [-11, 3]){
+      frame(x+dx, y-10, 9, 8, '#19203a', hl);
+      px(x+dx+1, y-12, 7, 2, C.ink);
+    }
+  } else if(s.kind==='door'){
+    frame(x-14, y-38, 28, 42, '#39301f', hl);
+    px(x-10, y-34, 20, 20, C.glass);
+    px(x+7, y-16, 3, 3, C.gold);
+    px(x-12, y-42, 24, 5, C.panel2); px(x-12, y-42, 24, 1, hl);
+  } else if(s.kind==='exit'){
+    frame(x-14, y-40, 28, 44, '#2b3350', hl);
+    px(x-10, y-36, 20, 26, '#141c33');
+    px(x-13, y-46, 26, 7, C.panel2); px(x-13, y-46, 26, 1, C.green);
+    px(x-9, y-44, 18, 3, C.green);
+  }
+}
+
+const LABEL_TOP = { board:-46, shelf:-50, cabinet:-48, door:-58, exit:-60,
+                    desk:-30, phones:-26 };
+function stationLabel(s, near){
+  const lbl = s.name.toUpperCase();
+  setFont();
+  const w = ctx.measureText(lbl).width;
+  const top = s.y + (LABEL_TOP[s.kind] || -50);
+  const x = Math.max(2, Math.min(W-w-2, s.x-w/2));
+  px(x-3, top-2, w+6, 12, near ? C.panel2 : C.panel2);
+  px(x-3, top-2, w+6, 1, near ? C.gold : C.line);
+  text(lbl, x, top, near ? C.gold : C.dim);
+}
+
+/* ------------------------------------------------------------------ state */
+let S = null, CASE = null, dialog = null, tickTx = 0, t = 0;
+const player = { x: 240, y: 226, bob: 0, moving: false };
+const keys = {};
+
+async function getState(){ S = await (await jfetch('/api/state')).json(); }
+async function getCase(){
+  if(!S || !S.current) return;
+  CASE = await (await jfetch('/api/case?id='+encodeURIComponent(S.current))).json();
+}
+async function post(url, body){
+  const r = await jfetch(url, {method:'POST', headers:{'Content-Type':'application/json'},
+                              body: JSON.stringify(body||{})});
+  return await r.json();
+}
+
+function nearest(){
+  if(!S) return null;
+  let best=null, bd=1e9;
+  for(const s of S.stations){
+    const d = Math.hypot(player.x - s.x, (player.y+8) - (s.y+4));
+    if(d < bd){ bd = d; best = s; }
+  }
+  return bd < 48 ? best : null;
+}
+
+/* ---------------------------------------------------------------- top bar */
+function drawTopBar(){
+  px(0,0,W,28,C.panel2); px(0,27,W,1,C.line);
+  if(!S) return;
+  text('DAY '+S.day, 6, 4, C.gold);
+  text(S.date.toUpperCase(), 6+CW*7, 4, C.mute);
+
+  // hours as pips: the day is the budget, so show it as one
+  const pips = Math.round(S.hours_max), px0 = 236;
+  if(S.hours >= 0.5) text('HRS', px0-CW*4, 4, C.dim);
+  for(let i=0;S.hours >= 0.5 && i<pips;i++){
+    const full = S.hours >= i+1, part = !full && S.hours > i;
+    px(px0+i*7, 5, 5, 7, '#202942');
+    if(full) px(px0+i*7, 5, 5, 7, C.gold);
+    else if(part) px(px0+i*7, 5, Math.max(1, Math.round(5*(S.hours-i))), 7, C.amber);
+  }
+  if(S.hours < 0.5){
+    const msg = 'DAY DONE \u2014 GO HOME';
+    setFont(); px(236, 4, ctx.measureText(msg).width+4, 9, C.panel2);
+    text(msg, 238, 4, C.amber);
+  }
+  let r = W-6;
+  if(S.unread){ textR('MAIL '+S.unread, r, 4, C.blue); r -= CW*(('MAIL '+S.unread).length+2); }
+  textR('$'+Math.round(S.capital)+'M', r, 4, C.green); r -= CW*(('$'+Math.round(S.capital)+'M').length+2);
+  textR(S.rank.toUpperCase(), r, 4, C.ink);
+
+  // ticker
+  px(0,15,W,12,'#0a0f1e');
+  const line = S.ticker.join('      ·      ') + '      ·      ';
+  setFont();
+  const wdt = ctx.measureText(line).width;
+  tickTx -= 0.35; if(tickTx < -wdt) tickTx = 0;
+  ctx.save(); ctx.beginPath(); ctx.rect(0,15,W,12); ctx.clip();
+  text(line, tickTx, 17, C.mute);
+  text(line, tickTx+wdt, 17, C.mute);
+  ctx.restore();
+  px(0,15,W,1,C.line);
+}
+
+/* ----------------------------------------------------------- the dialogue */
+const DOT_ON = '●', DOT_OFF = '○';
+
+function dialogPanel(){
+  const x=10, y=108, w=W-20, h=154;
+  px(x+2, y+2, w, h, 'rgba(0,0,0,.45)');
+  frame(x, y, w, h, C.panel, C.gold);
+  px(x+1, y+1, w-2, 1, '#3c4a72');
+  return {x:x+8, y:y+8, w:w-16, h:h-16};
+}
+
+// A dialog needs a target you can click, because Escape leaves full screen on a Mac.
+let closeBox = null;
+function footer(b, label, hint){
+  if(hint) text(hint, b.x, b.y+b.h-8, C.dim);
+  setFont();
+  const w = ctx.measureText(label).width + 12;
+  const x = b.x + b.w - w, y = b.y + b.h - 11;
+  px(x, y, w, 13, C.panel2); px(x, y, w, 1, C.gold);
+  text(label, x+6, y+3, C.gold);
+  closeBox = {x, y, w, h:13};
+}
+
+function drawDialog(){
+  closeBox = null;
+  const d = dialog, b = dialogPanel();
+  const max = cols(b.w);
+  let y = b.y;
+  text(d.title.toUpperCase().slice(0,max), b.x, y, C.gold); y += 12;
+  if(d.sub){ for(const l of wrap(d.sub, max).slice(0,2)){ text(l, b.x, y, C.mute); y += 10; } }
+  px(b.x, y, b.w, 1, C.line); y += 6;
+
+  if(d.mode === 'result'){
+    text(d.headline.slice(0,max), b.x, y, d.ok ? C.green : C.amber); y += 12;
+    for(const l of wrap(d.detail, max).slice(0,7)){ text(l, b.x, y, C.ink); y += 10; }
+    if(d.notes && d.notes.length){ y += 2; text(d.notes.join('  ').slice(0,max), b.x, y, C.gold); }
+    footer(b, 'CLOSE');
+    return;
+  }
+
+  if(d.mode === 'board'){
+    const rows = S.screen, per = 8, start = Math.min(d.sel - (d.sel % per), Math.max(0, rows.length-per));
+    const STAGE = {'Early stress':'EARLY', 'Deteriorating':'DETER', 'Cyclical trough':'TROUGH',
+                   'Post-LME':'POST-LME', 'Pre-LME':'PRE-LME', 'In Chapter 11':'CH 11',
+                   'Post-LME, re-defaulting':'POST-LME'};
+    for(let i=start;i<Math.min(start+per, rows.length);i++){
+      const r = rows[i], on = i === d.sel;
+      if(on){ px(b.x-4, y-2, b.w+8, 12, '#1e2a4a'); px(b.x-4, y-2, 2, 12, C.gold); }
+      text(r.id.padEnd(5), b.x, y, on ? C.gold : C.mute);
+      text(r.name.slice(0,26), b.x+CW*5, y, r.screened ? C.ink : C.dim);
+      text((STAGE[r.stage]||r.stage).slice(0,8), b.x+CW*32, y, C.mute);
+      textR(r.px.toFixed(1), b.x+b.w-CW*7, y, r.px<55?C.red:(r.px<80?C.amber:C.green));
+      text(DOT_ON.repeat(r.done), b.x+b.w-CW*6, y, C.gold);
+      text(DOT_OFF.repeat(6-r.done), b.x+b.w-CW*6+CW*r.done, y, '#39446a');
+      y += 12;
+    }
+    footer(b, 'CLOSE', '[ENTER] COVER');
+    return;
+  }
+
+  // mode 'actions'
+  if(!d.items.length){
+    text('Nothing to do here on this name.', b.x, y, C.mute);
+    footer(b, 'CLOSE');
+    return;
+  }
+  d.items.forEach((a,i) => {
+    const col = a.available ? C.ink : C.dim;
+    text('['+(i+1)+'] '+a.label+'  '+a.hours+'h', b.x, y, col); y += 10;
+    // One line only, and say so with an ellipsis rather than stopping mid-sentence.
+    const note = a.available ? a.blurb : a.reason;
+    const lines = wrap(note, max-5);
+    const line = lines.length > 1 ? lines[0].replace(/[ ,.;]+$/,'') + '\u2026' : (lines[0]||'');
+    text('    '+line, b.x, y, a.available ? C.mute : C.amber);
+    y += 12;
+  });
+  footer(b, 'CLOSE', '[1-'+d.items.length+'] DO');
+}
+
+/* ------------------------------------------------------------- the player */
+function move(dt){
+  if(dialog) { player.moving = false; return; }
+  let dx=0, dy=0;
+  if(keys['arrowleft']||keys['a']) dx -= 1;
+  if(keys['arrowright']||keys['d']) dx += 1;
+  if(keys['arrowup']||keys['w']) dy -= 1;
+  if(keys['arrowdown']||keys['s']) dy += 1;
+  player.moving = !!(dx||dy);
+  if(!player.moving) { player.bob = 0; return; }
+  const n = Math.hypot(dx,dy) || 1, sp = 68*dt;
+  player.x = Math.max(X_MIN, Math.min(X_MAX, player.x + dx/n*sp));
+  player.y = Math.max(FLOOR_TOP+6, Math.min(FLOOR_BOT-18, player.y + dy/n*sp));
+  player.bob = (Math.floor(t*9) % 2);
+  if(t - (player.lastStep || 0) > 0.34){ player.lastStep = t; SND.step(); }
+}
+
+/* --------------------------------------------------------------- the loop */
+let last = performance.now();
+function loop(now){
+  const dt = Math.min(0.05, (now-last)/1000); last = now; t += dt;
+  move(dt);
+  drawRoom();
+  const near = nearest();
+  if(S){
+    for(const s of S.stations) drawStation(s, near && near.key===s.key);
+    // Back to front, so a desk in the second row overlaps the one behind it.
+    const crowd = [...S.npcs].sort((a,b) => a.y - b.y);
+    for(const n of crowd) colleague(n, now);
+    if(S.boss) boss(S.boss, now);
+    for(const n of crowd) nameplate(n);
+    if(S.boss){
+      nameplate({x: S.boss.x, y: S.boss.y, name: 'E. VASQUEZ'});
+      nameplate({x: S.boss.x, y: S.boss.y + 11, name: 'managing director'});
+    }
+    for(const s of S.stations) stationLabel(s, near && near.key===s.key);
+  }
+  person(player.x-5, player.y - (player.bob?1:0), C.gold, '#241a12', '#e0b78f', '#1d2440');
+  const hop = Math.sin(t*4) > 0 ? 0 : 1;      // a marker, so you can find yourself
+  px(player.x-2, player.y-10+hop, 5, 1, C.gold);
+  px(player.x-1, player.y-9+hop,  3, 1, C.gold);
+  px(player.x,   player.y-8+hop,  1, 1, C.gold);
+  if(S && CASE){
+    // who you are working on, bottom left, so the room always says it
+    const l = CASE.id+' '+CASE.name;
+    px(6, H-14, Math.min(W-12, CW*(l.length+1)+6), 12, 'rgba(10,15,30,.75)');
+    text(l, 9, H-12, C.mute);
+  }
+  if(near && !dialog){
+    const s = near, lbl = '[E] '+(s.key==='board' ? 'THE SCREEN'
+                               : s.key==='exit' ? 'END THE DAY' : s.name.toUpperCase());
+    setFont(); const w = ctx.measureText(lbl).width;
+    px(player.x-w/2-4, player.y-16, w+8, 12, C.panel2);
+    px(player.x-w/2-4, player.y-16, w+8, 1, C.gold);
+    text(lbl, player.x-w/2, player.y-14, C.gold);
+  }
+  drawTopBar();
+  if(dialog) drawDialog();
+  requestAnimationFrame(loop);
+}
+
+/* ----------------------------------------------------------------- inputs */
+async function interact(){
+  const s = nearest();
+  if(!s) return;
+  if(s.key === 'desk'){ termOpen(); return; }
+  if(s.key === 'board'){ openBoard(); return; }
+  if(s.key === 'exit'){
+    const r = await post('/api/endday'); S = r.state; await getCase();
+    dialog = {mode:'result', ok:true, title:'A new day', sub:S.date,
+              headline:'Day '+S.day+' · '+S.hours+' hours',
+              detail: (r.caught_up && r.caught_up.length)
+                ? 'While the day turned: '+r.caught_up.join('; ')+'. Nothing on your desk was decided without you.'
+                : 'The tape ran overnight. Nothing needed you.', notes:[]};
+    return;
+  }
+  if(!CASE) return;
+  dialog = {mode:'actions', title:s.name, station:s.key,
+            sub: CASE.id+' · '+CASE.name+' — '+CASE.stage,
+            items:(CASE.by_station[s.key]||[])};
+}
+
+function openBoard(){
+  if(!S) return;
+  const i = Math.max(0, S.screen.findIndex(r => r.id === S.current));
+  dialog = {mode:'board', title:'The screen', sel:i,
+            sub:S.screen.length+' names. Work done is the column that matters; you cannot cover them all.'};
+}
+
+addEventListener('keydown', async (e) => {
+  if(TE.open) return;
+  const k = e.key.toLowerCase();
+  if(k==='tab'){ e.preventDefault(); dialog && dialog.mode==='board' ? dialog=null : openBoard(); return; }
+  if(k==='escape' || k==='`'){ dialog = null; return; }
+  if(k==='m'){ SND.init(); SND.toggle(); return; }
+  if(k==='n'){ SND.init(); SND.toggleMusic(); return; }
+  if(k==='f'){                                   // true full screen, no browser chrome
+    if(document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(()=>{});
+    return;
+  }
+  if(!dialog && (k==='e'||k==='enter'||k===' ')){ e.preventDefault(); await interact(); return; }
+  if(!dialog){ keys[k]=true; return; }
+
+  if(dialog.mode==='board'){
+    if(k==='arrowdown'||k==='s'){ e.preventDefault(); dialog.sel = Math.min(S.screen.length-1, dialog.sel+1); }
+    if(k==='arrowup'||k==='w'){ e.preventDefault(); dialog.sel = Math.max(0, dialog.sel-1); }
+    if(k==='enter'){
+      S = await post('/api/select', {id: S.screen[dialog.sel].id});
+      await getCase(); dialog = null;
+    }
+    return;
+  }
+  if(dialog.mode==='actions' && /^[1-9]$/.test(k)){
+    const a = dialog.items[parseInt(k,10)-1];
+    if(!a) return;
+    if(!a.available){
+      dialog = {mode:'result', ok:false, title:a.label, sub:CASE.name,
+                headline:'Not now', detail:a.reason, notes:[]};
+      return;
+    }
+    const r = await post('/api/do', {id: CASE.id, key: a.key});
+    S = r.state; await getCase();
+    dialog = {mode:'result', ok:r.ok, title:a.label, sub:CASE.id+' · '+CASE.name,
+              headline:r.headline, detail:r.detail, notes:r.notes};
+  }
+});
+addEventListener('keyup', e => { if(!TE.open) keys[e.key.toLowerCase()] = false; });
+
+cv.addEventListener('click', (ev) => {
+  if(TE.open || !dialog || !closeBox) return;
+  const r = cv.getBoundingClientRect(), s = r.width / W;
+  const x = (ev.clientX - r.left) / s, y = (ev.clientY - r.top) / s;
+  if(x >= closeBox.x && x <= closeBox.x+closeBox.w &&
+     y >= closeBox.y && y <= closeBox.y+closeBox.h) dialog = null;
+});
+
+
+/* =========================================================== the terminal
+   The office is a canvas; this is not. Financial statements, capital structures
+   and a maturity ladder are text, and text belongs in the DOM where it can be
+   dense, selectable and crisp. Sitting at your desk hands over to this. */
+const TE = {
+  open:false, phase:'off', fn:'SCRN', data:null, sel:0, tickers:[], acts:[], msg:''
+};
+document.getElementById('tb-back').onclick = () => termBack();
+document.getElementById('tb-off').onclick  = () => termClose();
+document.getElementById('tb-snd').onclick  = (e) => {
+  SND.init();
+  e.target.textContent = SND.toggle() ? '\u266a' : '\u266a\u0338';
+  e.target.style.opacity = SND.on ? '1' : '.45';
+};
+
+const $term = document.getElementById('term'), $body = document.getElementById('t-body'),
+      $inp = document.getElementById('t-input'), $fk = document.getElementById('t-fk'),
+      $tbCase = document.getElementById('tb-case'), $tbRight = document.getElementById('tb-right');
+
+async function jfetch(url, opts){
+  // The server restarts itself when a source file changes, so a request can land in the
+  // half-second where nothing is listening. Retry quietly rather than dying.
+  for(let i=0;i<6;i++){
+    try { const r = await fetch(url, opts); if(r.ok || r.status < 500) return r; }
+    catch(e){ /* not listening yet */ }
+    await new Promise(r => setTimeout(r, 250));
+  }
+  throw new Error('no server');
+}
+
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const cell = c => Array.isArray(c) ? {t:c[0], c:c[1]||''} : {t:c, c:''};
+
+function renderBlocks(blocks){
+  const out = [];
+  for(const b of blocks){
+    if(b.type==='head') out.push(`<div class="t-head">${esc(b.text)}</div>`);
+    else if(b.type==='rule') out.push('<div class="t-rule"></div>');
+    else if(b.type==='note') out.push(`<div class="t-note">${esc(b.text)}</div>`);
+    else if(b.type==='text')
+      out.push('<div class="t-text">'+b.lines.map(l=>`<p>${esc(l)}</p>`).join('')+'</div>');
+    else if(b.type==='kv'){
+      const n = b.cols||2;
+      out.push(`<div class="t-kv" style="grid-template-columns:repeat(${n},1fr)">`+
+        b.rows.map(r=>{ const v = cell(r[1]);
+          return `<div><span class="k">${esc(r[0])}</span>`+
+                 `<span class="c-${v.c||'w'}">${esc(v.t)}</span></div>`; }).join('')+'</div>');
+    }
+    else if(b.type==='bars'){
+      const mx = b.max || 5;
+      out.push('<div class="t-bars">' + b.rows.map(r=>{
+        const [label, v, cl] = r, pct = Math.max(0, Math.min(100, (v/mx)*100));
+        const shown = (mx === 1) ? (v ? 'done' : '\u2014')
+                    : (mx === 5 ? String(v) : Number(v).toLocaleString(undefined,
+                        {maximumFractionDigits:0}));
+        return `<div class="t-bar"><span class="bl">${esc(label)}</span>`+
+               `<span class="bt"><i class="f-${cl||'k'}" style="width:${pct}%"></i></span>`+
+               `<span class="bv c-${cl||'m'}">${esc(shown)}</span></div>`;
+      }).join('') + '</div>');
+    }
+
+    else if(b.type==='readout'){
+      out.push((b.title?`<div class="t-head">${esc(b.title)}</div>`:'')+
+        '<div class="t-ro">' + b.cards.map(c =>
+          `<div class="roc c-edge-${c.c||'m'}"><span class="rol">${esc(c.label)}</span>`+
+          `<span class="rov c-${c.c||'w'}">${esc(c.value)}</span>`+
+          (c.note?`<span class="ron">${esc(c.note)}</span>`:'')+`</div>`).join('') + '</div>');
+    }
+    else if(b.type==='chips'){
+      out.push((b.title?`<div class="t-head">${esc(b.title)}</div>`:'')+
+        '<div class="t-chips">' + b.items.map(c =>
+          `<span class="chip c-${c.c||'m'}${c.strong?' on':''}">${esc(c.t)}</span>`
+        ).join('') + '</div>');
+    }
+    else if(b.type==='spark'){
+      out.push((b.title?`<div class="t-head">${esc(b.title)}</div>`:'')+
+        '<div class="t-sparks">' + b.rows.map(r =>
+          `<div class="spk"><span class="spl">${esc(r.label)}</span>`+
+          sparkSvg(r.s, r.c||'w', r.bars)+
+          `<span class="spv c-${r.c||'w'}">${esc(r.v)}</span></div>`).join('') + '</div>' +
+        (b.note?`<div class="t-note">${esc(b.note)}</div>`:''));
+    }
+    else if(b.type==='calcurve'){ out.push(calcurveSvg(b)); }
+    else if(b.type==='fulcrum'){ out.push(fulcrumSvg(b)); }
+    else if(b.type==='flow'){ out.push(flowSvg(b)); }
+  else if(b.type==='covpath'){ out.push(covpathSvg(b)); }
+    else if(b.type==='table'){
+      const th = b.cols.map(c=>`<th style="text-align:${c.align==='r'?'right':'left'}`+
+                               `${c.w?';min-width:'+c.w+'ch':''}">${esc(c.label)}</th>`).join('');
+      const tr = b.rows.map((row,i)=>{
+        const tds = row.map((cv,j)=>{ const v = cell(cv), a = (b.cols[j]||{}).align;
+          return `<td class="c-${v.c}" style="text-align:${a==='r'?'right':'left'}">`+
+                 `${esc(v.t)}</td>`; }).join('');
+        const pick = TE.data && TE.data.select ? ' pick'+(i===TE.sel?' sel':'') : '';
+        return `<tr class="r${pick}" data-i="${i}">${tds}</tr>`; }).join('');
+      out.push(`<table class="t"><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`);
+    }
+  }
+  return out.join('');
+}
+
+
+/* ------------------------------------------------- sparklines
+   Forty pixels of line is a direction you see without reading. These always ship
+   alongside the table they summarise; the picture never replaces the arithmetic. */
+const SPK_COL = {w:'#e9e9e4', m:'#7d808c', k:'#ff9e2c', g:'#2ee07a',
+                 r:'#ff5b4d', a:'#ffc24d', b:'#5aa9ff'};
+
+function sparkSvg(series, cl, asBars){
+  const col = SPK_COL[cl] || SPK_COL.w, W = 132, H = 26, P = 2;
+  const n = series.length;
+  if(!n) return `<span class="spg"></span>`;
+  const lo = Math.min(...series), hi = Math.max(...series), rng = (hi - lo) || 1;
+  const x = i => P + (W - 2*P) * (n === 1 ? 0.5 : i/(n-1));
+  const y = v => P + (H - 2*P) * (1 - (v - lo)/rng);
+  let body;
+  if(asBars){
+    // A zero line matters for bars: a negative quarter has to read as below it.
+    const bw = Math.min(14, Math.max(2, (W - 2*P)/n - 3)),
+          zero = (lo < 0 && hi > 0) ? y(0) : H - P;
+    body = series.map((v,i) => {
+      const yy = y(v), top = Math.min(yy, zero), h = Math.max(1, Math.abs(zero - yy));
+      return `<rect x="${(x(i)-bw/2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" `+
+             `height="${h.toFixed(1)}" fill="${v < 0 ? '#ff5b4d' : col}" opacity=".85"/>`;
+    }).join('');
+  } else {
+    const d = series.map((v,i) => `${i?'L':'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
+    const area = `${d} L${x(n-1).toFixed(1)} ${H-P} L${x(0).toFixed(1)} ${H-P} Z`;
+    body = `<path d="${area}" fill="${col}" opacity=".10"/>`+
+           `<path d="${d}" fill="none" stroke="${col}" stroke-width="1.5" `+
+           `stroke-linejoin="round" stroke-linecap="round"/>`+
+           `<circle cx="${x(n-1).toFixed(1)}" cy="${y(series[n-1]).toFixed(1)}" r="2.1" fill="${col}"/>`;
+  }
+  return `<svg class="spg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${body}</svg>`;
+}
+
+
+/* ------------------------------------------------- the calibration curve
+   Stated confidence across, the rate actually hit up. The diagonal is honesty: a point
+   above it held more often than you claimed, below it did not. */
+function calcurveSvg(b){
+  // The x axis is the confidences you can actually state (50 to 95). The y axis has to
+  // run to zero: a bucket where nothing held is the single most useful point on the
+  // chart, and the first version clipped it off the bottom of the plot.
+  const W = 440, H = 250, L = 42, R = 16, T = 12, B = 32;
+  const X0 = 45, X1 = 100;
+  const px = v => L + (W - L - R) * (v - X0) / (X1 - X0);
+  const py = v => T + (H - T - B) * (1 - v / 100);
+  const parts = [];
+  for(const g of [50, 60, 70, 80, 90, 100]){
+    parts.push(`<line x1="${px(g)}" y1="${T}" x2="${px(g)}" y2="${H-B}" stroke="#161922"/>`,
+      `<text x="${px(g)}" y="${H-B+14}" fill="#5c5f6a" font-size="9" text-anchor="middle">${g}</text>`);
+  }
+  for(const g of [0, 25, 50, 75, 100]){
+    parts.push(`<line x1="${L}" y1="${py(g)}" x2="${W-R}" y2="${py(g)}" stroke="#161922"/>`,
+      `<text x="${L-6}" y="${py(g)+3}" fill="#5c5f6a" font-size="9" text-anchor="end">${g}%</text>`);
+  }
+  parts.push(
+    `<line x1="${px(X0)}" y1="${py(X0)}" x2="${px(100)}" y2="${py(100)}" stroke="#4a4e5a" `+
+      `stroke-width="1" stroke-dasharray="4 4"/>`,
+    `<text x="${px(88)}" y="${py(95)}" fill="#5c5f6a" font-size="9">HONEST</text>`);
+  // Join the points so the shape of the bias reads at a glance, then mark each one.
+  const pts = (b.points||[]).filter(p => p.n > 0);
+  if(pts.length > 1){
+    parts.push(`<path d="${pts.map((p,i)=>`${i?'L':'M'}${px(p.conf).toFixed(1)} `+
+      `${py(p.rate).toFixed(1)}`).join(' ')}" fill="none" stroke="#5aa9ff" stroke-width="1.5"/>`);
+  }
+  for(const p of pts){
+    const over = p.conf - p.rate, col = over > 8 ? '#ff5b4d' : (over < -8 ? '#ffc24d' : '#2ee07a');
+    parts.push(
+      `<line x1="${px(p.conf)}" y1="${py(p.conf)}" x2="${px(p.conf)}" y2="${py(p.rate)}" `+
+        `stroke="${col}" stroke-width="1" opacity=".55"/>`,
+      `<circle cx="${px(p.conf)}" cy="${py(p.rate)}" r="${Math.min(7, 3 + p.n)}" `+
+        `fill="${col}" opacity=".9"/>`,
+      `<text x="${px(p.conf)}" y="${Math.max(T+8, py(p.rate) - Math.min(7, 3+p.n) - 4)}" `+
+        `fill="#8d8f99" font-size="9" text-anchor="middle">${p.n}</text>`);
+  }
+  parts.push(
+    `<text x="${(L+W-R)/2}" y="${H-3}" fill="#7d808c" font-size="9" text-anchor="middle" `+
+      `letter-spacing=".12em">WHAT YOU SAID</text>`,
+    `<text x="10" y="${(T+H-B)/2}" fill="#7d808c" font-size="9" text-anchor="middle" `+
+      `letter-spacing=".12em" transform="rotate(-90 10 ${(T+H-B)/2})">WHAT HELD</text>`);
+  return `<div class="calc"><svg class="gfx cal" viewBox="0 0 ${W} ${H}">${parts.join('')}</svg>` +
+         (b.note ? `<div class="t-note">${esc(b.note)}</div>` : '') + `</div>`;
+}
+
+
+/* ------------------------------------------------- the fulcrum, drawn
+   Value fills the stack from the senior end. Claims of equal rank share one band,
+   because that is what pari passu means and a vertical stack of them would imply an
+   order that does not exist. The band the value line stops inside is the fulcrum. */
+let FULC = {};
+
+function fulcrumSvg(b){
+  const id = 'f' + Math.random().toString(36).slice(2, 8);
+  FULC[id] = b;
+  return `<div class="fulc" id="${id}">${fulcrumDraw(b, b.start)}` +
+         `<div class="fulc-ctl"><input type="range" min="0" max="${b.steps.length-1}" ` +
+         `value="${b.start}" oninput="fulcrumMove('${id}', this.value)">` +
+         `<span class="fulc-ev" id="${id}-ev">${fulcrumLabel(b, b.start)}</span></div></div>`;
+}
+
+function fulcrumMove(id, i){
+  const b = FULC[id], el = document.getElementById(id);
+  if(!b || !el) return;
+  el.querySelector('svg').outerHTML = fulcrumDraw(b, +i);
+  document.getElementById(id + '-ev').textContent = fulcrumLabel(b, +i);
+  if(typeof SND !== 'undefined') SND.tick();
+}
+
+function fulcrumDraw(b, idx, inner){
+  const step = b.steps[idx], W = 860, H = 300, LAB = 310, BAR = 280, PAD = 10;
+  // One band per rank: equal ranks share a band and a fill level.
+  const bands = [];
+  b.claims.forEach((c, i) => {
+    const last = bands[bands.length-1];
+    if(last && last.rank === c.rank) { last.amount += c.amount; last.names.push(c.name); }
+    else bands.push({rank: c.rank, amount: c.amount, names: [c.name],
+                     pct: step.pct[i], fulc: step.fulcrum === i, first: i});
+    if(last && last.rank === c.rank && step.fulcrum === i) last.fulc = true;
+  });
+  const total = bands.reduce((a, x) => a + x.amount, 0) || 1;
+  let y = PAD, parts = [], lineY = null;
+  // Drawn senior at the bottom, so value rises through it like a water line.
+  [...bands].reverse().forEach(bd => {
+    const h = Math.max(16, (H - 2*PAD) * bd.amount / total);
+    const fill = Math.max(0, Math.min(1, bd.pct / 100));
+    const fh = h * fill;
+    if(bd.fulc) lineY = y + h - fh;          // the line is the top of the fulcrum's fill
+    const col = bd.fulc ? '#ff9e2c' : (fill > 0.995 ? '#2ee07a' : (fill > 0 ? '#ffc24d' : '#ff5b4d'));
+    parts.push(
+      `<rect x="${LAB}" y="${y}" width="${BAR}" height="${h}" fill="#141821" stroke="#2a2e38"/>`,
+      `<rect x="${LAB}" y="${y + h - fh}" width="${BAR}" height="${fh}" fill="${col}" opacity=".8"/>`,
+      bd.fulc ? `<rect x="${LAB-2}" y="${y-2}" width="${BAR+4}" height="${h+4}" fill="none" `+
+                `stroke="#ff9e2c" stroke-width="2"/>` : '',
+      `<text x="${LAB-10}" y="${y + h/2 + 4}" text-anchor="end" fill="${bd.fulc?'#ff9e2c':'#c9cbd4'}" `+
+        `font-size="12">${esc(bd.names.join(' + ').length > 40 ? bd.names[0] + ' + ' + (bd.names.length-1) + ' pari passu' : bd.names.join(' + '))}</text>`,
+      `<text x="${LAB-10}" y="${y + h/2 + 17}" text-anchor="end" fill="#6b6f7d" font-size="10">`+
+        `${bd.amount.toLocaleString(undefined,{maximumFractionDigits:0})}M</text>`,
+      `<text x="${LAB+BAR+10}" y="${y + h/2 + 4}" fill="${bd.fulc?'#ff9e2c':'#8d8f99'}" `+
+        `font-size="12">${bd.pct.toFixed(0)}%${bd.fulc?'  FULCRUM':''}</text>`);
+    y += h + 2;
+  });
+  // The value line: where the estate runs out, measured up the whole stack.
+  const ly = lineY === null ? PAD : lineY;
+  parts.push(
+    // starts just left of the stack: any further and it strikes through the claim labels
+    `<line x1="${LAB-4}" y1="${ly}" x2="${LAB+BAR+150}" y2="${ly}" stroke="#5aa9ff" `+
+      `stroke-width="2" stroke-dasharray="6 4"/>`,
+    `<text x="${LAB+BAR+156}" y="${ly+4}" fill="#5aa9ff" font-size="11">VALUE RUNS OUT</text>`);
+  // The picture grows with the monitor: --gw is set from the window, so on a big screen
+  // the stack and its labels scale up together instead of sitting small in the corner.
+  const svg = `<svg class="gfx" viewBox="0 0 ${W} ${H}" width="100%">`+
+              parts.join('') + `</svg>`;
+  return svg;
+}
+
+function fulcrumLabel(b, idx){
+  const s = b.steps[idx];
+  return `EV ${s.ev.toLocaleString()}M` + (idx === b.start ? '  \u2014 where the market is' : '');
+}
+
+/* ------------------------------------------------- the plan, drawn
+   Two columns, ribbons between: what each claim was, and what it became. */
+/* The covenant over time. A table says they passed on five dates; it cannot show the
+   quarter the test catches up with the business, which is the only thing a creditor
+   wants from a schedule. Solid is reported, dashed is the trajectory, gold is the
+   level — and where they cross is the answer. */
+function covpathSvg(b){
+  const W = 860, H = 300, L = 54, R = 16, T = 22, B = 46;
+  const pts = b.points || [], lv = b.levels || [];
+  if(!pts.length) return '';
+  const xs = pts.map(p => p.x);
+  const vals = pts.map(p => p.v).concat(lv.map(p => p.v));
+  let lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+  const pad = Math.max(0.4, (hi - lo) * 0.18); lo = Math.max(0, lo - pad); hi = hi + pad;
+  const xmin = Math.min.apply(null, xs), xmax = Math.max.apply(null, xs);
+  const X = x => L + (W - L - R) * (xmax === xmin ? 0.5 : (x - xmin) / (xmax - xmin));
+  const Y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo || 1));
+  const o = [];
+
+  // horizontal grid, four lines, labelled in the metric's own units
+  for(let i = 0; i <= 4; i++){
+    const v = lo + (hi - lo) * i / 4, y = Y(v);
+    o.push(`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#1b2130" stroke-width="1"/>`);
+    o.push(`<text x="${L-8}" y="${y+4}" fill="#4e515c" font-size="11" text-anchor="end"
+             font-family="ui-monospace,Menlo,monospace">${v.toFixed(1)}x</text>`);
+  }
+
+  // the level, stepping down as the agreement says
+  const lvPath = lv.map((p,i) => `${i?'L':'M'}${X(p.x)},${Y(p.v)}`).join(' ');
+  o.push(`<path d="${lvPath}" fill="none" stroke="#ff9e2c" stroke-width="2.5"/>`);
+  o.push(`<text x="${X(lv[0].x)+6}" y="${Y(lv[0].v)-8}" fill="#ff9e2c" font-size="11"
+           font-family="ui-monospace,Menlo,monospace">THE LEVEL</text>`);
+
+  // reported, then the projection, as one line that changes character halfway
+  const solid = pts.filter(p => p.solid), proj = pts.filter(p => !p.solid);
+  const d1 = solid.map((p,i) => `${i?'L':'M'}${X(p.x)},${Y(p.v)}`).join(' ');
+  o.push(`<path d="${d1}" fill="none" stroke="#e9e9e4" stroke-width="2.5"/>`);
+  if(proj.length && solid.length){
+    const join = [solid[solid.length-1]].concat(proj);
+    const d2 = join.map((p,i) => `${i?'L':'M'}${X(p.x)},${Y(p.v)}`).join(' ');
+    o.push(`<path d="${d2}" fill="none" stroke="#9aa0b0" stroke-width="2"
+             stroke-dasharray="6 5"/>`);
+  }
+  solid.forEach(p => o.push(`<circle cx="${X(p.x)}" cy="${Y(p.v)}" r="3" fill="#e9e9e4"/>`));
+
+  // where it fails
+  if(b.breach_at !== null && b.breach_at !== undefined){
+    const p = pts.find(q => q.x === b.breach_at);
+    if(p){
+      o.push(`<line x1="${X(p.x)}" y1="${T}" x2="${X(p.x)}" y2="${H-B}" stroke="#ff4d4d"
+               stroke-width="1" stroke-dasharray="3 4"/>`);
+      o.push(`<circle cx="${X(p.x)}" cy="${Y(p.v)}" r="4.5" fill="#ff4d4d"/>`);
+      const anchor = X(p.x) > W - 150 ? 'end' : 'start';
+      const dx = anchor === 'end' ? -8 : 8;
+      o.push(`<text x="${X(p.x)+dx}" y="${T+14}" fill="#ff4d4d" font-size="11"
+               text-anchor="${anchor}" font-family="ui-monospace,Menlo,monospace">BREACH</text>`);
+    }
+  }
+
+  // x labels: every other one, so they do not collide at phone width
+  pts.forEach((p,i) => {
+    if(i % 2) return;
+    o.push(`<text x="${X(p.x)}" y="${H-B+18}" fill="#7d808c" font-size="10"
+             text-anchor="middle" font-family="ui-monospace,Menlo,monospace">${esc(p.label)}</text>`);
+  });
+  o.push(`<text x="${L}" y="${H-8}" fill="#4e515c" font-size="10"
+           font-family="ui-monospace,Menlo,monospace">${esc(b.metric||'')} · solid reported · dashed trajectory</text>`);
+
+  return `<div class="fulc"><svg class="gfx" viewBox="0 0 ${W} ${H}" width="100%">`
+       + o.join('') + `</svg></div>`
+       + (b.note ? `<div class="t-note">${esc(b.note)}</div>` : '');
+}
+
+
+function flowSvg(b){
+  const W = 820, PAD = 14, NW = 12, GAP = 6;
+  const left = b.nodes.map((n,i)=>({...n,i})).filter(n=>n.side===0);
+  const right = b.nodes.map((n,i)=>({...n,i})).filter(n=>n.side===1);
+  const tot = Math.max(left.reduce((a,x)=>a+x.value,0), right.reduce((a,x)=>a+x.value,0)) || 1;
+  const hOf = n => Math.max(30, 230 * n.value / tot);
+  const colH = col => col.reduce((a, n) => a + hOf(n) + GAP, 0);
+  const H = Math.max(colH(left), colH(right)) + 2*PAD;
+  const place = (col, x) => {
+    let y = PAD; const m = {};
+    col.forEach(n => {
+      const h = hOf(n);
+      m[n.i] = {x, y, h, used: 0, n}; y += h + GAP;
+    });
+    return m;
+  };
+  const LX = 250, RX = W - 250 - NW;
+  const L = place(left, LX), R = place(right, RX);
+  const parts = [];
+  b.links.forEach(k => {
+    const a = L[k.from], c = R[k.to];
+    if(!a || !c) return;
+    const ah = a.h * k.value / Math.max(a.n.value, 1e-9);
+    const ch = c.h * k.value / Math.max(c.n.value, 1e-9);
+    const y0 = a.y + a.used, y1 = c.y + c.used;
+    a.used += ah; c.used += ch;
+    const x0 = a.x + NW, x1 = c.x, mx = (x0 + x1) / 2;
+    const gone = /cancel|nothing/i.test(c.n.label);
+    parts.push(`<path d="M${x0},${y0} C${mx},${y0} ${mx},${y1} ${x1},${y1} `+
+               `L${x1},${y1+ch} C${mx},${y1+ch} ${mx},${y0+ah} ${x0},${y0+ah} Z" `+
+               `fill="${gone ? '#ff5b4d' : '#5aa9ff'}" opacity=".18"/>`);
+  });
+  const drawCol = (m, anchor, tx) => Object.values(m).forEach(o => {
+    const gone = /cancel|nothing/i.test(o.n.label);
+    parts.push(
+      `<rect x="${o.x}" y="${o.y}" width="${NW}" height="${o.h}" fill="${gone?'#ff5b4d':'#ff9e2c'}"/>`,
+      `<text x="${o.x + tx}" y="${o.y + o.h/2 + 4}" text-anchor="${anchor}" fill="#c9cbd4" `+
+        `font-size="12">${esc(o.n.label.slice(0, 34))}</text>`,
+      `<text x="${o.x + tx}" y="${o.y + o.h/2 + 17}" text-anchor="${anchor}" fill="#6b6f7d" `+
+        `font-size="10">${o.n.value.toLocaleString(undefined,{maximumFractionDigits:0})}M</text>`);
+  });
+  drawCol(L, 'end', -10);
+  drawCol(R, 'start', NW + 10);
+  return `<svg class="gfx" viewBox="0 0 ${W} ${H}" width="100%">`+
+         parts.join('') + `</svg>` +
+         (b.note ? `<div class="t-note">${esc(b.note)}</div>` : '');
+}
+
+function termPaint(){
+  const d = TE.data;
+  if(!d) return;
+  if(d.error){ $body.innerHTML = `<div class="t-err">${esc(d.error)}</div>`; return; }
+  $body.innerHTML =
+    `<div class="t-title">${esc(d.title)}</div><div class="t-sub">${esc(d.sub||'')}</div>` +
+    (TE.msg ? `<div class="t-note" style="border-left-color:#2ee07a">${esc(TE.msg)}</div>` : '') +
+    renderBlocks(d.blocks);
+  $tbCase.textContent = d.current ? '· ' + d.current : '';
+  // A decision with a clock on it is the one thing allowed to interrupt the status bar.
+  const dcn = S && S.decision
+    ? `  \u00b7  ${S.decision.case} DECISION ${S.decision.left}D` : '';
+  $tbRight.textContent = (S ? `DAY ${S.day}  ${S.hours}H  ${S.rank.toUpperCase()}  `+
+                              `$${Math.round(S.capital)}M${dcn}` : '');
+  $tbRight.style.color = (S && S.decision && S.decision.left <= 2) ? 'var(--r)'
+                       : (S && S.decision ? 'var(--key)' : '');
+  $fk.innerHTML = (d.fkeys||[]).map((k,i)=>
+    `<button data-fn="${k}" class="${k===TE.fn?'on':''}"><b>F${i+1}</b>${k}</button>`).join('');
+  $fk.querySelectorAll('button').forEach(b =>
+    b.onclick = () => { termGo(b.dataset.fn); $inp.focus(); });
+  if(d.select){
+    $body.querySelectorAll('tr.pick').forEach(tr => tr.onclick = () => {
+      TE.sel = +tr.dataset.i; termGo('DES', d.select[TE.sel]); });
+  }
+}
+
+async function termGo(fn, id){
+  const q = new URLSearchParams({fn: fn || TE.fn});
+  if(id) q.set('id', id);
+  TE.data = await (await jfetch('/api/term?'+q)).json();
+  if(!TE.data.error){
+    TE.fn = TE.data.fn; TE.tickers = TE.data.tickers || [];
+    TE.acts = TE.data.act_keys || []; TE.sel = 0;
+  }
+  S = await (await jfetch('/api/state')).json();
+  termPaint(); TE.msg = '';
+  SND.screen();
+}
+
+async function termCommand(raw){
+  const parts = String(raw).toUpperCase().trim().split(/\s+/).filter(w => w && w !== 'GO');
+  if(!parts.length) return;
+  if(parts[0]==='OFF' || parts[0]==='EXIT' || parts[0]==='QUIT'){ termClose(); return; }
+
+  // B 1 5 / S 1 5 — buy or sell line 1 in $5M. Only meaningful on the order ticket.
+  if((parts[0]==='B' || parts[0]==='BUY' || parts[0]==='S' || parts[0]==='SELL')
+     && parts.length >= 3){
+    const ids = (TE.data && TE.data.trade_ids) || [];
+    const line = parseInt(parts[1], 10), size = parseFloat(parts[2]);
+    if(!ids.length){ TE.msg = 'Go to TRAD first \u2014 that is where the lines are numbered.';
+                     termPaint(); return; }
+    if(!(line >= 1 && line <= ids.length) || !(size > 0)){
+      TE.msg = `Line 1 to ${ids.length}, and a size above zero. For example: B 1 5`;
+      termPaint(); return; }
+    const r = await (await jfetch('/api/trade', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({id: TE.data.current, tranche_id: ids[line-1],
+                              side: (parts[0][0]==='B' ? 'buy' : 'sell'), size})})).json();
+    S = r.state; r.ok ? SND.fill() : SND.bump();
+    TE.msg = r.msg; await termGo('TRAD'); TE.msg = r.msg; termPaint(); return;
+  }
+
+  // XL 1 exports a drill stub, GRADE 1 marks what you built.
+  if((parts[0]==='XL' || parts[0]==='GRADE') && parts.length >= 2){
+    const keys = (TE.data && TE.data.drill_keys) || [];
+    const n = parseInt(parts[1], 10);
+    if(!keys.length){ TE.msg = 'Go to XL first.'; termPaint(); return; }
+    if(!(n >= 1 && n <= keys.length)){
+      TE.msg = `Drill 1 to ${keys.length}.`; termPaint(); return; }
+    const r = await (await jfetch('/api/drill', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({id: TE.data.current, key: keys[n-1],
+                              action: parts[0]==='XL' ? 'export' : 'grade'})})).json();
+    S = r.state;
+    const extra = (r.notes && r.notes.length) ? '   [' + r.notes.join('  ') + ']' : '';
+    await termGo('XL'); TE.msg = r.msg + extra; termPaint(); return;
+  }
+
+  // CALL records one of the five judgements the memo has to carry.
+  if(parts[0]==='CALL' && parts.length >= 3){
+    const r = await (await jfetch('/api/call', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({id: TE.data.current, field: parts[1],
+                              args: parts.slice(2)})})).json();
+    S = r.state; r.ok ? SND.screen() : SND.bump();
+    await termGo('MEMO'); TE.msg = r.msg; termPaint(); return;
+  }
+
+  // ADV moves the world. Without it the resolutions are months of pressing a key away.
+  if(parts[0]==='ADV'){
+    const n = parts.length > 1 ? parseInt(parts[1], 10) : 1;
+    if(!(n >= 1 && n <= 365)){ TE.msg = 'ADV 1 to 365.'; termPaint(); return; }
+    TE.msg = `Running ${n} day${n !== 1 ? 's' : ''}\u2026`; termPaint();
+    const r = await (await jfetch('/api/advance', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({days: n})})).json();
+    S = r.state; await termGo(TE.fn);
+    const said = (r.caught_up || []).join('; ');
+    if(/resolved/.test(said)) /\$-/.test(said) ? SND.lose() : SND.win(); else SND.day();
+    TE.msg = `${n} day${n !== 1 ? 's' : ''} passed \u2014 ` + said + '.';
+    termPaint(); return;
+  }
+
+  // RESET asks; RESET CONFIRM does it. The first word alone just opens the screen
+  // that says what is about to be lost, which the generic dispatch below handles.
+  if(parts[0]==='RESET' && parts.length >= 2){
+    if(parts[1] !== 'CONFIRM'){
+      TE.msg = 'Type RESET CONFIRM to start again, or RESET to see what it costs.';
+      termPaint(); return;
+    }
+    const r = await (await jfetch('/api/reset', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({confirmed: true})})).json();
+    S = r.state; SND.boot();
+    // A new campaign has no employee name, so the terminal goes back to the sign-on.
+    TE.phase = 'login'; TE.fn = 'SCRN'; TE.msg = r.msg;
+    termLogin(); return;
+  }
+
+  if(parts[0]==='LATE'){
+    const r = await (await jfetch('/api/late', {method:'POST',
+        headers:{'Content-Type':'application/json'}, body: '{}'})).json();
+    if(r.state) S = r.state;
+    r.ok ? SND.fill() : SND.bump();
+    TE.msg = r.msg; await termGo('WEEK'); TE.msg = r.msg; termPaint(); return;
+  }
+
+  if(parts[0]==='SIGN' || parts[0]==='DECLINE'){
+    const r = await (await jfetch('/api/decide', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({choice: parts[0].toLowerCase()})})).json();
+    if(r.state) S = r.state;
+    r.ok ? SND.commit() : SND.bump();
+    TE.msg = r.msg; await termGo('DEC'); TE.msg = r.msg; termPaint(); return;
+  }
+
+  if(parts[0]==='EX' && parts[1]){
+    const r = await (await jfetch('/api/excomp', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({id: TE.id, n: parseInt(parts[1], 10)})})).json();
+    if(r.state) S = r.state;
+    r.ok ? SND.fill() : SND.bump();
+    TE.msg = r.msg; await termGo('VAL', TE.id); TE.msg = r.msg; termPaint(); return;
+  }
+
+  if(parts[0]==='COMMIT'){
+    const r = await (await jfetch('/api/commit', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({id: TE.data ? TE.data.current : null})})).json();
+    S = r.state; SND.commit();
+    await termGo('TRAD'); TE.msg = r.msg; termPaint(); return;
+  }
+  let id = null, fn = null;
+  for(const w of parts){
+    if(TE.tickers.includes(w)) id = w;
+    else fn = w;
+  }
+  await termGo(fn || TE.fn, id);
+}
+
+function termOpen(){
+  if(TE.open) return;
+  TE.open = true; $term.classList.add('on'); document.body.classList.add('term');
+  SND.init(); SND.inside(true);
+  cv.style.filter = 'brightness(.35) saturate(.6)';
+  const booted = sessionStorage.getItem('booted');
+  if(booted){ TE.phase = (S && S.name && S.name !== 'New analyst') ? 'on' : 'login'; }
+  else { TE.phase = 'boot'; }
+  if(TE.phase === 'boot') termBoot();
+  else if(TE.phase === 'login') termLogin();
+  else { termShell(); termGo('SCRN'); }
+}
+
+function termShell(){
+  document.querySelector('.t-cmd').style.display = 'flex';
+  $fk.style.display = 'flex';
+  setTimeout(()=>$inp.focus(), 30);
+}
+function termHideShell(){
+  document.querySelector('.t-cmd').style.display = 'none';
+  $fk.style.display = 'none';
+  // Boot and sign-on belong to nobody yet: the status bar must not still be showing
+  // the day, rank and budget of the campaign that was just set aside.
+  $tbCase.textContent = ''; $tbRight.textContent = '';
+}
+
+function termBoot(){
+  termHideShell();
+  const lines = [
+    'HOWE & PARTNERS  —  CREDIT OPPORTUNITIES',
+    'TERMINAL v4.1   NODE 17   SECURE',
+    '',
+    'MEMORY CHECK .............. OK',
+    'PRICING FEED .............. OK',
+    'FILINGS ARCHIVE ........... OK',
+    'DOCUMENT LIBRARY .......... OK',
+    'RESTRICTED LIST ........... OK',
+    '',
+    'READY'
+  ];
+  let i = 0;
+  SND.boot();
+  $body.innerHTML = '<div class="t-boot" id="boot"></div>';
+  const el = document.getElementById('boot');
+  const step = () => {
+    if(!TE.open) return;
+    if(i >= lines.length){
+      sessionStorage.setItem('booted','1');
+      TE.phase = (S && S.name && S.name !== 'New analyst') ? 'on' : 'login';
+      setTimeout(()=> TE.phase==='login' ? termLogin() : (termShell(), termGo('SCRN')), 320);
+      return;
+    }
+    el.textContent += lines[i++] + '\n';
+    setTimeout(step, 85);
+  };
+  step();
+}
+
+function termLogin(){
+  termHideShell();
+  $body.innerHTML = `<div class="t-login"><div class="box">
+      <h1>EMPLOYEE LOGON</h1><div class="co">HOWE &amp; PARTNERS · CREDIT OPPORTUNITIES</div>
+      <label>NAME</label><input id="lg-name" autocomplete="off" spellcheck="false">
+      <label>DESK</label><input value="DISTRESSED / SPECIAL SITUATIONS" disabled>
+      <div class="hint">ENTER to log on. Your name goes on every memo you write.</div>
+      ${TE.msg ? `<div class="hint" style="color:#ff9e2c">${TE.msg}</div>` : ''}
+    </div></div>`;
+  const f = document.getElementById('lg-name');
+  setTimeout(()=>f.focus(), 40);
+  f.onkeydown = async (e) => {
+    if(e.key !== 'Enter') return;
+    e.preventDefault();
+    S = await (await jfetch('/api/login', {method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({name: f.value})})).json();
+    SND.logon();
+    TE.msg = ''; TE.phase = 'on'; termShell(); await termGo('SCRN');
+  };
+}
+
+function termBack(){
+  if(TE.phase !== 'on'){ termClose(); return; }
+  if(TE.fn !== 'SCRN') termGo('SCRN'); else termClose();
+}
+
+function termClose(){
+  TE.open = false; TE.phase = 'off';
+  $term.classList.remove('on'); document.body.classList.remove('term');
+  SND.inside(false); SND.screen();
+  cv.style.filter = '';
+  for(const k in keys) keys[k] = false;
+}
+
+/* The terminal owns the keyboard whenever it is up. */
+addEventListener('keydown', async (e) => {
+  if(!TE.open) return;
+  const k = e.key;
+  if(k.length === 1 || k === 'Backspace' || k === 'Enter') SND.key();
+  // Escape still works, but on a Mac in full screen it exits full screen instead, so
+  // backtick does the same job and the BACK button does it with the mouse.
+  if(k === 'Escape' || k === '`' || k === '~'){ e.preventDefault(); termBack(); return; }
+  if(TE.phase !== 'on'){ if(TE.phase==='boot'){ /* let it finish */ } return; }
+  const fi = /^F([1-9])$/.exec(k);
+  if(fi && TE.data && TE.data.fkeys){
+    const fn = TE.data.fkeys[+fi[1]-1];
+    if(fn){ e.preventDefault(); termGo(fn); }
+    return;
+  }
+  if(k === 'Enter'){ e.preventDefault();
+    if(TE.data && TE.data.select && document.activeElement !== $inp){
+      termGo('DES', TE.data.select[TE.sel]); return; }
+    const v = $inp.value; $inp.value = ''; await termCommand(v); return; }
+  if((k === 'ArrowDown' || k === 'ArrowUp') && TE.data && TE.data.select){
+    e.preventDefault();
+    TE.sel = Math.max(0, Math.min(TE.data.select.length-1, TE.sel + (k==='ArrowDown'?1:-1)));
+    termPaint(); return; }
+  // On ACT, a number does the thing. Everywhere else it is just typing.
+  if(TE.fn === 'ACT' && /^[1-9]$/.test(k) && !$inp.value){
+    const key = TE.acts[+k-1];
+    e.preventDefault();
+    if(!key){
+      TE.msg = 'That one is not ready. The STATUS column says what it is waiting for.';
+      termPaint(); return;
+    }
+    const r = await (await jfetch('/api/do', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({id: TE.data.current, key})})).json();
+    S = r.state;
+    if(key === 'ic') r.ok ? SND.approve() : SND.reject();
+    else r.ok ? SND.fill() : SND.bump();
+    TE.msg = r.headline + (r.detail ? ' — ' + r.detail : '') +
+             (r.notes && r.notes.length ? '   [' + r.notes.join('  ') + ']' : '');
+    await termGo('ACT');
+    TE.msg = r.headline + (r.detail ? ' — ' + r.detail : '') +
+             (r.notes && r.notes.length ? '   [' + r.notes.join('  ') + ']' : '');
+    termPaint();
+  }
+}, true);
+
+
+/* ============================================================== sound
+   Synthesised, not sampled: no asset files, works offline, and a trading floor is
+   mostly noise and clicks anyway. Quiet by design — this runs for hours beside real
+   work, so nothing here should ever make you reach for the volume key.
+
+   A browser will not start audio until the person has clicked or typed, so the context
+   is created on the first input and the room tone fades in behind it. */
+const SND = {
+  ctx: null, master: null, room: null, on: true, started: false, mus: true,
+
+  init(){
+    if(this.started) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if(!AC) return;
+    try { this.ctx = new AC(); } catch(e){ return; }
+    this.master = this.ctx.createGain();
+    this.master.gain.value = this.on ? 0.5 : 0.0;
+    this.master.connect(this.ctx.destination);
+    this.started = true;
+    this.roomTone();
+    if(this.mus) this.music(true);
+  },
+
+  load(){
+    try {
+      const v = localStorage.getItem('snd'); if(v !== null) this.on = v === '1';
+      const m = localStorage.getItem('mus'); if(m !== null) this.mus = m === '1';
+    } catch(e){ /* private window, or storage blocked: default to on */ }
+  },
+  save(){
+    try {
+      localStorage.setItem('snd', this.on ? '1' : '0');
+      localStorage.setItem('mus', this.mus ? '1' : '0');
+    } catch(e){}
+  },
+
+  /* Music is a separate choice from sound. Plenty of people want the room and the key
+     clicks and nothing else, and a single mute that takes both is the wrong control. */
+  toggleMusic(){
+    this.mus = !this.mus;
+    this.save();
+    this.music(this.mus);
+    return this.mus;
+  },
+
+  toggle(){
+    this.on = !this.on;
+    this.save();
+    if(this.master) this.master.gain.linearRampToValueAtTime(
+      this.on ? 0.5 : 0.0, this.ctx.currentTime + 0.12);
+    return this.on;
+  },
+
+  /* ------------------------------------------------------------------ music
+     Generative rather than a track, for the same reason everything else here is
+     synthesised: no asset file ships, and a loop you can recognise becomes
+     unbearable by the fourth hour. This runs beside real work.
+
+     One slow pad chord and a sparse bell line over it, both drawn from a fixed
+     scale so nothing can ever clash, with the next note chosen at a random
+     interval between four and eleven seconds. It is closer to weather than to
+     music, which is the intention: you should be able to stop hearing it.
+
+     The whole thing hangs off `musicGain`, which sits under the master, so the
+     existing mute covers it and the balance against the room tone is one number. */
+  musicGain: null, musicTimer: null, musicVoice: 0,
+
+  /* A minor ninth, voiced wide and low. Pitches in Hz, A minor. */
+  PAD: [110.00, 164.81, 220.00, 261.63, 329.63],
+  BELLS: [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50],
+
+  music(on){
+    if(!this.ctx) return;
+    if(on && !this.musicGain){
+      const c = this.ctx;
+      this.musicGain = c.createGain();
+      this.musicGain.gain.value = 0.0;
+      this.musicGain.connect(this.master);
+      // The pad: five detuned sines through a slow filter sweep. Started once and
+      // left running, because an oscillator that stops and starts clicks.
+      const lp = c.createBiquadFilter();
+      lp.type = 'lowpass'; lp.frequency.value = 500; lp.Q.value = 0.6;
+      lp.connect(this.musicGain);
+      const lfo = c.createOscillator(), lfoG = c.createGain();
+      lfo.frequency.value = 0.021;        // one sweep every 48 seconds
+      lfoG.gain.value = 240;
+      lfo.connect(lfoG).connect(lp.frequency);
+      lfo.start();
+      for(const f of this.PAD){
+        for(const detune of [-4, 4]){
+          const o = c.createOscillator(), g = c.createGain();
+          o.type = 'sine'; o.frequency.value = f; o.detune.value = detune;
+          g.gain.value = 0.045 / this.PAD.length;
+          o.connect(g).connect(lp);
+          o.start();
+        }
+      }
+      this.musicGain.gain.linearRampToValueAtTime(0.5, c.currentTime + 6);
+      this.bell();
+    } else if(this.musicGain){
+      this.musicGain.gain.linearRampToValueAtTime(on ? 0.5 : 0.0,
+                                                  this.ctx.currentTime + (on ? 4 : 2.5));
+      if(on && !this.musicTimer) this.bell();
+    }
+  },
+
+  /* One note, then a pause of its own choosing. Never two the same in a row. */
+  bell(){
+    if(!this.ctx || !this.musicGain) return;
+    const c = this.ctx, t0 = c.currentTime;
+    let i = Math.floor(Math.random() * this.BELLS.length);
+    if(i === this.musicVoice) i = (i + 1) % this.BELLS.length;
+    this.musicVoice = i;
+    const f = this.BELLS[i];
+    // A struck sine with a long tail, plus its fifth underneath at a third the level.
+    for(const [mult, vol, dur] of [[1, 0.055, 7.5], [1.5, 0.018, 5.5]]){
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = 'sine'; o.frequency.value = f * mult;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + 0.9);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g).connect(this.musicGain);
+      o.start(t0); o.stop(t0 + dur + 0.1);
+    }
+    this.musicTimer = setTimeout(() => this.bell(), 4000 + Math.random() * 7000);
+  },
+
+  /* A floor you can hear: filtered noise under a low hum, both almost inaudible. */
+  roomTone(){
+    const c = this.ctx, len = c.sampleRate * 3;
+    const buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+    let last = 0;
+    for(let i=0;i<len;i++){                       // brown noise: softer than white
+      last = (last + 0.02 * (Math.random()*2-1)) / 1.02;
+      d[i] = last * 3.2;
+    }
+    const src = c.createBufferSource();
+    src.buffer = buf; src.loop = true;
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 420;
+    const g = c.createGain(); g.gain.value = 0.0;
+    src.connect(lp).connect(g).connect(this.master);
+    src.start();
+
+    const hum = c.createOscillator(), hg = c.createGain();
+    hum.type = 'sine'; hum.frequency.value = 54;
+    hg.gain.value = 0.012;
+    hum.connect(hg).connect(this.master);
+    hum.start();
+
+    this.room = g;
+    g.gain.linearRampToValueAtTime(0.055, c.currentTime + 2.5);
+  },
+  /* The terminal is a quieter place than the floor. */
+  inside(yes){
+    if(this.room) this.room.gain.linearRampToValueAtTime(
+      yes ? 0.018 : 0.055, this.ctx.currentTime + 0.4);
+    // Quieter at the desk than on the floor, but not gone: the terminal is where the
+    // long sessions happen and silence there is worse than a pad you stop noticing.
+    if(this.musicGain) this.musicGain.gain.linearRampToValueAtTime(
+      yes ? 0.34 : 0.5, this.ctx.currentTime + 0.8);
+  },
+
+  tone(freq, dur = 0.08, type = 'sine', vol = 0.05, delay = 0){
+    if(!this.ctx || !this.on) return;
+    const c = this.ctx, t0 = c.currentTime + delay;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t0);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g).connect(this.master);
+    o.start(t0); o.stop(t0 + dur + 0.02);
+  },
+
+  noise(dur = 0.03, freq = 2000, vol = 0.04, delay = 0){
+    if(!this.ctx || !this.on) return;
+    const c = this.ctx, t0 = c.currentTime + delay;
+    const n = Math.max(1, Math.floor(c.sampleRate * dur));
+    const buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+    for(let i=0;i<n;i++) d[i] = (Math.random()*2-1) * (1 - i/n);
+    const src = c.createBufferSource(); src.buffer = buf;
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass';
+    bp.frequency.value = freq; bp.Q.value = 1.2;
+    const g = c.createGain(); g.gain.value = vol;
+    src.connect(bp).connect(g).connect(this.master);
+    src.start(t0);
+  },
+
+  /* ---- the vocabulary. Each one is a thing that happened, not decoration. */
+  key(){      this.noise(0.012, 2600 + Math.random()*700, 0.022); },
+  step(){     this.noise(0.045, 220 + Math.random()*90, 0.016); },
+  screen(){   this.tone(880, 0.045, 'square', 0.022); },
+  bump(){     this.tone(300, 0.05, 'sine', 0.03); },           // refused
+  tick(){     this.noise(0.02, 3200, 0.014); },                 // news on the tape
+  boot(){     [330, 440, 550, 660].forEach((f,i) =>
+                this.tone(f, 0.07, 'square', 0.03, i * 0.09)); },
+  logon(){    [523, 659, 784].forEach((f,i) =>
+                this.tone(f, 0.12, 'triangle', 0.035, i * 0.08)); },
+  fill(){     this.tone(620, 0.05, 'square', 0.035);
+              this.tone(930, 0.07, 'square', 0.03, 0.055); },
+  approve(){  [523, 698, 880].forEach((f,i) =>
+                this.tone(f, 0.14, 'triangle', 0.04, i * 0.1)); },
+  reject(){   this.tone(300, 0.16, 'sawtooth', 0.035);
+              this.tone(220, 0.26, 'sawtooth', 0.035, 0.13); },
+  commit(){   this.tone(196, 0.3, 'sine', 0.05);
+              this.tone(294, 0.3, 'sine', 0.035, 0.02); },
+  day(){      this.tone(440, 0.1, 'sine', 0.03);
+              this.tone(330, 0.16, 'sine', 0.025, 0.1); },
+  win(){      [523, 659, 784, 1047].forEach((f,i) =>
+                this.tone(f, 0.18, 'triangle', 0.045, i * 0.095)); },
+  lose(){     [392, 330, 262].forEach((f,i) =>
+                this.tone(f, 0.26, 'sine', 0.045, i * 0.14)); },
+};
+SND.load();
+addEventListener('keydown', () => SND.init(), {once: true});
+addEventListener('mousedown', () => SND.init(), {once: true});
+
+/* ------------------------------------------------------------------ scale */
+function fit(){
+  // Fill the window. Whole-number scaling kept the pixels perfectly even but left a wide
+  // border on most monitors; a fractional scale fills the screen and the unevenness is
+  // a fraction of a pixel. The hint line sits over the bottom edge rather than below it.
+  const s = Math.max(1, Math.min(innerWidth / W, innerHeight / H));
+  cv.style.width = Math.floor(W*s)+'px'; cv.style.height = Math.floor(H*s)+'px';
+  // Both surfaces size themselves to the display. The office follows the canvas scale so
+  // the hint stays the same size relative to the pixels; the terminal follows the screen
+  // height, because what matters there is how many rows of a table you can read at once.
+  const r = document.documentElement.style;
+  r.setProperty('--hs', clamp(Math.round(s*3.1), 11, 22) + 'px');
+  r.setProperty('--tfs', clamp(Math.round(innerHeight/64), 14, 24) + 'px');
+  r.setProperty('--gw', clamp(Math.round(innerWidth*0.62), 860, 1600) + 'px');
+}
+function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
+addEventListener('resize', fit);
+
+(async function start(){
+  fit();
+  try { await document.fonts.ready; } catch(e){}
+  setFont();
+  await getState(); await getCase();
+  if(S.caught_up && S.caught_up.length){
+    dialog = {mode:'result', ok:true, title:'You were away', sub:S.date,
+              headline:'The world moved, your desk did not',
+              detail:'While you were away: '+S.caught_up.join('; ')+'. Nothing that needed a decision from you was decided.',
+              notes:[]};
+  }
+  requestAnimationFrame(loop);
+})();
+</script>

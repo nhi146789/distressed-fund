@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+data/*.db
+.pytest_cache/
+.DS_Store
+
+# the campaign save and the player's own workbooks are theirs, not the code's
+data/career.json
+data/career-*.json
+models/**/*.xlsx
+models/archive-*/
+~$*

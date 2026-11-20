@@ -1,0 +1,1174 @@
+# Distressed — specification of record
+
+A training application for credit and distressed investing. This file is the spec: what it is
+for, what has been decided, what exists, and what has not been built. Anyone picking this project
+up should read this first. `README.md` is the user-facing guide to running and playing it.
+
+Last updated: November 2026 (prices that display what they fill at, valuation on
+your own EBITDA, and the sixth drill).
+
+---
+
+## 1. The objective
+
+Vinh is a second-year NYU Stern student concentrating in finance and accounting, interning in
+credit at a commercial bank, recruiting toward credit and restructuring. The application exists
+so he can **practise the process of credit and distressed investing**, not to run a fund and not
+to look like a terminal.
+
+Stated requirements, in his words, consolidated:
+
+| # | Requirement | Status |
+|---|---|---|
+| 1 | Mimic the seven steps from *The Credit Investor's Handbook* when evaluating a company | Built |
+| 2 | A pool of companies at different points in time | Built: 6 deep cases + 100 procedural |
+| 3 | Real-life context per company: financials, industry, current situation | Built |
+| 4 | Financials not overly complex but substantial, with challenges | Built: 3 years + deliberate traps |
+| 5 | Make investment decisions, long and short | Built |
+| 6 | Feel like a real trading floor, with live news running | Built: tape advances on a timer |
+| 7 | A spreadsheet with a template for analysing the financials | Built: Workbook page, Excel export |
+| 8 | A system that evaluates performance | Built: Scorecard |
+| 9 | A library of hints and resources | Built: Library page + per-step hints |
+| 10 | Mimic how companies resolve through LME or bankruptcy | Built: 5 resolution paths |
+| 11 | Beginner-friendly interface | Built: plain-English explanation on every step |
+| 12 | Visual quality comparable to professional finance software | Built: component library, 4 themes |
+| 13 | A game where I do not feel limited by choice | Built: 54 names, triage under an eight-hour day |
+| 14 | Imitate the hedge fund workflow: analyse, decide, manage a book against live events | Built: the Desk day loop |
+| 15 | A character I control | Built: rank, three reputation stats, a persistent save |
+| 16 | The desk does not open when I am not at my computer | Built: the world runs on the real calendar; nothing resolves without you |
+| 17 | Technical modelling practice, because he values it and wants more of it | Built: three drills built in real Excel and graded by the game |
+| 18 | Things to practise judgement on | Built: five calls per case, marked twice — coherence at the committee, correctness at resolution |
+| 19 | Sound that fits the game | Built: synthesised in the browser, no asset files, mute persists |
+| 20 | Depth per company, and financial analysis that reflects what an analyst actually does | Built: quarters, segments, covenant compliance, and filings to extract from |
+| 21 | Filings to work from, rather than having the first hand laid out | Built: a 10-K and three 10-Qs per name; the drills hand over an empty sheet |
+| 22 | A week with a shape, and a cost to grinding it flat | Built: ten half-days, two late nights, burnout |
+| 23 | Know how sure to be, not just whether you were right | Built: every range carries a stated confidence, scored on CAL |
+| 24 | A market under the names, so a price has something to be cheap against | Built: a credit cycle, a curve, and a spread grid by rating |
+| 25 | An office that reads as an office, with colleagues and a boss | Built: a window wall, a desk bank, nameplates, a corner office |
+| 26 | Music | Built: generative, synthesised, no asset files, `N` to turn it off |
+| 27 | Deadline pressure that survives a week away from the desk | Built: two clocks — the world on the calendar, a decision's countdown in days you work |
+
+**The design tension to hold.** Reference screens he admires (Bloomberg YAS, institutional
+dashboards) are *monitoring and calculation surfaces* for people who already know the process.
+This is a *learning surface*: it needs sequence, explanation, a right answer and feedback.
+Density is not a goal. Do not copy terminal density for its own sake — it would make the app look
+more professional and teach less.
+
+### 1.1 One surface over a headless engine
+
+The office is a canvas and the terminal is not, and the line between them is the point.
+Walking, people and furniture are pixels. Financial statements, capital structures, bond
+analytics and a maturity ladder are text, and text belongs in the DOM where it can be
+dense, selectable and crisp at any size. Sitting at your desk hands over from one to the
+other, which gives the two visual languages a reason to exist rather than being a
+compromise.
+
+The terminal is driven the way a terminal is driven: function keys along the bottom for
+the common screens, and a command line that takes a ticker, a function, or both
+(`CALD CAP`), plus `B 1 5`, `S 1 5` and `COMMIT` on the order ticket. Screens are built as
+*blocks* in `web/terminal.py` — head, rule, text, note, kv, table, bars, and two drawn
+ones, `fulcrum` and `flow` — so adding one is
+a function and a line in `SCREENS`, with no front-end work. That is what makes "the
+terminal replaces everything" affordable, and 34 screens now exist:
+
+| | |
+|---|---|
+| **SCRN** names being shown | **STEPS** the seven-step index |
+| **DES** situation and why the paper is available | **SU** Step 1 sources and uses |
+| **QA** Step 2 the eight business risks | **FA** Step 3a profitability |
+| **CF** Step 3b cash flow and liquidity | **CAP** Step 3c capital structure and analytics |
+| **FCST** Step 4 base and downside | **VAL** Step 5 football field and market-implied EV |
+| **DOCS** Step 6 the document and what an LME could do | **MEMO** Step 7 the recommendation |
+| **WF** waterfall and breakeven EV | **MAT** maturity ladder |
+| **TRAD** order ticket | **PORT** the book |
+| **DBRF** debrief on a resolved case | **NEWS** the dated tape |
+| **PERF** your record and the answer key | **EDU** reference statistics |
+| **ACT** what you can do and what it costs | **MSG** messages |
+| **XL** modelling drills, exported and graded | **HELP** the function list |
+| **FIL** what the issuer has on file | **10K / 10Q1-3** the documents themselves |
+| **QTR** the year quarter by quarter, and the run-rate | **SEG** segments and a sum of the parts |
+| **COV** covenant compliance, headroom and the cap | **RESET** start again, archiving the old campaign |
+| **CAL** calibration: whether your ranges mean what you say | **MACRO** the curve, the cycle, and what each rating pays |
+| **WEEK** the week's budget and everything it could be spent on | |
+
+Commands beyond navigation: `CALL FULCRUM|EBITDA|EV|LME|VIEW` to write the memo (the EV
+call takes a stated confidence: `CALL EV 900 1150 80`), `ADV n`
+to run the clock, `B`/`S`/`COMMIT` to trade, `XL n`/`GRADE n` for the drills, and
+`RESET` / `RESET CONFIRM` to start again, and `LATE` to work a late night.
+
+**Reset is two steps and never deletes.** `RESET` reports what the campaign currently
+holds — day, rank, experience, the three stats, names covered, cases marked, open
+positions, drills passed — and does nothing. `RESET CONFIRM` renames the save with a
+datestamp and opens a fresh campaign, telling you on the sign-on screen where the old one
+went. Renaming it back to `career.json` restores it exactly. The record *is* the career
+layer, so one mistyped word must not be able to end one; nothing in the game ever removes
+an archived save.
+
+**The graded workbooks move with it.** Leaving them in place was the first version and it
+was wrong: the grader reads whatever workbook sits at the expected path and has no way of
+knowing which campaign built it, so a model completed before the reset passed instantly
+afterwards, unlocked the research it stands in for, and cost the new campaign none of its
+hours. A reset that leaves them is cosmetic. They are moved into `models/archive-<stamp>`
+under the same datestamp as the save, so a campaign and the work done for it can be
+restored together.
+
+Escape is not the back key: on a Mac in full screen it exits full screen instead. Back is
+the **BACK** button, the **OFF** button, or the backtick. Canvas dialogs have a clickable
+CLOSE for the same reason. `F` toggles real full screen.
+
+**Both surfaces size themselves to the display,** because this is played on a laptop and on
+an external monitor. The office scales the 480x270 canvas to fill the window — fractionally,
+not in whole steps, which cost a third of the screen to a border — and the strip left over on
+a 16:10 or ultrawide panel is painted as ceiling and floor rather than black. The terminal
+derives every size from one variable set from the window height, so the text grows from 13px
+on a small laptop to 22px at 4K; the waterfall and the plan of reorganisation scale with the
+window width rather than stopping at 860px, which on a 27-inch monitor left the picture small
+in the corner of an empty screen.
+
+### 1.1a-bis Depth: quarters, segments, covenants, and documents to extract from
+
+Three annual periods is what a screen shows. It is not what the job runs on, and the
+gap was the largest remaining one in the application: every figure arrived pre-extracted
+and pre-aggregated, so the half of credit analysis that happens before the model — reading
+the document and deciding what each number means — was the half that was never exercised.
+
+**Quarters.** `situations/reporting.py` derives eight quarters per name from the annual
+drivers the cases already state, under one constraint that is tested across all 54: the
+four quarters of a period sum *exactly* to that period's annual line. Nothing is invented
+alongside the cases, so the quarterly grid can never disagree with the rest of the engine.
+Seasonality comes from the sector, and the within-year trend from the direction the
+business is travelling, so a year that fell six per cent did not fall evenly.
+
+**The fourth quarter is derived, never given.** No company files one. It is the annual
+figure less the nine months, and it is where a bad year hides: a full-year adjusted EBITDA
+can look survivable while the quarter the company exited on does not. `QTR` shows it
+marked as derived.
+
+**The run-rate is measured like for like, not annualised.** Q4 times four is wrong for any
+seasonal business, which is most of them. The measure carries the full-year number forward
+at the rate of change in the most recent half. On CALD that is 122.8 against a headline of
+162.1 — a 24% gap, and the difference between the leverage the market quotes and the
+leverage you would take to a committee.
+
+**Segments and a sum of the parts.** Two or three reportable segments per name with their
+own margins and multiples, summing to consolidated EBITDA after an unallocated corporate
+cost — because that corporate line is exactly what makes a sum of the parts differ from a
+blended multiple. The segments move with whichever EBITDA you run them on, which is the
+point: across all 54 names, a sum of the parts at management's adjusted number sits 19%
+above the enterprise value that actually arrives, and at an honestly adjusted number it
+sits 7% below it. Doing the add-back work properly is rewarded by the tool rather than by
+a rule.
+
+**Covenant compliance.** `analysis/covenants.py`. Three things it gets right that teaching
+material usually skips: credit agreement EBITDA is a third figure, neither GAAP nor honest,
+built by adding back what the definition permits — and the permitted run-rate savings are
+capped at a share *of the number they form part of*, so the definition is circular and has
+to be solved rather than added up. The level steps down, so headroom erodes in a business
+that is merely flat. And covenant-lite does not mean nothing to test: the revolver springs
+when availability falls through a threshold, which is precisely when it is hardest to pass,
+and the incurrence test never goes away because it decides how much more debt can be put in
+front of you. The cap varies with how the document was negotiated — 20% where there are
+blockers, 35% where there are none — so reading it is a habit rather than a constant. It
+bites on 15 of the 54 names.
+
+**Filings.** `situations/filing.py` renders a 10-K and three 10-Qs per name: management's
+discussion in management's voice, statements with subtotals, the non-GAAP reconciliation
+with every add-back named, and notes for segments, debt, leases and subsequent events. The
+traps sit in the footnotes, which is where they sit in life. `tests/test_reporting.py`
+parses the rendered documents and asserts the figures tie to the engine, so a filing can
+never drift from the thing it reports on. Filings are *not* gated behind research, because
+they are public documents; what is gated is the processed analysis, because that is the
+work.
+
+### 1.1a-ter The week, and what a screen is for
+
+Two flaws, found by evaluating the thing rather than reading the spec, and fixed together
+because each made the other pointless.
+
+**Screening revealed nothing.** `DES` rendered byte-identical before and after the half
+hour: the write-up, leverage, interest cover and liquidity were all free. So the action
+the design leans on hardest — half an hour to decide whether a name deserves the fifteen
+it costs to cover — was a turnstile, and the dominant strategy was to screen everything
+on arrival and decide from a page you could already read. Screening now produces the one
+page its own blurb always promised: what the cheapest paper costs against what its
+seniority has historically recovered, how much debt sits in front of it, the nearest
+maturity, the runway, whether the agreement tests anything, and the last of the tape.
+Every figure is public — a market price, numbers out of the filing, a published benchmark
+— assembled. It is not an answer, and `test_career.py` asserts it never becomes one: no
+fulcrum, no LME structure, no recovery. Before the half hour a name now shows what a
+board row shows and nothing more.
+
+**The hour budget did not constrain anything that mattered.** It stopped you doing more
+today and did nothing about grinding a month flat, which was the strategy the whole design
+exists to prevent. The week is now the frame: five days, ten half-days, forty hours, and
+two late nights that buy four hours each and are the only way past forty. Burnout rises
+with the hours and much faster with the late nights, falls on a quiet week, costs you a
+half-day the following week past seventy, and at a hundred for two weeks running signs you
+off for one — with the credibility hit, because the committee notices.
+
+Signed off, not fired. Desk Wars ends the career for this; a campaign here can be six real
+months old and ending it over a pace mistake is a punishment out of proportion to the
+lesson. A forced week costs a week and teaches the same thing. `career/week.py` holds the
+rules, `roll_day` is the single place a week can close, and the access-not-correctness line
+holds here too — a test parses the module and fails if the code so much as computes with a
+price or an EBITDA. Burnout decides how much work you can do, never whether any of it is
+right.
+
+`WEEK` is where the budget and the board meet. `ACT` answers "what can I do on this name";
+it cannot answer the question the game is actually about, which is "what should I do at
+all this week, out of everything on the screen". That comparison now has a home, and it
+ends with the line the design has always rested on: *30 more on the screen. You will not
+get to them, and deciding that is the job.*
+
+### 1.1c-quater Calibration, and a memo that answers back
+
+Two additions from a close reading of Desk Wars 2, the other recruiting game in this
+space. Neither is a copy: both are things this application already had the inputs for and
+was throwing away.
+
+**Calibration.** The game already asked for a valuation range and a conviction from one to
+five. It marked the range right or wrong at resolution and discarded everything else,
+which measures one case at a time and never measures the thing an analyst is actually
+trying to acquire — a sense of how sure to be. Every range now carries a stated confidence
+(`CALL EV 900 1150 80`), and `CAL` keeps the score across every case that has resolved:
+hit rate against what was claimed, bucketed by confidence; **overconfidence**, which is
+mean confidence claimed less the rate actually hit; and an **interval score**.
+
+The interval score is the part that matters, because hit rate alone rewards a range from
+zero to infinity. It is Winkler's (1972), as set out in Gneiting and Raftery (2007): the
+width of the range, plus a penalty for missing that scales with the confidence claimed,
+scaled by the outcome so a $4bn name and a $200m name are comparable. It is the standard
+proper scoring rule for an interval, which is why it is used rather than something
+invented for the occasion. `test_calibration.py` holds the property that justifies it: a
+range wide enough that it cannot be wrong scores under 25 out of 100 at every outcome.
+
+The coherence pass ties the two together from the other end. A band is only loose or tight
+relative to the confidence attached to it, so `width_allowed` lets a 95% range be 2.40x
+wide and a 50% range only 1.25x. Padding a high-confidence range is not caught there; it
+is priced on `CAL`. At the default 80% the allowance is 2.02x, which is what the hard-coded
+rule was before, so every campaign that predates this is unaffected.
+
+Nothing new is stored. `estimates()` is built from the calls and the closed book that were
+already in the save, so a five-month-old campaign has a curve the moment its next case
+resolves.
+
+**The live readout.** The committee pass knew everything it needed from the first call and
+waited until all five were in before saying any of it — which meant it only ever spoke
+after he had stopped thinking. `MEMO` now runs `review()` from the first call and opens
+with a strip of cards showing what his own inputs imply: leverage on the EBITDA he chose
+against the one management prints, the tranche a waterfall at his own midpoint breaks at
+against the fulcrum he named, his midpoint against the market, the width of his band
+against the confidence he claimed it at, and the conviction his work supports. A fulcrum
+that disagrees with his own valuation is worth knowing before he writes the thesis that
+rests on it.
+
+Every figure on it is a consequence of something he typed or a public number. A test
+renders the readout for all six authored cases and fails if the resolution enterprise
+value, or any word of the answer key, appears anywhere in it.
+
+### 1.1c-quinquies Four more kinds of block
+
+The terminal could draw a table, a bar row, two bespoke pictures and the covenant path.
+That was enough to be correct and not enough to be read quickly, so four general blocks
+were added, and each is used by more than one screen:
+
+- **`readout`** — a row of cards, each a label, a figure and the half-sentence that says
+  why the figure is the colour it is. A `kv` grid states values; this states a value and
+  its consequence. On `MEMO` and on `CAL`, and the one the live readout is built from.
+- **`chips`** — short status pills, for states rather than numbers. The five calls on
+  `MEMO` light up as they are made.
+- **`spark`** — forty pixels of line or bar per row, inline. Eight quarters in a table is
+  a row of figures to read in order and hold in your head; the same eight as a line is a
+  direction you see without reading. On `QTR` (eight quarters of revenue, EBITDA and
+  margin, where the seasonality and the year-on-year decline are both visible at once) and
+  on `FA` (three years, where the last row is the add-back gap — a gap that widens every
+  year is a company whose exceptional costs are not exceptional). The picture never ships
+  without the arithmetic under it.
+- **`calcurve`** — stated confidence across, the rate actually hit up, the diagonal being
+  honesty. The common shape is a line that crosses it: roughly honest where little is
+  claimed, overconfident where a lot is.
+
+`SEG` gained a bar row showing what each part is worth against the corporate drag, and the
+margin table on `FA` was printing fractions (a 33% gross margin as `0.3`) and `nan` for the
+first year's growth; `_df_rows` now takes a `pct` flag and blanks a missing comparative.
+`HELP` was one alphabetical run of thirty-odd keys and is now grouped by what you are
+trying to do, which is the process it is supposed to be teaching.
+
+### 1.1c-sexies The macro layer: what a price is cheap against
+
+**The flaw this fixed, and it was a large one.** Fifty-four names each carried a bid and an ask
+written into the case, and those numbers never moved. `ADV 30` ran the calendar forward a month
+and the screen quoted exactly what it had quoted before — while §1.2 of this file claimed that
+"prices drift", which was simply not true and had not been true at any point. Worse, there was no
+curve under any of it and no cohort beside it, so the first question an analyst asks about a price
+— not *is this cheap* but **cheap against what** — could not even be posed. The only route to a
+view was the full recovery work, which is two days. That is good practice and it is not how the
+job starts.
+
+`situations/macro.py` is the ladder. A policy rate and a credit cycle, both AR(1) from one seed; a
+government curve that compresses and inverts as the policy rate runs above its mean; a spread grid
+by rating that widens in a drawdown and widens *more* the further down the stack you are, because
+CCC gaps while AA barely notices.
+
+**Three properties make it safe to add to fifty-four hand-priced cases.**
+
+*Derived, never stored.* `MacroPath` turns a seed into a fixed sequence of weeks and `at(week)` is
+pure. Nothing goes into the save, nothing is migrated, and a five-month-old campaign has a full
+macro history the moment it loads — the same trick `calibration.py` uses. A test asserts the save
+file contains none of it.
+
+*Cycle zero is exactly the old game.* Every adjustment is multiplicative around zero and week zero
+is exactly neutral, so a fresh campaign quotes every tranche at the number its author wrote, to the
+cent. `Book.quote` short-circuits at a flat cycle rather than re-deriving. The curve is anchored so
+that at cycle zero it reproduces the static `TREASURY` table `bondmath.py` has always used, which
+means every spread the game has ever displayed stays where it was until the cycle moves it. All
+1,230 pre-existing tests passed unchanged at every step of this work.
+
+*One chokepoint.* `Book.macro` is set by `World.mark_book`, and everything downstream — the order
+ticket, NAV, the screening page, market-implied value — reads prices through `Book.quote`. That one
+line is the whole of "prices drift". The level moves with the cycle by sector beta, and the bid-ask
+widens as the market shuts, because waiting for a better level in a bad market costs you twice.
+
+**The rating, and why it is not the agency scale.** A rating exists so that a price has a cohort.
+The first version ran the published agency thresholds and returned CCC for fifty-one of the
+fifty-four names. That is not a bug — measured across all of them the median reported net leverage
+is 9.3x, the median interest cover 1.1x, and not one name sits below 5.7x. On a scale spanning the
+whole market every company here is the same company, and a grid that cannot discriminate is
+decoration of exactly the kind §1 warns against. So the scale is the bottom of the ladder, split the
+way a distressed desk splits it — B, B-, CCC+, CCC, CCC-, CC, C — with thresholds set to this
+population's own deciles. Investment grade stays on the `MACRO` grid for scale only. The spread
+anchors are the approximate long-run medians of the ICE BofA OAS indices (§7).
+
+The rating is computed off *reported* EBITDA, deliberately: an agency publishes off the filed
+numbers, and the gap between that rating and the one an honest EBITDA would earn is itself part of
+the work. Northwind rates C, which is the correct reading of its trailing figures and precisely the
+trap that case exists to teach.
+
+### 1.1c-octies-bis Two clocks, and a decision that arrives at you
+
+**The flaw this fixed.** Everything in the application moved when the player moved. He
+picked the name, the work, when the memo was written, when to commit, and he could always
+buy another half-day. That is most of the job and it is not all of it: a consent
+solicitation, a tender, a plan vote and a co-op agreement arrive on somebody else's
+timetable, and deciding on work you have not finished is a different skill from deciding
+what to work on. `Message.parked` had carried the comment *"a decision waiting for you;
+never expires while parked"* since the career layer was written, `World.catch_up` had been
+printing *"0 decisions still waiting for you"* at the end of every roll, and **nothing in
+the codebase ever produced one**.
+
+**Three clocks, and keeping them apart is the whole design.**
+
+*The world runs on the real calendar.* Prices move, the tape accrues, names arrive. Already
+true; nothing to build.
+
+*A decision's countdown runs on desk days* — days he actually sat down. `roll_day` is the
+only place `Clock.desk_day` accrues and an absence never calls it, because `Clock.catch_up`
+moves the world day directly. That one omission is load-bearing and is commented as such in
+both files. Six desk days is six days of work however many weeks of calendar they span, so
+**a fortnight away cannot cost a decision**. The pressure is still real, because six desk
+days is less than the 18.5 hours covering a name properly takes: the deadline forces a view
+on unfinished work, which is what a tender with ten business days on it actually does.
+
+*The terms decay on the calendar, and the offer never expires.* The early consent fee steps
+down 200bp → 100bp → nothing, the group fills, the seat goes. Two weeks away costs basis
+points and never the case. The rule that keeps this honest: **the whole step-down ladder is
+printed on the offer the day it arrives**, and a test asserts every rung appears in the body.
+Terms that rot invisibly are a trap, and a trap teaches you to play more often rather than to
+think better.
+
+**What a lapse means.** Run out of desk days unanswered and the election is recorded as a
+decline, because that is what failing to tender is. `sweep` is called from `roll_day`, so it
+can only ever fire on a day he chose to spend elsewhere. Absence is safe; inattention is not.
+
+**Two bugs found on the way, and both mattered more than the feature.** The `join_group`
+action promised "you are restricted — you cannot trade this name" and a seat where the
+structure is decided. It delivered neither: `Book.joined_group` is the flag `Book.resolve`
+has always read to choose between a case's participated and excluded prices, and **nothing
+outside the tests ever set it**, so approaching the group bought the sentence and not the
+outcome. And the restriction was never enforced in `Book.execute`. Both are fixed, and the
+solicitation route sets the same single flag, so the two doors into the room cannot disagree
+or double count — answering one closes the other.
+
+**The case is Halcyon, and it had to be.** Its documents already permit the transaction
+(majority amendment, subordination not a sacred right), and its resolution already prices
+participation at 41 against exclusion at 37 on a base of 39. So signing changes what the
+paper pays through machinery that was already written and already tested; the decision layer
+computes no price, recovery or fulcrum, and a test parses the module, strips the docstrings
+and fails if it names one.
+
+`DEC` is the screen: the ladder with a marker on the rung you are standing on, the fee on
+your own face at each rung, what you have already forgone by waiting, and both answers in
+full. `SIGN` and `DECLINE` cost no hours — deciding is not research. The status bar carries
+the working days left and turns red at two, because a clock the player cannot see is not a
+deadline.
+
+### 1.1c-octies-ter Working capital agreeing with itself
+
+**Found by playing, not by reading.** Vinh asked why Pinewell's change in working capital
+was $(29)M. It was 29 because a case author typed 29, and the balance sheet in the same
+10-K said 36: receivables up 27, payables down 9, inventory flat. Two numbers printed a
+few inches apart in one document, disagreeing, with nothing reconciling them.
+
+It was on every name. The balance-sheet movement always exceeded the cash flow line, and
+Calderon's gap was 42 on a 66 move — not a reconciling item, two unrelated numbers. All
+48 generated companies failed the same way, because `procedural.py` drew receivables,
+inventory and payables from their own distributions each year and drew `delta_nwc` from
+another, so the year-on-year movement was noise with no relation to the cash flow line.
+
+**Why nothing caught it.** `test_situations.py` asserted `cfo == net_income + da -
+delta_nwc`, which ties the cash flow statement to itself. Nothing tied it to the balance
+sheet it came out of. §8 claimed "balance sheet identities, to within a billionth" and
+the identity being tested was the wrong one — worth remembering, because the gap was
+invisible for exactly as long as the test count looked reassuring.
+
+**It was not a trap, and the test for that is findability.** Every deliberate trap here
+sits in a footnote a careful reader can reach: the transformation costs, the run-rate
+savings, the capitalised development, the leases at 8x rent. This had no disclosure of
+any kind, no test holding it in place, no mention in §5, and the same sign on all six
+names. A discrepancy a player cannot explain after finding it teaches nothing; it only
+makes the statements look unreliable, which is worse than plain.
+
+**The fix.** `delta_nwc` is the driver everything downstream reads — operating cash flow,
+free cash flow, the runway, the drills — so the balance sheet is derived from it rather
+than drawn beside it. Twelve authored lines were corrected and the generator now derives
+each year's receivables and payables from the previous year's balance sheet plus the cash
+flow line. The correction is split between the two in proportion to their size, because
+plugging it all into one drove that line absurd: a 230-day payable on a software name.
+Receivables were left alone wherever the case narrative quotes them — Pinewell's DSO
+going 70 to 81 to 91 is the whole point of that case, so its plug went on payables.
+
+**And the trap that was already there is now visible.** Pinewell's write-up says
+receivables are the thing to watch, DSO has gone 70 to 91, and *"some of it will never be
+collected, and the allowance has not moved."* That is the real signal, and an unexplained
+7-point break between the statements was noise sitting on top of it. The first instinct
+was to add an allowance to reconcile the gap; the case narrative rules it out, since the
+point is precisely that the company has **not** taken the provision it should.
+
+Four mutations, four failures, including the one that matters: tying the identity by
+plugging a single line passes the reconciliation test and is caught by a separate test
+holding days sales outstanding and days payable to bands a real business survives.
+
+### 1.1c-octies-quater The sign on working capital, and a grader marking a right answer wrong
+
+**Found by playing, again.** Vinh built Pinewell's cash flow as net income plus
+depreciation *less* the working capital build and got $(21.2)M, which is what Pinewell's
+own 10-K prints. The drill marked it wrong. It scored 85% and failed on one line: *"cash
+from operations does not add up."*
+
+His model was right. The grader added the working capital cell, and the stub handed that
+cell over as a **positive** build, so the model it wanted produced **+$36.8M** against a
+real operating cash flow of $(21.1)M. A $58M error, and the difference between a company
+generating cash and one burning it — on a name whose whole thesis is that it does not
+cover its interest. The `debt` drill carried the same flip in its free cash flow line.
+
+**Why nothing caught it, which is the part worth keeping.** `tests/test_drills.py` builds
+a correct model for each drill and asserts 100%. Its reference model carried the *same*
+flipped sign, so the grader and its own test agreed with each other and both disagreed
+with the engine, which has asserted `cfo == net_income + da - delta_nwc` since the
+statements were written and prints $(21.1)M in the filing. **A test that builds the answer
+the grader expects can only ever prove the grader is self-consistent.** The mutation suite
+did not help either: breaking the cash flow by 40 was caught, because a wrong answer is
+still detectable against a wrong baseline.
+
+**The fix.** A cash flow statement lists cash effects and you sum the column, which is how
+the company's own 10-K prints the line: a build is negative. Both stubs now hand the cell
+over as `-delta_nwc` and label it *Changes in operating assets and liabilities*, the exact
+wording of the filing, so a player extracting from `FIL` sees the identical line and the
+arithmetic is a straight sum.
+
+The new test does not ask the grader what it wants. It builds the correct model, reads the
+operating cash flow out of it, and asserts that figure equals the one in the company's
+cash flow statement — across all six names. That is the only form of this test that can
+fail when the grader is wrong.
+
+**What this says about the other five, audited rather than assumed.** Four of the six
+graders compute their expected answer by *calling the engine function the player is
+reproducing*: `ltm` calls `run_rate` and `quarters`, `cov` calls `schedule`, `wf` calls
+`credit.waterfall`, `val` calls `football_field` and `with_components`. Those cannot
+drift, because the grader and the game read one source. `fin` is now anchored for the
+line that had no anchor.
+
+`debt` is the exception and it is structural: it projects three years forward and the
+engine does not forecast, so its reference model **is** the specification and nothing
+external can contradict it. That is the same shape as the bug above. What can be closed
+is closed — the working capital sign is one decision, anchored in `fin` to what the
+filing prints, and a test asserts the two drills agree, so flipping one and not the other
+fails. The sweep, the revolver and the interest circularity remain self-specified, which
+is worth knowing rather than discovering.
+
+### 1.1c-octies-quinquies The drawn revolver that was not on the balance sheet
+
+**Third of the same family, found the same way.** Vinh asked why the Excel stub showed
+Pinewell's debt as $1,555M. It is $1,180M first lien plus $300M second lien plus the
+$75M drawn on the revolver, and the stub was right. The company's own 10-K balance sheet
+showed **$1,480M** and total liabilities of $1,879M: the draw appeared only in the
+liquidity note — *"$75.0 million was drawn under the facility"* — and never as a
+liability. On **37 of the 54 names**.
+
+`_balance_sheet` read `s.total_debt`, which is the term tranches, and `abl_drawn` sat
+beside it unread. The workbook the drills hand over had always used `total_debt +
+abl_drawn`, so the two representations of the same capital structure disagreed by the
+size of the draw, and a player reconciling the filing to the model could not close it.
+
+The balance sheet now carries **Revolving credit facility** as its own line where there
+is a draw, and total liabilities include it. Two tests: the filing's total liabilities
+equal payables plus term debt plus the draw plus leases on every name, and the debt the
+workbook shows equals the debt the 10-K shows. Mutation-confirmed both by dropping the
+line and by hiding it while leaving the total right.
+
+**The pattern across all three of tonight's bugs is one sentence:** every time the same
+fact was written down twice, the two copies were authored independently and no test
+compared them. Working capital, the cash flow sign, the revolver. The fix in each case
+was to make one the derivation of the other and write the comparison as a test, which is
+cheaper than finding the third one by playing.
+
+### 1.1c-octies-sexies Two dead screens, and the test that had never been written
+
+**`QTR` showed nothing at all.** Not a gate, a crash. Two faults in one function: the
+line binding `qs` and `rr` sat *inside* the `if` block, after its `return`, so it never
+ran; and `working_capital` was imported in `scr_cf` and used in `scr_qtr`. Anyone who
+unlocked the filings — which is the only way to reach the screen — got a NameError, and
+the terminal rendered an empty pane, which reads like a gate rather than a failure.
+
+**Writing the test for it found a second one.** `fulcrum_ladder(s)` reached `g` as a
+free variable to get `g.career.book`, so `WF` — the recovery waterfall, the single most
+important picture in the application — threw for every case. It is a scar from the
+Phase-20 price work: `market_implied_ev` gained a `book` argument, the call inside this
+helper was updated to pass it, and the helper's own signature was not.
+
+**1,512 tests passed with both screens dead,** because not one of them rendered a screen
+for a player who had actually done the work. The gated path was covered and the open one
+was not, which is the same blind spot as the macro suite exercising only cycle zero.
+
+The test now renders **every screen in `SCREENS`** against the real `Game` — not a
+stand-in, because a stand-in is how you end up testing a shape the application does not
+have — once for a player with every piece of research unlocked and once for a player with
+none, across four cases. It cannot be passed by a screen that throws. Both faults
+confirmed by reintroducing them.
+
+### 1.1c-septies The office, as a floor
+
+The room was a wall, two small windows, a clock, a rug and five people standing on carpet with no
+desks. It read as a room with people in it rather than a place anyone works.
+
+The back wall is now glass for its whole width, onto a skyline drawn once into an offscreen canvas
+at three depths — far, mid and near, each darker and taller, which is what reads as distance — with
+lit windows, masts, and a moon. Four colleagues sit at their own desks, each with a lit monitor
+whose rows shuffle, a lamp throwing a warm pool across the slab, a mug and a paper stack, and a
+nameplate. The player's desk is the best one on the floor and has two screens. A glazed partition
+with a doorway cuts off a corner office where the managing director sits — scenery, since the
+committee she chairs is already a door on this floor, but a floor without somebody who outranks
+everyone on it reads as a co-working space.
+
+The one drawing rule worth recording: the person is drawn first and the desk slab over their waist,
+so they read as sitting behind it. The first version drew the desk offset from the person and the
+floor looked like a furniture showroom.
+
+### 1.1c-octies Prose in a prose face, and music
+
+**Typography.** Everything was monospaced, including the long explanatory notes, which are the
+teaching. Numbers, labels, tables and the command line stay monospaced because they are columns and
+have to align; sentences do not align with anything and a typewriter face costs about a third of the
+reading speed for nothing. Prose is now a system sans at 1.06x the mono size, 1.6 line height, 74ch
+measure. The base size went from `innerHeight/72` to `/64`, table rows from 1px of vertical padding
+to 3px, and the muted greys were lifted off the floor of legibility.
+
+**Music.** Generative rather than a track, for the same reason everything else is synthesised: no
+asset file ships, and a loop you can recognise is unbearable by the fourth hour. One slow pad chord
+through a 48-second filter sweep, and a sparse bell line drawn from a fixed scale so nothing can
+clash, the next note at a random interval between four and eleven seconds. It ducks at the desk
+rather than stopping. `N` toggles it independently of `M`, because wanting the room tone and the key
+clicks without music is a reasonable thing to want.
+
+### 1.1c-nonies Three fixes the evaluation found, and the sixth drill
+
+**The order ticket was lying.** The macro layer marked prices for everything the *book*
+did — fills, NAV, P&L, all through `Book.quote` — while every screen went on reading
+`tranche.bid` straight off the case. At an ordinary friendly cycle `TRAD` printed
+Calderon's senior notes at 41.00/44.00 and the book filled at 43.64/46.64. The screening
+card, `SCRN`, `CAP` and four of the seven `market_implied_ev` call sites had the same
+fault. Everything now goes through `_px(g, s, tranche_id)`.
+
+The reason this survived 1,253 passing tests is worth recording, because it is a lesson
+about the tests and not about the prices: the macro suite asserted that *at cycle zero
+nothing moves*, and exercised the screens only there — the one case where the anchor and
+the mark agree by construction. Every new test in that file now runs at a cycle that is
+not zero, and each was confirmed by reintroducing the bug and watching it fail. A test
+count is not coverage.
+
+**`VAL` undid Step 3(a).** `football_field` defaults to `s.ltm.adjusted_ebitda` and the
+screen never passed anything else, so a player who had just spent `FA` and the `fin`
+drill stripping out costs that recurred for three years opened Step 5 and found the whole
+valuation rebuilt on the number they had rejected — on Calderon, 318 points of difference
+at the top of the range. `VAL` now draws the field on management's number *and* on the
+called EBITDA, side by side, which is what `SEG` had been doing all along.
+
+`EX n` throws a comparable out of the set. The set a case hands you always contains at
+least one name that is not a fair comparison and the note says so; saying so and acting
+on it were different things. The trading/precedent split was positional too — first three
+trading, the rest precedents — which put a trading comp into Calderon's precedent range
+and a precedent into the trading range on three other names. It now splits on what the
+comp is.
+
+**Two gates were open.** `MAT` handed over the whole maturity ladder — every instrument,
+size, date and months-to-maturity — to anyone who typed four letters, while `CAP` charged
+1.5 hours for the capital structure and the screening card sold "the nearest maturity" as
+one of the six facts you pay half an hour for. `SU` gave away 555 characters of case
+narrative before screening. Both are closed, and both closures were confirmed by
+mutation.
+
+**Comps now carry their components.** `Comp` held a finished multiple and nothing else,
+which is a fact to accept rather than a calculation to get wrong. Each one now carries
+market capitalisation, net debt, EBITDA, revenue and growth — **back-solved from the
+multiple**, so the arithmetic closes on the number already in the case and not one of the
+fifty-four revalues. The shape is keyed to the comp's rank by multiple rather than its
+position in the list, because position got two of the six authored cases wrong. The
+richest comp in every set has **net cash**, so its enterprise value is below its market
+capitalisation — the sign error that inflates the top of a first comps table. Four
+transactions across the library are priced on PV-10 or per door and carry no components
+at all, deliberately: not every precedent gives you a multiple.
+
+**The sixth drill** is what that data was for. `val` hands over an empty sheet: build each
+multiple from its components, decide what stays in the set, run the field on an EBITDA you
+would defend, and then — the part that is not an investment banking exercise — run the
+waterfall at your own low, midpoint and high and write down where value breaks at each.
+A 10% move in enterprise value can move the fulcrum a whole tranche, and a range that
+spans three of them has not decided anything, which is also what `CAL` charges for width.
+Graded against a correct model and then against six specific breaks: the net-cash sign
+error, keeping the comp the notes call out, running on management's EBITDA, putting a
+multiple on a transaction that had none, a midpoint that is not the midpoint, and guessed
+fulcrum ranks.
+
+### 1.1c-ter The covenant over time
+
+A compliance table says the company passed on five dates. It cannot show the quarter the
+test catches up with the business, which is the only thing anyone wants from a schedule.
+`COV` now opens with the picture: solid for what has been reported, dashed for where the
+most recent half's rate of change puts it with the balance sheet held flat, gold for the
+level stepping down as the agreement says, and a red marker on the first test date that
+fails. On Calderon that is four quarters out. Tests assert the drawing and the table
+beneath it cannot disagree — every reported point equals its row's metric and level — and
+that the marker is genuinely the first failing date rather than the first one drawn.
+
+### 1.1b Modelling drills, in real Excel
+
+The decision worth recording, because the obvious alternative is wrong. A spreadsheet
+grid inside the terminal would keep the flow unbroken and teach model *structure*. It
+would not teach what a modelling test actually measures: building a debt schedule quickly
+with no mouse, F2, F4 anchoring, turning on iterative calculation when the interest
+circularity bites. Shipping a browser grid and calling it Excel practice would mislead
+him precisely where it costs most.
+
+So the game exports a stub workbook, he builds it in Excel, and the game marks it.
+`openpyxl` reads the file twice — once for the values Excel cached, once for the formulas
+behind them — which lets the grader mark two separate things: whether the model is right,
+and whether it was built or typed.
+
+**The gate.** A model with every number correct and no formulas behind them does not
+pass, whatever it scores. `Check.gate` enforces this and `Result.passed` honours it. That
+is the rule in a real test; softening it would teach the opposite of the lesson.
+
+| Drill | Unlocks | Teaches |
+|---|---|---|
+| `fin` Three statement and the add-back bridge | `filings` | Chaining the statements, and taking a defensible view on each add-back rather than management's |
+| `debt` Debt schedule with a cash sweep | `model` | Roll-forwards, interest on average balances, the sweep, the revolver, and the circularity |
+| `wf` Recovery waterfall | `capstruct` | Admin costs off the top, priority, pari passu, deficiency claims rejoining the unsecured pool, the fulcrum |
+| `ltm` LTM build and run-rate, from the filings | `filings` | Extraction. Nothing is given: the figures come out of the documents, the fourth quarter is derived, and the conclusion is a like-for-like run-rate rather than a quarter annualised |
+| `cov` Covenant compliance schedule | `capstruct` | Credit agreement EBITDA including the circular cap, step-downs, and the cushion in EBITDA terms — the one line anyone quotes |
+| `val` The comp set, and what your range does to the fulcrum | `comps` | Enterprise value from its components, a comp set chosen rather than inherited, the field run on a defensible EBITDA, and the waterfall at your own low, mid and high |
+
+**Three of the six hand over an empty sheet.** `ltm` gives no figures at all: the stub is
+labels and blank cells, and every number has to be read off `FIL`. That is deliberate and
+it is the newest decision in the application. Giving an analyst a clean table of inputs
+tests modelling and skips diligence, and diligence is where the mistakes are made. The
+grader marks the extraction itself against the documents, so a model built on a figure
+that is not in the filing is wrong before it starts.
+
+A pass unlocks the research it stands in for and charges none of the day's hours, because
+the player did that work the harder way, in the tool the job uses.
+
+**The grader is itself tested against a right answer.** `tests/test_drills.py` builds a
+correct model for each drill using a fixture that injects formulas alongside cached values
+the way Excel saves them, and asserts 100%. It then breaks each model one way at a time —
+interest on opening balances, a gap between years, a sweep through the minimum cash,
+a junior paid before a senior, a balance sheet that does not balance, every add-back taken
+in full — and asserts the right check catches it. An untested grader is worse than none:
+it teaches the wrong lesson with authority.
+
+### 1.1c Judgement: the calls, marked twice
+
+**The flaw this fixed.** For most of its life the game measured attendance. It tracked
+whether you had *done* the filings, not what you *concluded* from them, and the committee
+sized you on how many research keys were unlocked. Grinding every piece of work on every
+name was the dominant strategy. `analysis/scorecard.py` had the right shape all along —
+`fulcrum_call`, `ebitda_call`, `lme_calls` — and nothing but the retiring Streamlit page
+ever used it.
+
+Five calls now have to be written down before anyone will give you size: where value
+breaks, the EBITDA you would defend, your valuation range, which liability management
+structures are live, and your direction with a conviction from one to five. They are
+marked twice, and keeping the two apart is the point:
+
+**Coherence**, at the committee, before anyone knows the answer. Is the EBITDA inside a
+band you could argue for? Does a waterfall at your *own* midpoint produce the fulcrum you
+named? Do you have a view on the documents without having opened them? Is the conviction
+more than the work supports? Approved size scales with this, not with hours.
+
+**Correctness**, at resolution. Fulcrum against `fulcrum_truth`, EBITDA against
+`ebitda_band`, your range against the enterprise value that actually came in, your LME
+calls against `lme_truth` on an F1, and your direction against the money.
+
+You can be perfectly coherent and badly wrong — on CALD, 85% coherent and still down,
+because the documents let collateral leave the estate. That is the ordinary condition of
+the job and the reason the two marks are reported separately. `PERF` tracks the hit rate
+on each call across every closed case; the fulcrum rate is the one worth watching.
+
+`career/judgement.py` holds both passes. `career/actions.py` calls `review()` without
+naming a price, a recovery or a fulcrum itself, so the access-not-correctness test still
+holds: reputation still opens doors only, and it is the *memo* that is judged on merit.
+
+### 1.1c-bis The two pictures
+
+`WF` draws the capital structure as a stack with the value line through it: senior at
+the bottom, each rank a band sized by its claims, filled to its recovery, the fulcrum
+outlined. Claims of equal rank share one band because that is what pari passu means. A
+slider moves enterprise value across 25 real waterfalls computed server-side, so the
+fulcrum visibly migrates; the step nearest the market is the market exactly, so the
+picture and the table beneath it cannot disagree. `DBRF` draws the plan of reorganisation
+as a two-column flow — what each claim was, what it became, cancelled claims in red.
+Both are inline SVG; neither needs a charting library.
+
+### 1.1d A clock you can move
+
+`ADV 30` runs the world forward thirty days, resolving anything that comes due. Before
+it, the only way to spend a day was to end one, and resolutions landed 140 to 546 days
+after you committed — the game could not reach its own ending. Resolution clocks are also
+halved against the real durations in §7, which stay on `EDU` as the thing being taught
+rather than a timer to wait out.
+
+### 1.1e Sound
+
+Synthesised with the Web Audio API, no asset files: brown-noise room tone under a 54 Hz
+hum on the floor, ducked when you sit at the desk, plus a vocabulary of short events —
+key clicks, a boot sequence, a logon chord, fills, the committee's verdict, the clock,
+and a rising or falling figure when a case resolves. Quiet by design, since this runs for
+hours beside real work. `M` mutes from the office, the note button from the terminal, and
+the choice persists in `localStorage` inside a try/catch.
+
+### 1.2 The three decisions behind the career layer
+
+Settled deliberately, and the rest of the design follows from them. Changing one of these
+is a redesign, not a tweak.
+
+**Time model — the world runs on the real calendar; the desk is closed when you are away.**
+Days pass whether or not you play. News accrues, prices drift with the credit cycle (§1.1c-sexies
+— for most of this project's life that claim was false, and it is worth remembering that it sat
+in this file unchallenged for months), and new names arrive. But
+nothing that needs a decision from you is decided without you: a lender group invitation,
+a plan vote, an exchange offer all park in the inbox and wait, indefinitely. You can lose
+time. You cannot lose a decision you were never offered. A long absence is capped at 30
+days so that a fortnight away is not a punishment.
+
+**Character — reputation gates access, never correctness.** Standing, Street and
+Credibility decide what you can *reach*: whether the ad hoc group admits you, whether
+restructuring counsel returns the call, how much size the committee approves. No statistic
+anywhere touches a price, a recovery, a waterfall or a fulcrum. `test_career.py` enforces
+this by reading the source of the action layer and failing if it so much as mentions them.
+Analysis is judged on its merits, always.
+
+**World — procedural for breadth, authored for depth.** The six hand-written cases arrive
+in the first fortnight because they are the ones worth your first weeks; 48 generated
+companies arrive after that. A generated name is a first-class case everywhere: the
+Trading Floor, the Situation Room and the Workbook all list it, and the seven steps work
+on it unchanged.
+
+**The constraint that makes it a game.** A day holds eight hours. Covering one name
+properly — screening it, the six pieces of work, a memo and the committee — costs 18.5
+hours, so most of half a week. Twelve names are on the screen by the end of the first
+fortnight and fifty by the sixth month. You will never cover them all, and choosing which
+to drop *is the job*. That is where "not limited by choice" actually comes from: not from
+a wide menu, but from a budget too small for it.
+
+---
+
+## 2. Non-negotiable principles
+
+1. **Engine before interface.** Capital structures, cash flows, the waterfall and the book must
+   reconcile mathematically, with tests proving it, before anything is drawn.
+2. **Every stated outcome must be defensible.** A case's recoveries must be reproducible from its
+   enterprise value and capital structure. Tests enforce this to within 20 points, and the
+   narrative must explain any negotiated difference.
+3. **Explainable.** Any number on screen can be traced: why a tranche recovered what it did, why
+   a yield is meaningless, which clause permitted a transaction.
+4. **Fictional companies, real mechanics.** Every issuer is invented. The document language,
+   transaction structures and outcome statistics come from real market practice and are cited.
+5. **Reproducible.** One seed drives the procedural universe. Each company has its own random
+   stream, so company C017 is identical whether the universe holds 20 firms or 200.
+6. **Beginner-first language.** Every step opens with what it means in plain English before any
+   jargon. Never assume the term is known.
+7. **Access, not correctness.** No *statistic* may make an analysis right or wrong:
+   Standing, Street and Credibility open doors and nothing else. What is judged on merit
+   is the memo — its coherence before the outcome, its correctness after.
+8. **Nothing is *decided* while the player is away.** The world moves: news accrues,
+   names arrive, prices drift. A decision the player has not taken waits indefinitely.
+   The one thing that completes on the clock is a case they already committed to — that
+   is not a decision taken without them, it is the consequence of one they took.
+
+---
+
+## 3. The seven-step process
+
+From Michael Gatto, *The Credit Investor's Handbook* (Wiley, 2024), Part Two. Step titles below
+are the book's own chapter titles, verified against the published table of contents. Step 3 is
+split into (a), (b) and (c) as it is in the book.
+
+| Step | Title | Deliverable in the app |
+|---|---|---|
+| 1 | Sources and Uses | Sources and uses table; who is selling and why |
+| 2 | Qualitative Analysis | Scorecard across Gatto's eight business risks; management view |
+| 3(a) | Financial Statement Analysis — Profitability | Add-back bridge; a defensible EBITDA |
+| 3(b) | Financial Statement Analysis — Cash Flow and Liquidity | FCF build, maturity ladder, runway |
+| 3(c) | Financial Statement Analysis — Capital Structure | Cumulative leverage through each tranche; balance sheet flow |
+| 4 | Forecasting | Base and downside cases with projected ratios |
+| 5 | Corporate Valuation | Football field; identified fulcrum security |
+| 6 | Structuring and Documentation | Covenant and basket sheet; which LME structures are available |
+| 7 | Investment Recommendation and Credit Committee Memo | Thesis, risks, exit trigger, recommendation |
+
+Gatto's eight business risks, used verbatim in Step 2: secular decline, competitive dynamic,
+cyclicality, regulation, customer concentration, product concentration, fad or fashion,
+commodity exposure.
+
+---
+
+## 4. Architecture
+
+```
+career/       model.py (character, clock, inbox, save), actions.py (the verbs),
+              world.py (deal flow, catch-up, roll_day), week.py (half-days, late
+              nights, burnout), judgement.py (the calls, marked twice),
+              calibration.py (whether the confidence on a range is worth anything),
+              decisions.py (decisions that arrive at you, on a clock you did not start)
+situations/   model.py (dataclasses), cases_a.py, cases_b.py (the six cases),
+              procedural.py (the generated universe), library.py,
+              reporting.py (quarters, segments, run-rate, working capital),
+              filing.py (the 10-K and three 10-Qs each name has on file),
+              macro.py (the curve, the credit cycle, the spread grid, the rating)
+analysis/     steps.py (the seven steps), metrics.py (the arithmetic),
+              portfolio.py (the book), scorecard.py (performance),
+              covenants.py (credit agreement EBITDA, headroom, the add-back cap)
+credit/       instruments.py, recovery.py (waterfall), lme.py (what the documents permit),
+              bondmath.py (yield, spread, duration, accrued)
+drills/       core.py (stub builder, grader, gates), ltm.py, three_statement.py,
+              debt.py, covenant.py, waterfall.py, valuation.py — drills in real Excel
+web/          server.py (stdlib HTTP over the engine), terminal.py (screens as blocks),
+              index.html (the pixel office and the terminal)
+models/       <TICKER>/<TICKER>_<drill>.xlsx — one folder per company, since six
+              drills across fifty-four names is a flat directory nobody can read. The
+              ticker stays in the filename too, because the file leaves the folder:
+              opened in Excel, attached to something, found again in a downloads pile
+              where `fin.xlsx` means nothing. archive-<stamp>/ mirrors the same shape
+              and holds what a reset set aside.
+companies/    the older procedural universe, headless since the dashboard went: its only
+              consumers are core/ and two tests. See §9.
+core/         simulation runner, event log, seeded random streams
+economy/      macro_model.py — the OLD macro, for the companies/ universe only. Not to be
+              confused with situations/macro.py, which is the one the game uses. See §9.
+_attic/       code removed from the application but not thrown away, because this project
+              is not under version control. Holds the retired Streamlit interface.
+tests/        1,519 tests
+```
+
+Stack: Python 3.9+, pandas, numpy, pyyaml, openpyxl, pytest. Streamlit and Plotly were
+dropped on 18 Nov 2026 with the interface that needed them. No database is required;
+SQLite export exists for the procedural universe. `play.command` is the only launcher: it
+activates `.venv` and passes `--reload` so the server restarts itself when a source file
+changes.
+
+**Separation to preserve:** nothing in `situations/`, `analysis/`, `credit/` or `career/`
+may import from `web/`. The rule paid for itself twice over: it is what made the terminal
+cheap to build on top of an engine written for a different interface, and it is what made
+removing that first interface a `mv` and a test run rather than a project.
+`web/server.py` adds no behaviour at all — every decision goes through `career.actions.do`
+and every number through `analysis` and `credit`. The engine must remain usable
+headlessly, which is what makes the next interface rewrite cheap too. `career/` may import from `situations/` and `credit/` but not the
+reverse; generated situations reach the rest of the app through `situations.library.register`.
+
+---
+
+## 5. The case library
+
+Six hand-authored cases, each at a different stage, each teaching a different mechanic.
+
+| id | Company | Stage | Resolution | Core lesson |
+|---|---|---|---|---|
+| CALD | Calderon Stores | Early stress | Drop-down, then non-pro-rata exchange | Documents override credit analysis |
+| PINE | Pinewell Health Partners | Deteriorating | Consensual prepack | Sum-of-the-parts changes the fulcrum |
+| MERI | Meridian Freight Systems | In Chapter 11 | Contested, settled at mediation | DIP roll-ups; admin costs compound |
+| NRTH | Northwind Chemicals | Cyclical trough | Recovers, no restructuring | Distressed is not defaulted |
+| HALC | Halcyon Software Group | Pre-LME | Uptier, then Fifth Circuit litigation | The pool is fixed; the LME only divides it |
+| TAMA | Tamarind Energy | Post-LME | Chapter 11 fourteen months later | Double dips; LMEs mostly delay |
+
+**Every case must carry:** industry, business and management write-ups of 300+ words each; three
+years of statements built from drivers so they reconcile; a capital structure with bid/ask;
+credit agreement terms as the Step 6 flags; 10+ dated news items including at least one
+single-source red herring; a hidden resolution with per-tranche prices, plan flows and a lesson.
+
+**Deliberate analytical traps,** at least one per case: perpetual "transformation" costs,
+unrealised run-rate savings, capitalised development, off balance sheet receivables factoring,
+operating leases needing capitalisation at 8x rent, aggressive total-proved reserve figures.
+
+### 5.1 The generated universe
+
+`situations/procedural.py` builds complete `Situation` objects from a seed: ten sectors
+with their own margin, capex and multiple ranges, seven stress archetypes with their own
+revenue trajectory, document weakness and entry leverage, three years of statements built
+from drivers (including a real interest expense, derived from the capital structure), a
+credit agreement whose weaknesses are correlated as they are in practice, eleven dated news
+items with a red herring, and a resolution.
+
+Two rules keep a generated name honest, and both are tested:
+
+- **The resolution is computed, never asserted.** Final prices come out of the same
+  waterfall the player can run in the Workbook, at the stated enterprise value. A generated
+  case cannot claim a recovery its own value does not support.
+- **The path must be permitted by its own document.** `_permits` delegates to
+  `credit.lme.available_structures`, the module the player reads in Step 6, so a case can
+  never uptier against an agreement that forbids one.
+
+The market enterprise value differs from the true one by up to 30% either way, which is
+where a generated name's edge comes from. In the authored cases the mispricing is a
+specific findable thing; here it is a distribution, which is the honest way to represent
+the other hundred names on a screen.
+
+**To add a case:** copy the shape of an existing one in `cases_a.py`, register it in
+`library.py`, and run the tests. They will tell you if the recoveries do not reconcile, if the
+plan distributes more than the estate holds, if a junior tranche recovers more than a senior one,
+or if the resolution path is not permitted by the documents you wrote.
+
+---
+
+## 6. Liability management
+
+Step 6 flags determine which structures are available. This is the heart of modern distressed
+investing and the part most teaching tools omit.
+
+| Structure | Enabled by | Vote needed | Defence |
+|---|---|---|---|
+| Uptier / priming | Subordination not a sacred right + incremental capacity | Majority | Blocking position or co-op |
+| Drop-down | Trapdoor + unrestricted subsidiary basket | None | Only a J.Crew blocker in the original document |
+| Double dip / pari-plus | Uncapped secured intercompany debt | None | A cap in the original document |
+| Non-pro-rata exchange | A repurchase exception beyond pro rata tenders | Majority | Blocking position |
+
+Litigation risk turns on two facts the player must find: whether the repurchase exception says
+"open market purchase" (read narrowly in *Serta*, Fifth Circuit 2024) or "purchase at any time"
+(upheld in *Mitel*, N.Y. App. Div. 2024), and which court would hear it.
+
+---
+
+## 7. Calibration
+
+Figures used in the cases and in the Library. Do not change these without a source.
+
+- **Recovery by seniority, long run:** revolvers 83%, first lien term loans 75%, second lien 52%,
+  senior unsecured 49%, subordinated 32% (S&P LossStats, discounted ultimate).
+- **Recent first lien:** 55–61%, down from the high 70s. Causes: covenant-lite, loan-only
+  structures with thin cushions, LME layering (S&P; Moody's, September 2025).
+- **Post-LME bankruptcy hazard:** 40% within one year, 58% within two, 71% within three; mean
+  17.5 months from transaction to filing (Roe and Rotaru, Harvard/ECGI, 2026, 89 transactions).
+- **Share of defaults resolved out of court:** roughly 55–65% in the current regime.
+- **Chapter 11 duration:** prepack about 2 months, prearranged 4, traditional 11 (Fitch).
+- **DIP terms:** roll-up 1:1 typical and 2:1 to 3:1 aggressive, SOFR+7–10%, often PIK, all-in
+  above 20% for stressed situations.
+- **Administrative costs:** 5–8% of enterprise value in a contested case, ahead of every creditor.
+- **Spreads by rating, long run:** AAA 65bp, AA 75, A 100, BBB 150, BB 290, B 450, and below
+  investment grade's floor B- 600, CCC+ 800, CCC 950, CCC- 1250, CC 1800, C 2600. Approximate
+  medians of the ICE BofA US corporate and high yield OAS indices over the modern period; medians
+  rather than any point in time, because they are the anchor a cycle moves around.
+- **This universe's own distribution,** measured across all 54 and the reason the rating scale is
+  the distressed one: median reported net leverage 9.3x, median interest cover 1.1x, minimum
+  leverage 5.7x. Nothing here is investment grade and the screen should not pretend otherwise.
+
+---
+
+## 8. Verification standard
+
+1,519 tests. New work is not done until they pass. They enforce:
+
+- Income statement, cash flow and balance sheet identities, to within a billionth.
+- Working capital agreeing with itself, which for a long time it did not: on all 54 names
+  and on further seeds, the movement in receivables plus inventory less payables equals
+  the working capital line the cash flow statement reports, and the balance sheet and the
+  cash flow statement printed in the same 10-K do not contradict each other. Guarded by a
+  second test that holds days sales outstanding and days payable to bands a real business
+  survives, so the identity cannot be satisfied by plugging one line into nonsense.
+- Instrument balances summing to reported debt, every month, every company.
+- Waterfall priority: no junior claim paid before a senior one is whole; value conserved.
+- Stated case recoveries within 20 points of a mechanical waterfall at the stated value.
+- Plan flows tying to recoveries and never exceeding distributable value.
+- The resolution path being permitted by that case's document flags.
+- Bond math against hand calculations, including accrued interest checked against a real
+  Bloomberg YAS screen ($21,562.50 on 90 days of 8.625% on $1mm).
+- Reproducibility: same seed, same world; one company unaffected by universe size.
+- Book cash and NAV tying out through a full trade-and-resolve cycle; limits enforced.
+- The book surviving a save and reload, since it now lives in the career file rather than
+  in what used to be a Streamlit session.
+- Committing closing trading, a committed case resolving on its own clock and not a day
+  early, an uncommitted case never resolving on its own, and the resolution paying exactly
+  what the hidden final prices say.
+- The prerequisite gate living in `career.actions.do` and not only in the view, with a
+  test that walks a whole case and asserts `offers` and `do` never disagree.
+- Every one of the 48 generated companies held to the same standard as the authored six:
+  statements reconcile, the capital structure sums to reported debt, cumulative leverage is
+  monotonic, seniority is respected at resolution, recoveries are within 20 points of a
+  mechanical waterfall, the plan never distributes more than the estate holds, and the
+  resolution path is permitted by that company's own credit agreement.
+- The universe is not uniformly distressed: at least six names with paper below 70 and at
+  least six above 85, four stages, four resolution paths, six sectors. A screen on which
+  everything is broken teaches nothing about triage.
+- The committee refusing a memo that does not exist, refusing one that argues with
+  itself, and giving more size for a coherent memo on half the work than a careless one
+  on all of it.
+- Every one of the 54 names: the four quarters of a period summing exactly to that
+  period's annual line, quarterly add-backs summing to the annual add-backs, only the
+  fourth quarter unfiled, segments reconciling to consolidated EBITDA after unallocated
+  corporate cost, a sum of the parts that moves with the EBITDA it is run on, covenant
+  schedules with no absurd headroom, and every figure in every rendered filing tying to
+  the engine that produced it.
+- The add-back cap solved rather than added: base divided by one minus the cap, with the
+  allowed run-rate piece landing at exactly the cap share of the result.
+- A drawn revolver appearing on the balance sheet of the company that drew it, on every
+  name, and the debt in the drills' workbook equalling the debt in that company's 10-K.
+- The drills agreeing with the companies they are about: the correct model's operating
+  cash flow equals the figure in that company's own cash flow statement, on all six
+  authored names, and the working capital cell is handed over as a cash effect rather
+  than a build. Written this way deliberately, because the test that previously guarded
+  this built the answer the grader expected and so could only prove the grader was
+  self-consistent.
+- The two extraction graders against a correct model, then broken one way at a time: a
+  fourth quarter typed instead of derived fails the gate however good the rest is, the
+  quarter annualised instead of carried forward at the rate of change is marked wrong,
+  an extracted figure that is not in the filing is marked wrong, ignoring the cap is
+  caught, and a flat covenant level across every test date is caught.
+- Reset archiving rather than deleting: the old save survives under a datestamped name,
+  renaming it back restores the campaign exactly, archives list newest first, archiving
+  nothing is not an error, and the unconfirmed first step moves nothing.
+- A reset campaign cannot grade the previous campaign's workbook. The regression test
+  builds a correct model, resets, and asserts the grader finds nothing and unlocks
+  nothing — because a reset that leaves completed models in reach is not a reset.
+- The week as rules: a fresh week is ten half-days, it cannot be exceeded without a late
+  night, one late night a night and two a week, a full forty-hour week barely moves the
+  meter while two late nights move it twenty, a quiet week heals, sprinting reaches the
+  ceiling in four to seven weeks and never instantly, a tired week is shortened at every
+  level including the ceiling, two weeks at the ceiling signs you off without ending the
+  career, the day never offers more than the week has left, a week survives a save, a save
+  written before any of this still loads, and the week layer never computes with a price
+  or an EBITDA.
+- Screening buying something: the page after the half hour is nearly twice the page
+  before it, an unscreened name shows none of the one page's figures, and the one page
+  never leaks a fulcrum, an LME structure or a recovery on any case.
+- The covenant picture tying to its own table on every name that has a financial test,
+  and the breach marker being the first test date that actually fails.
+- Calibration as a scoring rule rather than a readout: a range that holds but is wide
+  enough that it could not have missed scores under 25 at every outcome, tight and right
+  beats wide and right by forty marks, missing costs more the more confidence was
+  claimed, a near miss beats a wild one, overconfidence is what you said less what held,
+  being far too cautious is also a finding, a record under three estimates refuses to
+  judge, an old call with no confidence loads at the default, and that default preserves
+  the range width the coherence pass allowed before any of this existed.
+- The live readout saying what it can from the first call rather than the fifth, flagging
+  a fulcrum that disagrees with the player's own midpoint, and — across all six authored
+  cases — never containing the resolution enterprise value or any word of the answer key.
+- The macro layer's safety property above all: at a flat cycle every tranche of every name
+  quotes exactly the price its author wrote, to the cent; a book with no macro at all behaves
+  as it did before one existed; and the curve at cycle zero matches the static Treasury table
+  every displayed spread was ever measured against. Then that it does something: a shut market
+  marks paper down by more than a rounding step and a wide one marks it up, the bid-ask widens
+  as the market shuts, a cyclical name moves more than a defensive one, every sector in the
+  universe has a calibrated beta rather than falling through to a default, and debt is never
+  marked above par. The path is a cycle and not a drift — it reaches both ends, every state of
+  the market is reachable over ten years, and the same seed gives the same weather. The rating
+  discriminates across this universe rather than agreeing that every name is broken, no name
+  lands on the investment-grade part of the scale, more leverage is never a better rating, and
+  the macro module computes with no fulcrum, recovery, resolution or waterfall.
+- The screen and the fill agreeing: at four different non-zero cycles, every price on the
+  order ticket equals the price the book would fill at, the screening card quotes the same
+  two-way, `CAP`'s analytics run off the marked price rather than the anchor, and
+  market-implied value moves with the market. Each was confirmed by reintroducing the bug.
+- Every screen rendering, against the real `Game`, for a player who has unlocked all the
+  research and for one who has unlocked none, on four cases. Two screens were dead when
+  this was written — `QTR` on a stranded line and a missing import, `WF` on a helper
+  reaching a free variable — and 1,512 tests passed anyway, because nothing had ever
+  rendered a screen for somebody who had done the work.
+- The gates that were open: the maturity ladder shows no instrument before the capital
+  structure is mapped, and Step 1 does not narrate a name that has not been screened.
+- Valuation on the player's own number: the field follows the called EBITDA, a comp can be
+  thrown out and the range narrows, the set cannot be emptied, and an excluded set survives
+  a save.
+- Comparables carrying their own components, across all 54: every multiple rebuilt from
+  market cap plus net debt over EBITDA lands on the number the case already states, adding
+  the components moves no multiple, exactly one comp per set has net cash and it is the
+  richest, and no set is five copies of one company.
+- The valuation grader against a correct model and then broken one way at a time: net cash
+  subtracted instead of added (and the feedback names that specific error), the comp the
+  notes call out kept in the set, the field run on management's EBITDA, a multiple put on a
+  transaction priced on PV-10, a midpoint that is not the midpoint, and guessed fulcrum
+  ranks. A model with every number right and no formulas behind it still fails the gate.
+- The two clocks, which are the whole of absence-tolerance: a desk day accrues only in
+  `roll_day`, an absence moves the world day and not the desk day, the longest absence the
+  game allows (thirty days) spends not one working day of a deadline, the countdown does
+  run down as he works, and a lapse cannot be caused by being away. Then that the offer
+  outlives its fee: every rung of the ladder is on the offer the day it arrives, the fee
+  decays on the calendar and floors at zero rather than going negative, and a decision
+  with a fee of nothing is still answerable. Then the consequence: signing pays the rung
+  in force on the face actually held, sets the one flag resolution reads, makes the
+  participant's outcome better than the excluded lender's, and restricts the name;
+  declining keeps him liquid; an election cannot be withdrawn; consenting with paper he
+  does not own is refused; and walking to the group under his own steam sets the same flag
+  and answers the solicitation it duplicates, so the fee is paid once. Each confirmed by
+  reintroducing the bug: six mutations, six failures.
+- The career rules, as rules rather than as documentation: a long absence is capped, a
+  decision parks rather than expiring, one day cannot cover one name, an access gate
+  refuses without blocking the work, the committee sends back thin work and cannot be
+  farmed by re-presenting the same memo, and the action layer never references a price,
+  a recovery, a waterfall or a fulcrum.
+
+Interface changes are verified by rendering every page in a browser and reading it. "It compiles"
+is not verification.
+
+---
+
+## 9. Not built, and why
+
+| Not built | Reason |
+|---|---|
+| Alternate endings per authored case | Next priority. Each of the six is hardwired to one resolution, so replay is memorised. The 48 generated names cover for this in the meantime: they are not memorised because there are too many. |
+| ~~Deadlines that park~~ | **Done, 19 Nov 2026.** One offer, deliberately: the Halcyon consent solicitation, on the two-clock design in §1.1c-octies-bis. The mechanism is general — `career/decisions.py` takes an `Offer` with a tranche, a desk-day deadline and a decay ladder — so the remaining five cases are content rather than engine: PINE a restructuring support agreement, TAMA the exchange offer, MERI a plan vote or a DIP objection, CALD the non-pro-rata exchange, NRTH a refinancing tender where declining is probably right. Each needs terms that are genuinely two-sided; an offer always worth taking is a button with a countdown on it. |
+| The axe sheet | A Street-gated action revealing who holds each tranche. The data is already in `Tranche.note`; the action is not written. |
+
+| More drills | Five exist. An LBO returns model and a basket-capacity model are the obvious next two; each is one file in `drills/` following the same shape. |
+| Grading a workbook saved by anything but Excel | The grader needs Excel's cached values. LibreOffice and Numbers may not write them, in which case every numeric check reads empty and only the formula gate passes. Untested. |
+| Deleting `run.command` and `run_office.command` | `play.command` is the only launcher. `run.command` started the Streamlit app, `run_office.command` was a shim to `play.command`; both were removed on 16 Nov 2026. |
+| ~~Retiring Streamlit~~ | **Done, 18 Nov 2026.** `dashboard/` and `app.py` moved to `_attic/`, and `streamlit` and `plotly` dropped from requirements. It had stopped describing the game: it iterated the six authored cases and never saw the forty-eight procedural ones, and it knew nothing of the five calls, judgement, calibration, the week, quarters, segments, covenants, the filings, the drills or the macro layer. No test imported it. The reason to act rather than leave it was that both interfaces wrote `data/career.json` with no locking, so running them together could lose a campaign. Not deleted outright because the project is not under version control; `rm -rf _attic/` finishes the job. |
+| The Workbook | Retired with the dashboard. It was the one page with no terminal equivalent, and the five Excel drills replaced its purpose — a grid you type into teaches less than a workbook you build and have marked. |
+| Deciding what to do with `companies/`, `core/` and `economy/` | **Next housekeeping call.** That cluster is the older Market Map universe, separate from `situations/`. Its only UI was a dashboard page, so it is now headless: 668 lines whose only consumers are each other and two tests. `economy/macro_model.py` is also a name collision waiting to confuse somebody, since `situations/macro.py` is the macro the game actually uses. Either give the Market Map a terminal screen or attic the cluster; leaving it as it is repeats the mistake Streamlit just taught. |
+| Cases from real historical situations | Highest value, needs EDGAR and docket research per case. |
+| Rival investor agents competing for paper | Deferred; the six cases carry the teaching alone. |
+| Multi-case portfolio construction and risk | The book exists; concentration and correlation do not. |
+| Intraday trading, order types, settlement | Wrong problem. Six decisions, not order flow. |
+| Regional and asset-class risk dashboards | Wrong problem. Six names, no regions. |
+| A React interface | Possible later; the engine is cleanly separated so the cost is bounded. |
+
+---
+
+## 10. Working conventions
+
+- British-leaning plain English, no exclamation marks, no emoji in the interface.
+- Numbers are monospaced, right-aligned, tabular. Semantic colour (green, amber, red) carries
+  meaning only and is never decoration; the accent colour is separate.
+- The terminal's own palette is in `web/index.html`: amber accent, green/amber/red carrying
+  meaning only. The four named themes in `config/simulation.yaml` were Streamlit's and are
+  now read by nothing but a `setdefault` in `core/simulation.py`.
+- Monospace for numbers, labels, tables and the command line, because they are columns and
+  have to align. A system sans for prose, because sentences do not align with anything and
+  a typewriter face costs about a third of the reading speed for nothing.
+- Every case, number and claim in the interface is either computed or cited. If neither, cut it.

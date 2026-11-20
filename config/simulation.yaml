@@ -1,0 +1,38 @@
+# Look and feel: war-room | terminal | research | slate
+# Changing this needs a restart (Streamlit reads its colours at startup).
+theme: war-room
+
+# Simulation settings. Change a value, rerun, and the whole world changes.
+# Same seed + same config = identical results.
+
+seed: 42
+n_companies: 100
+horizon_months: 60
+start_year: 2027
+
+macro:
+  rate_mean: 0.040          # long-run base rate (SOFR-like)
+  rate_vol: 0.0012          # monthly volatility of the base rate
+  rate_persistence: 0.97
+  cycle_persistence: 0.94   # how sticky the credit cycle is
+  cycle_vol: 0.030          # monthly shock to the credit cycle
+
+tax_rate: 0.25
+min_cash_pct_revenue: 0.03   # minimum cash, as a share of annual revenue
+revolver_repay_cash_multiple: 1.5
+
+# Share of the universe by archetype. They must add up to 1.0.
+archetype_mix:
+  healthy: 0.30
+  cyclical: 0.15
+  highly_levered: 0.15
+  declining_ebitda: 0.12
+  maturity_wall: 0.10
+  covenant_pressure: 0.10
+  liquidity_problems: 0.08
+
+# Health states are NOT defaults. A company can sit on the watchlist for years.
+health:
+  watchlist_headroom: 0.15     # covenant headroom below this => watchlist
+  distress_coverage: 1.20      # interest coverage below this => distressed
+  distress_liquidity_months: 3 # liquidity runway below this => distressed
