@@ -11,3 +11,7 @@ data/career-*.json
 models/**/*.xlsx
 models/archive-*/
 ~$*
+
+# source texts: copyrighted, read but never committed
+reference/*
+!reference/README.md
