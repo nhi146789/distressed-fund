@@ -1097,6 +1097,37 @@ def scr_val(g, s):
             "blocks": blocks}
 
 
+def lme_block(g, s):
+    """What each available transaction does to the waterfall, before and after.
+
+    At the player's own midpoint if they have called a range, because it is their stack
+    being cut; otherwise at what the market implies. Public inputs only — see
+    `analysis/lme_view.py` — so it shows what the document lets a majority do, never
+    what this sponsor did.
+    """
+    from analysis.lme_view import not_drawn, scenarios
+    from career.judgement import Calls
+    calls = Calls.from_dict(g.career.calls.get(s.id))
+    if calls.ev_mid is not None:
+        ev, basis = calls.ev_mid, "your midpoint"
+    else:
+        ev, basis = market_implied_ev(s, g.career.book), "what the market implies"
+    sc = scenarios(s, ev)
+    if not sc:
+        return []
+
+    def bands(bs):
+        return [{"name": b.name, "amount": round(b.amount, 1), "pct": b.pct, "tag": b.tag}
+                for b in bs]
+
+    return [{"type": "lmeview", "ev": round(ev), "basis": basis,
+             "scenarios": [{"key": x.key, "name": x.name, "before": bands(x.before),
+                            "after": bands(x.after), "outside": round(x.outside, 1),
+                            "assumption": x.assumption, "caption": x.caption,
+                            "deltas": [[n, b, a] for n, b, a in x.deltas]} for x in sc],
+             "not_drawn": not_drawn(s)}]
+
+
 def scr_docs(g, s):
     st = _step("s6")
     if not g.career.knowledge.has(s.id, "docs"):
@@ -1106,6 +1137,7 @@ def scr_docs(g, s):
     d = s.docs
     score, verdict = vulnerability_score(d)
     structures = available_structures(d)
+    lme = lme_block(g, s)
     rows = [[[x.name[:44], "w" if x.available else "m"],
              ["AVAILABLE" if x.available else "BLOCKED", "r" if x.available else "g"],
              [f"{x.vote_threshold:.0%}" if x.needs_vote else "none", "m"],
@@ -1132,6 +1164,7 @@ def scr_docs(g, s):
         rule(), head("WHAT A MAJORITY CAN DO TO YOU"),
         table([col("STRUCTURE", "l", 45), col("", "l", 11), col("VOTE", "l", 8),
                col("WHY", "l", 86)], rows),
+    ] + ([rule(), head("WHAT IT DOES TO THE WATERFALL")] + lme if lme else []) + [
         rule(), head("LITIGATION RISK ON WHAT IS AVAILABLE"),
         table([col("STRUCTURE", "l", 45), col("RISK", "l", 8), col("READ", "l", 88)],
               [[[x.name[:44], "w"], [x.litigation_risk, "r" if x.litigation_risk == "high"

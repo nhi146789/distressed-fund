@@ -66,8 +66,8 @@ compromise.
 The terminal is driven the way a terminal is driven: function keys along the bottom for
 the common screens, and a command line that takes a ticker, a function, or both
 (`CALD CAP`), plus `B 1 5`, `S 1 5` and `COMMIT` on the order ticket. Screens are built as
-*blocks* in `web/terminal.py` — head, rule, text, note, kv, table, bars, and two drawn
-ones, `fulcrum` and `flow` — so adding one is
+*blocks* in `web/terminal.py` — head, rule, text, note, kv, table, bars, and three drawn
+ones, `fulcrum`, `flow` and `lmeview` — so adding one is
 a function and a line in `SCREENS`, with no front-end work. That is what makes "the
 terminal replaces everything" affordable, and 34 screens now exist:
 
@@ -78,7 +78,7 @@ terminal replaces everything" affordable, and 34 screens now exist:
 | **QA** Step 2 the eight business risks | **FA** Step 3a profitability |
 | **CF** Step 3b cash flow and liquidity | **CAP** Step 3c capital structure and analytics |
 | **FCST** Step 4 base and downside | **VAL** Step 5 football field and market-implied EV |
-| **DOCS** Step 6 the document and what an LME could do | **MEMO** Step 7 the recommendation |
+| **DOCS** Step 6 the document, and each LME drawn before and after | **MEMO** Step 7 the recommendation |
 | **WF** waterfall and breakeven EV | **MAT** maturity ladder |
 | **TRAD** order ticket | **PORT** the book |
 | **DBRF** debrief on a resolved case | **NEWS** the dated tape |
@@ -546,6 +546,33 @@ have — once for a player with every piece of research unlocked and once for a 
 none, across four cases. It cannot be passed by a screen that throws. Both faults
 confirmed by reintroducing them.
 
+### 1.1c-octies-nonies The LME, drawn before and after
+
+Step 6 said a drop-down was *available*. It never showed what one *does*, which is the
+whole lesson of Calderon: the term loan is covered on any honest valuation, and then the
+best asset leaves the collateral pool and it is not. `DOCS` now draws the waterfall twice
+on one scale — the stack as it stands, and the stack once each available transaction has
+been done to it — with a tab per structure, the value that walked out drawn beside the
+stack, and a before-and-after table per claim. A non-pro-rata deal is drawn as what it
+is: one tranche split into the lenders in the group and the lenders left out, two
+recoveries on the same paper.
+
+`analysis/lme_view.py` does the arithmetic with **public inputs only**, because a picture
+on a gated screen must not become an answer key. The unrestricted basket sizes what can
+walk out (capped at 45% of value), the incremental capacity sizes what can be primed
+ahead, and the Required Lenders threshold is the least that participates. The value is
+the player's own midpoint if they have called a range, otherwise what the market implies.
+The double dip is not drawn — an uncapped intercompany basket has no figure to size it —
+and the screen says so rather than leaving it out silently. On CALD at the market the
+drop-down takes the term loan from 100 to 84; the case resolves the excluded lenders at
+58, and nothing on the screen says so.
+
+Tests: the "before" is exactly the waterfall `WF` draws, on all 54 names; nothing is drawn
+that the document blocks; value is conserved after the transaction; a holdout never beats
+a participant holding the same paper; every available structure is drawn or said not to
+be; the module's code (docstrings stripped) never names the resolution; `DOCS` carries
+no word of any authored case's answer. Three mutations, three failures.
+
 ### 1.1c-octies-septies The test suite was eating the campaign
 
 **Found by asking "where is my progress".** Vinh had worked Pinewell — screened it,
@@ -920,6 +947,7 @@ situations/   model.py (dataclasses), cases_a.py, cases_b.py (the six cases),
               macro.py (the curve, the credit cycle, the spread grid, the rating)
 analysis/     steps.py (the seven steps), metrics.py (the arithmetic),
               portfolio.py (the book), scorecard.py (performance),
+              lme_view.py (what a transaction does to the waterfall, before and after),
               covenants.py (credit agreement EBITDA, headroom, the add-back cap)
 credit/       instruments.py, recovery.py (waterfall), lme.py (what the documents permit),
               bondmath.py (yield, spread, duration, accrued)
@@ -940,7 +968,7 @@ economy/      macro_model.py — the OLD macro, for the companies/ universe only
               confused with situations/macro.py, which is the one the game uses. See §9.
 _attic/       code removed from the application but not thrown away, because this project
               is not under version control. Holds the retired Streamlit interface.
-tests/        1,539 tests
+tests/        1,549 tests
 ```
 
 Stack: Python 3.9+, pandas, numpy, pyyaml, openpyxl, pytest. Streamlit and Plotly were
@@ -1057,7 +1085,7 @@ Figures used in the cases and in the Library. Do not change these without a sour
 
 ## 8. Verification standard
 
-1,539 tests. New work is not done until they pass. They enforce:
+1,549 tests. New work is not done until they pass. They enforce:
 
 - Income statement, cash flow and balance sheet identities, to within a billionth.
 - Working capital agreeing with itself, which for a long time it did not: on all 54 names
@@ -1191,6 +1219,9 @@ Figures used in the cases and in the Library. Do not change these without a sour
   does not own is refused; and walking to the group under his own steam sets the same flag
   and answers the solicitation it duplicates, so the fee is paid once. Each confirmed by
   reintroducing the bug: six mutations, six failures.
+- The LME picture on DOCS: its "before" equal to the WF waterfall on all 54 names, nothing
+  drawn that the document blocks, value conserved, a holdout never ahead of the group on
+  the same paper, and no trace of the resolution in its code or on the screen.
 - The suite never touching the player's own files: every file in `data/` and `models/`
   is fingerprinted at session start and the run fails if one changed.
 - Every printed price being the mark, not merely the mark appearing somewhere: CAP's
