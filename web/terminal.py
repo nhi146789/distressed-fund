@@ -1559,8 +1559,10 @@ def scr_port(g, s=None):
                      [f"{mv:,.1f}", ""], [f"{pl:+,.1f}", "g" if pl >= 0 else "r"]])
     closed = []
     for cid, rec in b.closed.items():
-        closed.append([[cid, "k"], [rec["path_label"][:40], "m"],
+        irr, moic = _irr_moic(rec)
+        closed.append([[cid, "k"], [rec["path_label"][:34], "m"],
                        [f'{rec["pnl"]:+,.1f}', "g" if rec["pnl"] >= 0 else "r"],
+                       [f'{rec.get("carry", 0.0):+,.1f}', "m"], irr, moic,
                        ["yes" if rec.get("joined") else "no", "m"]])
     blocks = [
         kv([["NAV", [f"${nav:,.1f}M", "g" if nav >= START_NAV else "r"]],
@@ -1579,10 +1581,28 @@ def scr_port(g, s=None):
                                     "committee has approved."))
     if closed:
         blocks += [rule(), head("CLOSED"),
-                   table([col("TKR", "l", 6), col("RESOLUTION", "l", 41),
-                          col("P&L $M", "r", 10), col("IN THE GROUP", "l", 13)], closed)]
+                   table([col("TKR", "l", 6), col("RESOLUTION", "l", 35),
+                          col("P&L $M", "r", 9), col("CARRY", "r", 8), col("IRR", "r", 8),
+                          col("MOIC", "r", 7), col("GROUP", "l", 6)], closed),
+                   note(_IRR_NOTE)]
     return {"title": "PORT \u00b7 THE BOOK", "sub": f"started at ${START_NAV:,.0f}M",
             "blocks": blocks}
+
+
+_IRR_NOTE = ("P&L includes carry: coupons earned on longs, less coupons and borrow paid "
+             "on shorts. IRR is the rate that sets the NPV of your dated cash flows to "
+             "zero; MOIC is cash received over cash invested (Gatto, ch. 3). The same "
+             "dollars made faster are a higher IRR, which is what waiting costs.")
+
+
+def _irr_moic(rec):
+    """IRR and MOIC as table cells. A case traded before carry existed has no dated
+    history and says so rather than printing a rate solved from half its flows."""
+    irr, moic = rec.get("irr"), rec.get("moic")
+    return ([f"{irr:+.1%}" if irr is not None else "\u2014",
+             ("g" if irr >= 0 else "r") if irr is not None else "m"],
+            [f"{moic:.2f}x" if moic is not None else "\u2014",
+             ("g" if moic >= 1 else "r") if moic is not None else "m"])
 
 
 def scr_dbrf(g, s):
@@ -1596,6 +1616,7 @@ def scr_dbrf(g, s):
              [f'{l["entry"]:.2f}', "m"], [f'{l["final"]:.2f}', "a"],
              [f'{l["pnl"]:+,.1f}', "g" if l["pnl"] >= 0 else "r"]] for l in rec["legs"]]
     fulc = next((t.name for t in s.tranches if t.id == h.fulcrum_id), h.fulcrum_id)
+    irr, moic = _irr_moic(rec)
     return {"title": f"{s.id} DBRF \u00b7 {rec['path_label'].upper()}", "sub": s.name,
             "blocks": [
         kv([["RESULT", [f'{rec["pnl"]:+,.1f}M', "g" if rec["pnl"] >= 0 else "r"]],
@@ -1603,7 +1624,12 @@ def scr_dbrf(g, s):
             ["ADMIN COSTS", [f"{h.admin_costs:,.0f}", "r" if h.admin_costs else "m"]],
             ["FULCRUM", [fulc, "k"]],
             ["WEEKS", [str(h.weeks_to_resolution), ""]],
-            ["IN THE GROUP", ["yes" if rec.get("joined") else "no", ""]]], cols=3),
+            ["IN THE GROUP", ["yes" if rec.get("joined") else "no", ""]],
+            ["CARRY", [f'{rec.get("carry", 0.0):+,.1f}M', "m"]],
+            ["DAYS HELD", [str(rec["days"]) if rec.get("days") is not None else "\u2014", ""]],
+            ["IRR", irr],
+            ["MOIC", moic]], cols=3),
+        note(_IRR_NOTE),
         rule(), head("YOUR LEGS"),
         table([col("INSTRUMENT", "l", 31), col("FACE $M", "r", 10), col("ENTRY", "r", 8),
                col("FINAL", "r", 8), col("P&L $M", "r", 9)], legs) if legs

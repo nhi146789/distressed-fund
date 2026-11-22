@@ -200,16 +200,21 @@ def halcyon() -> Situation:
                 "Circuit had already held in Serta that those words mean a purchase on the secondary market, "
                 "not a privately negotiated exchange with a hand-picked majority. The excluded lenders won, "
                 "and damages were measured by the pro rata sharing provision, which requires a lender "
-                "receiving a disproportionate payment to buy participations at face value. Roughly $200M "
-                "moved from the participants to the excluded.\n\n"
-                "Participants finished at 41. Excluded finished at 37. Both had bought or held at 72."),
+                "receiving a disproportionate payment to buy participations at face value. Roughly $170M "
+                "moved from the participants to the excluded. The judgment narrowed the gap between "
+                "the two; it did not close it, and thirteen points is about what a non-pro-rata "
+                "exchange leaves between the lenders inside the room and the lenders outside it.\n\n"
+                "Participants finished at 45. Excluded finished at 32. Both had bought or held at 72."),
             weeks_to_resolution=39,
             ev_at_resolution=880, admin_costs=62, dip_new_money=300,
             final_prices={"HALC_TL": 39.0},
             equity_final=0.0,
             fulcrum_id="HALC_TL",
-            participated_bonus={"HALC_TL": 41.0},
-            excluded_penalty={"HALC_TL": 37.0},
+            # 54% at 45 and 46% at 32 is the 39 cents above: the exchange divides the pool,
+            # it does not enlarge it. A 13-point gap sits inside the 11-15 points observed
+            # between in-group and out-group in real non-pro-rata exchanges (CLAUDE.md §7).
+            participated_bonus={"HALC_TL": 45.0},
+            excluded_penalty={"HALC_TL": 32.0},
             plan_flows=[
                 ("First-out new money", "Repaid in full", 300.0),
                 ("ABL revolver", "Reinstated ABL", 70.0),
@@ -220,8 +225,8 @@ def halcyon() -> Situation:
                 "The whole industry argument about uptiers is a fight over the division of a pool, and this "
                 "case is built to make you see the pool first. $880M of enterprise value against $1,150M of "
                 "term loan, behind $300M of new money and $70M of ABL, is 39 cents however it is sliced. "
-                "Joining the group was worth four points. Being excluded cost two. Buying the loan at 72 "
-                "cost forty-five per cent of your money either way.\n\n"
+                "Joining the group was worth six points. Being excluded cost seven. Buying the loan at 72 "
+                "cost more than a third of your money inside the group and more than half outside it.\n\n"
                 "The trade in this situation was not which side of the cooperation agreement to be on. It "
                 "was not to own it at 72 at all, and if you had conviction, to be short. The signals were "
                 "all in the file before the exchange: reported EBITDA of $75M against $118M of interest, "

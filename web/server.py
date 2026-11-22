@@ -350,7 +350,7 @@ class Game:
         if exposure + adding > approved * 1.02:
             return {"ok": False, "msg": f"That would take you to "
                     f"${exposure + adding:,.1f}M against ${approved:,.1f}M approved."}
-        ok, msg = c.book.execute(case_id, tranche_id, side, size)
+        ok, msg = c.book.execute(case_id, tranche_id, side, size, day=c.clock.world_day)
         if ok:
             c.log.append(f"d{c.clock.world_day}: {case_id} {side} {size} {tranche_id}")
             c.save()

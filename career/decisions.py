@@ -20,7 +20,7 @@ being away.* You can lose it by ignoring it while you work on something else, an
 the pressure this module exists to create.
 
 **The terms decay on the calendar, and the offer itself does not expire.** The early
-consent fee steps down, the group fills up, the seat goes. A decision that vanished while
+consent payment falls away at the early deadline, the group fills up, the seat goes. A decision that vanished while
 you were away would be a punishment, and punishments teach you to play more often rather
 than to think better. A decision whose *price* moved is the thing a restructuring support
 agreement actually is. So two weeks away costs basis points and never the case.
@@ -140,8 +140,8 @@ class Pending:
 # One offer, deliberately. The mechanism is general; proving it needs a single case whose
 # documents already permit the transaction and whose resolution already prices
 # participation differently from exclusion. Halcyon does both: a majority can amend,
-# subordination is not a sacred right, and the case carries a participated price of 41 and
-# an excluded price of 37 against a base of 39.
+# subordination is not a sacred right, and the case carries a participated price of 45 and
+# an excluded price of 32 against a base of 39.
 HALC_CONSENT = Offer(
     key="halc_consent",
     case_id="HALC",
@@ -171,10 +171,16 @@ HALC_CONSENT = Offer(
         "Lenders who do not participate will remain at the existing facility, structurally "
         "behind the new money. We make no representation as to what that paper will be worth.",
     ),
+    # The market convention, not a number invented for the game (CLAUDE.md §7): an early
+    # tender or consent payment of $30 per $1,000 face, 300bp, to holders who answer by an
+    # early deadline ten business days after launch, and nothing after it. Rain Carbon's
+    # 2023 tender is a clean instance — offer dated 26 July, early deadline 9 August,
+    # $30.00 per $1,000. The fee is the small part of the decision; the large part is the
+    # exchange-price gap between participants and excluded lenders, which the case prices
+    # at resolution (45 against 32 on Halcyon).
     tiers=(
-        Tier(6, 200.0, "200bp", "early consent window; a seat while the structure is settled"),
-        Tier(14, 100.0, "100bp", "the group is full; the fee is halved and the seat is gone"),
-        Tier(FOREVER, 0.0, "no fee", "participation still accepted, paid nothing for it"),
+        Tier(14, 300.0, "300bp", "early consent payment, $30 per $1,000, to the early deadline"),
+        Tier(FOREVER, 0.0, "no fee", "participation still accepted at the base terms, no payment"),
     ),
     desk_days=6,
     standing_on_accept=2,

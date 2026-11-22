@@ -128,18 +128,28 @@ def test_the_whole_step_down_is_printed_on_arrival(held):
     o = dec.CATALOGUE[KEY]
     for tier in o.tiers:
         assert tier.label in body, f"{tier.label} must be on the offer itself"
-    assert "200bp" in body and "100bp" in body and "no fee" in body
+    assert "300bp" in body and "no fee" in body
     assert "6 working days" in body
     assert "does not expire" in body
 
 
 def test_the_fee_decays_on_the_calendar_not_on_desk_days(held):
     o, p = dec.live(held)[0]
-    assert dec.tier_now(held, o, p).fee_bp == 200.0
-    held.clock.world_day += 7
-    assert dec.tier_now(held, o, p).fee_bp == 100.0
-    held.clock.world_day += 8                       # day 15
+    assert dec.tier_now(held, o, p).fee_bp == 300.0
+    held.clock.world_day += 14                      # the early deadline, still inside
+    assert dec.tier_now(held, o, p).fee_bp == 300.0
+    held.clock.world_day += 1                       # day 15
     assert dec.tier_now(held, o, p).fee_bp == 0.0
+
+
+def test_the_ladder_is_the_market_convention():
+    """Unsourced, the ladder was 200bp, 100bp, nothing. Cited in CLAUDE.md §7: the early
+    tender or consent payment in a bond tender is $30 per $1,000 (300bp), paid to holders
+    who answer by an early deadline ten business days after launch — fourteen calendar
+    days — and nothing after it. Rain Carbon 2023: offer dated 26 July, early tender
+    deadline 9 August, $30.00 early tender payment."""
+    o = dec.CATALOGUE[KEY]
+    assert [(t.through, t.fee_bp) for t in o.tiers] == [(14, 300.0), (dec.FOREVER, 0.0)]
 
 
 def test_the_fee_floors_at_zero_and_the_offer_stays_open(held):
@@ -152,7 +162,7 @@ def test_the_fee_floors_at_zero_and_the_offer_stays_open(held):
     assert dec.get(held, KEY).fee_cash == 0.0
 
 
-@pytest.mark.parametrize("day,bp", [(0, 200), (6, 200), (7, 100), (14, 100), (15, 0), (99, 0)])
+@pytest.mark.parametrize("day,bp", [(0, 300), (6, 300), (7, 300), (14, 300), (15, 0), (99, 0)])
 def test_every_rung_of_the_ladder(held, day, bp):
     o, p = dec.live(held)[0]
     held.clock.world_day = p.arrived_world + day
@@ -165,15 +175,15 @@ def test_signing_pays_the_fee_in_force_on_the_face_held(held):
     r = dec.answer(held, KEY, "sign")
     assert r.ok
     p = dec.get(held, KEY)
-    assert p.fee_bp == 200.0
-    assert p.fee_cash == pytest.approx(0.5)         # 200bp on $25M
-    assert held.book.cash == pytest.approx(cash + 0.5)
+    assert p.fee_bp == 300.0
+    assert p.fee_cash == pytest.approx(0.75)        # 300bp on $25M
+    assert held.book.cash == pytest.approx(cash + 0.75)
 
 
-def test_waiting_halves_the_fee(held):
-    held.clock.world_day += 10
+def test_waiting_past_the_early_deadline_forfeits_the_fee(held):
+    held.clock.world_day += 15
     dec.answer(held, KEY, "sign")
-    assert dec.get(held, KEY).fee_cash == pytest.approx(0.25)
+    assert dec.get(held, KEY).fee_cash == pytest.approx(0.0)
 
 
 def test_signing_sets_the_one_flag_resolution_reads(held):
@@ -300,7 +310,7 @@ def test_a_decision_survives_a_save_and_a_reload(held):
     reloaded = Career.from_dict(held.to_dict())
     p = dec.get(reloaded, KEY)
     assert p is not None and p.answer == "sign"
-    assert p.fee_cash == pytest.approx(0.25)
+    assert p.fee_cash == pytest.approx(0.75)        # day 9 is inside the early window
     assert reloaded.clock.desk_day == held.clock.desk_day
 
 

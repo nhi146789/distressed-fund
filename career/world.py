@@ -154,6 +154,10 @@ class World:
         if days <= 0:
             return []
         day = c.clock.world_day
+        # Coupons are paid and borrow is charged for the days that passed. The book does
+        # not know the date; this is the one place it is told, and `resolve_due` below
+        # tells it again for the case it closes.
+        c.book.accrue(day)
         rng = np.random.default_rng(np.random.SeedSequence([c.seed, day, days]))
         summary = []
 
@@ -241,7 +245,7 @@ class World:
             if day > c.clock.world_day or cid in c.book.closed:
                 continue
             s = self.case(cid)
-            rec = c.book.resolve(cid)
+            rec = c.book.resolve(cid, day=c.clock.world_day)
             out.append(rec)
 
             # Now the answer is known, so the calls in the memo can be marked. This is
