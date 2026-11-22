@@ -106,6 +106,10 @@ class Game:
         register(self.world.case(l.case_id) for l in self.world.schedule())
         self.caught_up: list[str] = []
         self.last_marks: dict[str, list] = {}
+        # One game per save. Taken before anything is read, so a second server stops here
+        # with a message naming the first instead of booting and writing over it.
+        from career import model as _model
+        _model.acquire_lock(_model.SAVE_PATH)
         self.career = Career.load()
         today = date.today()
         if self.career is None:
@@ -478,7 +482,12 @@ class Game:
 # the browser says only "cannot connect", so say what actually went wrong, loudly.
 try:
     GAME = Game()
-except Exception:
+except Exception as _e:
+    from career.model import SaveLocked, UnreadableSave
+    if isinstance(_e, (SaveLocked, UnreadableSave)):
+        # Not a crash: the game is protecting the save. Say so plainly and stop.
+        print(f"\n  The office did not open.\n\n  {_e}\n", file=sys.stderr)
+        raise SystemExit(1)
     import traceback
     print("\n  The office could not open. The engine raised:\n", file=sys.stderr)
     traceback.print_exc()
@@ -645,6 +654,8 @@ def _watch_and_restart(poll: float = 1.0) -> None:
 
 def main(port: int = 8777, reload: bool = False) -> None:
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    from career import model as _model
+    _model.record_port(port, _model.SAVE_PATH)
     if reload:
         threading.Thread(target=_watch_and_restart, daemon=True).start()
     print(f"The office is open at http://localhost:{port}  (Control-C to close)"

@@ -44,7 +44,8 @@ def _fingerprint() -> dict[str, str]:
     for base in (_REAL_SAVE.parent, _REAL_MODELS):
         if base.exists():
             for p in sorted(base.rglob("*")):
-                if p.is_file():
+                # The running game's lock and its in-flight write are its own business.
+                if p.is_file() and not p.name.endswith((".lock", ".tmp")):
                     out[str(p.relative_to(ROOT))] = hashlib.md5(p.read_bytes()).hexdigest()
     return out
 

@@ -108,11 +108,20 @@ def test_a_campaign_survives_a_round_trip(tmp_path: Path):
     assert back.ic_approved["CALD"] == 42.0
 
 
-def test_a_missing_or_corrupt_save_is_a_fresh_start_not_a_crash(tmp_path: Path):
+def test_a_missing_save_is_a_fresh_start_and_a_corrupt_one_is_not(tmp_path: Path):
+    """A corrupt save used to be "a fresh start", and the fresh start was saved over it.
+
+    That is how a campaign was lost on 21 Nov 2026. Missing is still a new campaign;
+    unreadable is now an error that leaves the file alone. See test_save_safety.py.
+    """
+    import pytest
+    from career.model import UnreadableSave
     assert Career.load(tmp_path / "nothing.json") is None
     bad = tmp_path / "bad.json"
     bad.write_text("{not json")
-    assert Career.load(bad) is None
+    with pytest.raises(UnreadableSave):
+        Career.load(bad)
+    assert bad.read_text() == "{not json"
 
 
 # --------------------------------------------------------------------------- actions

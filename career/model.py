@@ -18,13 +18,137 @@ Three design rules, chosen deliberately and worth keeping:
 """
 from __future__ import annotations
 
+import atexit
 import json
+import os
+import time
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 SAVE_PATH = Path(__file__).resolve().parents[1] / "data" / "career.json"
+
+# How long to wait before reading a save a second time. A read can land while another
+# process is writing (the server restarts itself on every source change), and the second
+# look is what tells a torn read apart from a file that is genuinely broken.
+LOAD_RETRY_SECONDS = 0.25
+
+
+class SaveLocked(RuntimeError):
+    """Another game, still running, holds this save.
+
+    Two servers ran against one save for a day, each restarting on every source change
+    and saving on boot; whichever acted last wrote its own memory over the other's
+    progress. One game per save is now enforced rather than hoped for.
+    """
+
+
+def lock_path(path: Path | None = None) -> Path:
+    """`career.lock` beside the save it guards. Resolved at call time, so a redirected
+    save — the test sandbox, a disposable copy — is guarded by its own lock."""
+    path = path or SAVE_PATH
+    return path.with_name(path.stem + ".lock")
+
+
+def _alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def _lock_record(path: Path | None = None) -> dict | None:
+    try:
+        return json.loads(lock_path(path).read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def _other_holder(path: Path | None = None) -> dict | None:
+    """The lock record if a different, still-running process holds it; None otherwise.
+
+    A record whose process has gone is stale: a crash must never lock the player out.
+    """
+    rec = _lock_record(path)
+    if not rec:
+        return None
+    pid = int(rec.get("pid") or 0)
+    if pid == os.getpid() or not _alive(pid):
+        return None
+    return rec
+
+
+def _locked_message(rec: dict, path: Path | None = None) -> str:
+    where = f"http://localhost:{rec['port']}" if rec.get("port") else "a server still starting"
+    return (f"The game is already running on this save (process {rec.get('pid')}, at "
+            f"{where}, started {rec.get('started', '?')}). Use that one, or close it first: "
+            f"two games on one save overwrite each other's progress. If nothing is "
+            f"running, delete {lock_path(path)}.")
+
+
+_RELEASE_REGISTERED: set[str] = set()
+
+
+def acquire_lock(path: Path | None = None) -> None:
+    """Hold the save for this process, or raise `SaveLocked` naming the game that does.
+
+    The auto-reload restarts by exec in the same process, so taking it again is allowed,
+    and the port already recorded is kept.
+    """
+    path = path or SAVE_PATH
+    rec = _other_holder(path)
+    if rec:
+        raise SaveLocked(_locked_message(rec, path))
+    mine = _lock_record(path) or {}
+    keep_port = mine.get("port") if int(mine.get("pid") or 0) == os.getpid() else None
+    lp = lock_path(path)
+    lp.parent.mkdir(parents=True, exist_ok=True)
+    tmp = lp.with_name(lp.name + ".tmp")
+    tmp.write_text(json.dumps({"pid": os.getpid(), "port": keep_port,
+                               "started": datetime.now().strftime("%d %b %H:%M")}))
+    os.replace(tmp, lp)
+    if str(lp) not in _RELEASE_REGISTERED:
+        _RELEASE_REGISTERED.add(str(lp))
+        atexit.register(release_lock, path)
+
+
+def record_port(port: int, path: Path | None = None) -> None:
+    """Once the server has bound its port, say where it is, so a second one can say so."""
+    rec = _lock_record(path)
+    if rec and int(rec.get("pid") or 0) == os.getpid():
+        rec["port"] = port
+        lp = lock_path(path)
+        tmp = lp.with_name(lp.name + ".tmp")
+        tmp.write_text(json.dumps(rec))
+        os.replace(tmp, lp)
+
+
+def release_lock(path: Path | None = None) -> None:
+    """Give the save up on exit. Only ever our own lock."""
+    rec = _lock_record(path)
+    if rec and int(rec.get("pid") or 0) == os.getpid():
+        try:
+            lock_path(path).unlink()
+        except OSError:
+            pass
+
+
+class UnreadableSave(RuntimeError):
+    """A save exists and cannot be read. Never answered by starting a new campaign.
+
+    `load` once returned None here, the same answer as "there is no save", and the server
+    took that as licence to write a fresh campaign over the file it had failed to read.
+    That is how a campaign was lost on 21 Nov 2026. Now the file is left exactly as it was,
+    a copy is set aside beside it, and the game refuses to start until a person looks.
+    """
 SAVE_VERSION = 1
 
 
@@ -292,8 +416,19 @@ class Career:
         return c
 
     def save(self, path: Path = SAVE_PATH) -> Path:
+        """Written beside the save and swapped into place in one step.
+
+        `write_text` empties the file before it fills it, so anything reading in between
+        saw half a campaign. `os.replace` is atomic on one filesystem: a reader sees the
+        old save or the new one, never a torn one.
+        """
+        rec = _other_holder(path)
+        if rec:
+            raise SaveLocked(_locked_message(rec, path))
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(self.to_dict(), indent=1))
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps(self.to_dict(), indent=1))
+        os.replace(tmp, path)
         return path
 
     @classmethod
@@ -319,9 +454,29 @@ class Career:
 
     @classmethod
     def load(cls, path: Path = SAVE_PATH) -> "Career | None":
+        """The campaign on disk, None if there is none, and an error if it cannot be read.
+
+        None means only that no save exists. A save that exists and fails to load is
+        read once more after a moment, in case the first read landed mid-write, and if it
+        still fails a copy is set aside and `UnreadableSave` is raised. Nothing here or in
+        the caller may answer that by writing a new campaign over it.
+        """
         if not path.exists():
             return None
+        last: Exception | None = None
+        for attempt in range(3):
+            try:
+                return cls.from_dict(json.loads(path.read_text()))
+            except Exception as e:                    # noqa: BLE001 - reported, not swallowed
+                last = e
+                time.sleep(LOAD_RETRY_SECONDS)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        kept = path.with_name(f"{path.stem}-unreadable-{stamp}{path.suffix}")
         try:
-            return cls.from_dict(json.loads(path.read_text()))
-        except Exception:
-            return None
+            kept.write_bytes(path.read_bytes())
+        except OSError:
+            kept = path
+        raise UnreadableSave(
+            f"{path} exists but could not be read ({type(last).__name__}: {last}). It has "
+            f"not been changed; a copy is at {kept.name}. Nothing will be overwritten "
+            f"until this is looked at.") from last

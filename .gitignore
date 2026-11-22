@@ -15,3 +15,7 @@ models/archive-*/
 # source texts: copyrighted, read but never committed
 reference/*
 !reference/README.md
+
+# which game is holding the save, and a save mid-write; both belong to the running game
+data/career.lock
+data/*.tmp
