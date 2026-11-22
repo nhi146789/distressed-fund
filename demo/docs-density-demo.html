@@ -1,0 +1,254 @@
+<title>DOCS Screen Redesign</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: the game's own terminal, shown twice — today's screen and the proposed one —
+   with a live height count so the difference is a number, not an impression.
+   Single-theme by choice: this is a mock of a dark trading terminal. */
+:root{
+  color-scheme: dark;
+  --bg:#07090f; --panel:#0c0f17; --line:#1e212a; --rule:#23262f;
+  --ink:#ecece8; --text:#d6d8de; --mute:#8f929d; --dim:#5d606b;
+  --acc:#ff9e2c; --accdim:#4a3410;
+  --g:#2ee07a; --a:#ffc24d; --r:#ff5b4d; --b:#5aa9ff;
+  --mono: ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --prose: ui-sans-serif,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --fs: 13px;
+}
+body{background:var(--bg);color:var(--text);font:var(--fs)/1.45 var(--mono);
+  padding-block:20px 48px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+header h1{font:700 15px/1.3 var(--mono);color:var(--acc);letter-spacing:.08em;margin:0;text-transform:uppercase}
+header p{font:14px/1.6 var(--prose);color:var(--mute);max-width:72ch;margin:6px 0 0}
+.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line)}
+.seg button{background:transparent;color:var(--mute);border:0;font:12px var(--mono);letter-spacing:.09em;
+  text-transform:uppercase;padding:6px 12px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accdim);color:var(--acc);font-weight:700}
+.seg button:focus-visible,.tabs button:focus-visible,summary:focus-visible{outline:1px solid var(--acc);outline-offset:2px}
+.meter{display:flex;gap:18px;flex-wrap:wrap;font-variant-numeric:tabular-nums;color:var(--mute);font-size:12px}
+.meter b{color:var(--ink);font-weight:700}
+.meter .good{color:var(--g)}
+.stage{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.stage.single{grid-template-columns:1fr}
+.col{min-width:0;display:flex;flex-direction:column;gap:6px}
+.col>.lbl{font-size:11px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+.term{background:#000;border:1px solid var(--line);padding:14px 16px;overflow:auto;max-height:78vh}
+.t-title{color:var(--acc);font-weight:700;letter-spacing:.07em}
+.t-sub{color:var(--mute);margin:2px 0 10px;font-family:var(--prose)}
+.t-head{color:var(--acc);letter-spacing:.1em;font-size:11px;margin:1.1em 0 .3em;border-bottom:1px solid #322714;padding-bottom:3px}
+.t-rule{border-top:1px solid var(--rule);margin:12px 0}
+.t-text p{margin:0 0 .62em;max-width:74ch;font:13.8px/1.6 var(--prose);color:var(--text)}
+.t-note{border-left:2px solid var(--accdim);padding:7px 13px;margin:11px 0;color:#a9acb6;max-width:74ch;font:13.8px/1.58 var(--prose)}
+.t-empty{color:var(--r);font:13.8px/1.6 var(--prose)}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{color:var(--dim);font-weight:400;font-size:11px;letter-spacing:.08em;text-align:left;padding:3px 12px 3px 0;border-bottom:1px solid var(--rule)}
+td{padding:3px 12px 3px 0;vertical-align:top}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 24px}
+.kv div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dotted #1a1d26;padding:2px 0}
+.kv span:first-child{color:var(--mute);font-size:11px;letter-spacing:.06em}
+.c-r{color:var(--r)}.c-g{color:var(--g)}.c-a{color:var(--a)}.c-b{color:var(--b)}.c-m{color:var(--mute)}.c-w{color:var(--ink)}
+/* proposed: the answer strip */
+.ro{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.roc{flex:1 1 15ch;min-width:15ch;background:var(--panel);border:1px solid var(--line);border-left-width:3px;padding:6px 10px 7px}
+.roc .l{color:#9296a1;font-size:10px;letter-spacing:.1em;text-transform:uppercase}
+.roc .v{font-size:16px;line-height:1.3}
+.roc .n{color:var(--mute);font:12px/1.4 var(--prose)}
+.roc.r{border-left-color:var(--r)}.roc.a{border-left-color:var(--a)}.roc.k{border-left-color:var(--acc)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px;border-bottom:1px solid var(--rule);padding-bottom:8px}
+.tabs button{background:transparent;color:var(--mute);border:1px solid #2a2e38;font:11px var(--mono);
+  letter-spacing:.09em;text-transform:uppercase;padding:3px 10px;cursor:pointer}
+.tabs button[aria-selected="true"]{color:var(--acc);border-color:var(--acc);font-weight:700}
+.tabs .k{color:var(--dim);margin-left:4px}
+details.why{margin:6px 0 10px}
+details.why summary{cursor:pointer;color:var(--dim);font-size:11px;letter-spacing:.08em;list-style:none}
+details.why summary::before{content:"\25B8  ";color:var(--acc)}
+details.why[open] summary::before{content:"\25BE  "}
+details.why summary::-webkit-details-marker{display:none}
+.slist{display:flex;flex-direction:column;gap:8px;margin:4px 0 6px}
+.si{border-bottom:1px dotted #1a1d26;padding-bottom:6px}
+.sh{display:flex;gap:14px;flex-wrap:wrap}
+.sh span:first-child{min-width:11ch}
+.sw{font:13px/1.5 var(--prose);color:var(--mute);max-width:70ch}
+#today td{white-space:nowrap}
+.callout{font:13px/1.55 var(--prose);color:var(--mute);max-width:72ch}
+.callout b{color:var(--ink);font-weight:600}
+.changes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.chg{background:var(--panel);border:1px solid var(--line);padding:10px 12px;font:13px/1.55 var(--prose);color:var(--mute)}
+.chg h3{margin:0 0 4px;font:700 11px var(--mono);letter-spacing:.1em;color:var(--acc);text-transform:uppercase}
+svg{max-width:100%;height:auto;display:block}
+@media (max-width:860px){.stage{grid-template-columns:1fr}.changes{grid-template-columns:1fr}.kv{grid-template-columns:1fr}}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>DOCS · density redesign, a demo</h1>
+    <p>Calderon Stores, Step 6, with the real figures from your game. Left is the screen as it is today. Right is the proposal: the answer first, the rest in tabs, and the teaching folded away once you have read it.</p>
+  </header>
+
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Layout">
+      <button id="v-both" aria-pressed="true">Side by side</button>
+      <button id="v-today" aria-pressed="false">Today only</button>
+      <button id="v-new" aria-pressed="false">Proposed only</button>
+    </div>
+    <div class="seg" role="group" aria-label="Visit">
+      <button id="first" aria-pressed="false">First visit</button>
+      <button id="again" aria-pressed="true">Returning</button>
+    </div>
+    <div class="meter" id="meter"></div>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="col" id="col-today"><div class="lbl">Today · one long scroll</div><div class="term" id="today"></div></div>
+    <div class="col" id="col-new"><div class="lbl">Proposed · answer, then tabs</div><div class="term" id="new"></div></div>
+  </div>
+
+  <div class="changes">
+    <div class="chg"><h3>1 · Answer first</h3>One row of cards says what the screen is for: can a majority hurt you, does it need a vote, and the worst case on your paper. The detail is still there for when you want it.</div>
+    <div class="chg"><h3>2 · Tabs, not one scroll</h3>The same content split into What can be done, The document, Litigation and The exact wording. Number keys switch tabs, so nobody reaches for the mouse.</div>
+    <div class="chg"><h3>3 · Teaching folds after first read</h3>On a first visit the step explanation is open. After that it collapses to one line you can open. Beginner-first stays true without re-reading it every time.</div>
+  </div>
+</div>
+
+<script>
+const D = {"title": "CALD DOCS \u00b7 STRUCTURING AND DOCUMENTATION", "sub": "Calderon Stores", "blocks": [{"type": "head", "text": "STEP 6 \u00b7 STRUCTURING AND DOCUMENTATION"}, {"type": "text", "lines": ["Read the credit agreement. This is the step people skip and the one that decides modern distressed outcomes. The question is not only what you are owed, but what a majority of your fellow lenders, acting with the sponsor, can do to you without asking. If subordination is not a sacred right, a bare majority can put new debt ahead of you. If the trapdoor is open, the best asset can walk out of the collateral pool with no vote at all."]}, {"type": "note", "text": "Questions this step answers: What collateral and guarantees actually back this debt?  \u00b7  What are the maintenance and incurrence covenants, if any?  \u00b7  What can Required Lenders amend, and what are the sacred rights?  \u00b7  Does the repurchase exception say 'open market' or 'any purchase'?"}, {"type": "head", "text": "THE DOCUMENT"}, {"type": "kv", "rows": [["MAINTENANCE COVENANT", ["None \u2014 covenant-lite", "r"]], ["HEADROOM", ["\u2014", ""]], ["REPURCHASE LANGUAGE", ["any purchase", "a"]], ["SUBORDINATION SACRED", ["no", "r"]], ["REQUIRED LENDERS", ["50.1%", ""]], ["TRAPDOOR", ["yes", "r"]], ["UNRESTRICTED BASKET", ["225", ""]], ["INCREMENTAL CAPACITY", ["200", ""]], ["INTERCOMPANY CAPPED", ["no", "r"]], ["FORUM", ["New York", "b"]], ["VULNERABILITY", ["96/100 \u2014 Wide open", "r"]]], "cols": 2}, {"type": "rule"}, {"type": "head", "text": "WHAT A MAJORITY CAN DO TO YOU"}, {"type": "table", "cols": [{"label": "STRUCTURE", "align": "l", "w": 45}, {"label": "", "align": "l", "w": 11}, {"label": "VOTE", "align": "l", "w": 8}, {"label": "WHY", "align": "l", "w": 86}], "rows": [[["Non-pro-rata uptier (priming exchange)", "w"], ["AVAILABLE", "r"], ["50%", "m"], ["Available. Subordination needs only Required Lenders (50.1%), and there is $200M of i", "m"]], [["Drop-down to an unrestricted subsidiary", "w"], ["AVAILABLE", "r"], ["none", "m"], ["Available. The trapdoor is open and $225M of unrestricted subsidiary investment capac", "m"]], [["Double dip or pari-plus", "w"], ["AVAILABLE", "r"], ["none", "m"], ["Available. There is no limit on secured intercompany notes or on the loan parties gua", "m"]], [["Non-pro-rata exchange or exit consent", "w"], ["AVAILABLE", "r"], ["50%", "m"], ["Available. The Borrower may purchase Term Loans by way of assignment at any time, at ", "m"]]]}, {"type": "rule"}, {"type": "head", "text": "WHAT IT DOES TO THE WATERFALL"}, {"type": "lmeview", "ev": 766, "basis": "what the market implies", "scenarios": [{"key": "dropdown", "name": "Drop-down to an unrestricted subsidiary", "before": [{"name": "ABL revolver", "amount": 95.0, "pct": 100.0, "tag": ""}, {"name": "Term Loan B", "amount": 520.0, "pct": 100.0, "tag": ""}, {"name": "7.25% Senior Notes", "amount": 250.0, "pct": 37.9, "tag": ""}, {"name": "Trade and other unsecured", "amount": 186.0, "pct": 37.9, "tag": ""}], "after": [{"name": "ABL revolver", "amount": 95.0, "pct": 100.0, "tag": ""}, {"name": "Term Loan B", "amount": 520.0, "pct": 83.5, "tag": ""}, {"name": "7.25% Senior Notes", "amount": 250.0, "pct": 8.5, "tag": ""}, {"name": "Trade and other unsecured", "amount": 186.0, "pct": 8.5, "tag": ""}], "outside": 225, "assumption": "$225M of value moved to an unrestricted subsidiary \u2014 the investment basket ($225M). No vote needed.", "caption": "Nobody votes. The asset leaves the collateral pool, new money is secured on it outside the reach of every existing claim, and the stack you lent against is re-run on what is left.", "deltas": [["ABL revolver", 100.0, 100.0], ["Term Loan B", 100.0, 83.5], ["7.25% Senior Notes", 37.9, 8.5], ["Trade and other unsecured", 37.9, 8.5]]}, {"key": "uptier", "name": "Non-pro-rata uptier (priming exchange)", "before": [{"name": "ABL revolver", "amount": 95.0, "pct": 100.0, "tag": ""}, {"name": "Term Loan B", "amount": 520.0, "pct": 100.0, "tag": ""}, {"name": "7.25% Senior Notes", "amount": 250.0, "pct": 37.9, "tag": ""}, {"name": "Trade and other unsecured", "amount": 186.0, "pct": 37.9, "tag": ""}], "after": [{"name": "ABL revolver", "amount": 95.0, "pct": 100.0, "tag": ""}, {"name": "New super-priority money", "amount": 200.0, "pct": 100.0, "tag": "new"}, {"name": "Term Loan B \u2014 in the group", "amount": 260.5, "pct": 100.0, "tag": "participant"}, {"name": "Term Loan B \u2014 left out", "amount": 259.5, "pct": 66.9, "tag": "excluded"}, {"name": "7.25% Senior Notes", "amount": 250.0, "pct": 11.7, "tag": ""}, {"name": "Trade and other unsecured", "amount": 186.0, "pct": 11.7, "tag": ""}], "outside": 0.0, "assumption": "$200M of incremental capacity designated senior; 50% of the Term Loan B (the Required Lenders threshold) exchanges up behind it, the rest is left where it was. The new money is assumed spent, not added to value.", "caption": "A majority amends the subordination it was never asked to protect, and moves itself ahead of the lenders who were not in the room. Same paper, two recoveries.", "deltas": [["ABL revolver", 100.0, 100.0], ["Term Loan B \u2014 in the group", 100.0, 100.0], ["Term Loan B \u2014 left out", 100.0, 66.9], ["7.25% Senior Notes", 37.9, 11.7], ["Trade and other unsecured", 37.9, 11.7]]}, {"key": "exchange", "name": "Non-pro-rata exchange or exit consent", "before": [{"name": "ABL revolver", "amount": 95.0, "pct": 100.0, "tag": ""}, {"name": "Term Loan B", "amount": 520.0, "pct": 100.0, "tag": ""}, {"name": "7.25% Senior Notes", "amount": 250.0, "pct": 37.9, "tag": ""}, {"name": "Trade and other unsecured", "amount": 186.0, "pct": 37.9, "tag": ""}], "after": [{"name": "ABL revolver", "amount": 95.0, "pct": 100.0, "tag": ""}, {"name": "Term Loan B \u2014 in the group", "amount": 260.5, "pct": 100.0, "tag": "participant"}, {"name": "Term Loan B \u2014 left out", "amount": 259.5, "pct": 100.0, "tag": "excluded"}, {"name": "7.25% Senior Notes", "amount": 250.0, "pct": 37.9, "tag": ""}, {"name": "Trade and other unsecured", "amount": 186.0, "pct": 37.9, "tag": ""}], "outside": 0.0, "assumption": "50% of the Term Loan B exchanges at par into paper ranking ahead of the rest of its own tranche; exit consents strip the covenants from what is left.", "caption": "No new money and no asset moves. The pool is fixed; the exchange only decides who stands at the front of it.", "deltas": [["ABL revolver", 100.0, 100.0], ["Term Loan B \u2014 in the group", 100.0, 100.0], ["Term Loan B \u2014 left out", 100.0, 100.0], ["7.25% Senior Notes", 37.9, 37.9], ["Trade and other unsecured", 37.9, 37.9]]}], "not_drawn": ["Double dip: available, not drawn. The intercompany basket is uncapped, so there is no figure in the document to size the second claim with \u2014 which is exactly why a cap is the only defence."]}, {"type": "rule"}, {"type": "head", "text": "LITIGATION RISK ON WHAT IS AVAILABLE"}, {"type": "table", "cols": [{"label": "STRUCTURE", "align": "l", "w": 45}, {"label": "RISK", "align": "l", "w": 8}, {"label": "READ", "align": "l", "w": 88}], "rows": [[["Non-pro-rata uptier (priming exchange)", "w"], ["low", "g"], ["Low. The exception permits a purchase 'at any time' by way of assignment, with no open-", "m"]], [["Drop-down to an unrestricted subsidiary", "w"], ["medium", "a"], ["Medium. J.Crew itself settled with no judicial rebuke. Courts test each step on its own", "m"]], [["Double dip or pari-plus", "w"], ["low", "g"], ["Low. Guarantees are joint and several and are guarantees of payment. Hoonigan was the f", "m"]], [["Non-pro-rata exchange or exit consent", "w"], ["medium", "a"], ["Medium. Exit consents to strip covenants from holdouts date to the 1980s and are genera", "m"]]]}, {"type": "rule"}, {"type": "head", "text": "THE REPURCHASE EXCEPTION, VERBATIM"}, {"type": "text", "lines": ["\"The Borrower may purchase Term Loans by way of assignment at any time, at a price above or below par, in each case on a non-pro rata basis and without regard to Section 2.13.\""]}, {"type": "head", "text": "SACRED RIGHTS, VERBATIM"}, {"type": "text", "lines": ["\"No amendment shall, without the consent of each Lender directly and adversely affected thereby, (i) extend the Maturity Date, (ii) reduce the principal amount or rate of interest, or (iii) release all or substantially all of the Collateral. Subordination of the Liens or the Obligations shall require only the consent of the Required Lenders.\""]}, {"type": "rule"}, {"type": "head", "text": "BLOCKERS YOU HAVE"}, {"type": "text", "lines": []}, {"type": "head", "text": "READ"}, {"type": "text", "lines": ["No maintenance covenant. Nothing here trips until a payment is missed or a maturity arrives.", "The brand and private-label IP sits in Calderon IP Holdings LLC, a wholly owned restricted subsidiary that is not a loan party guarantor.", "Section 6.06 permits investments in unrestricted subsidiaries from the general basket, the ratio basket and, critically, anything a non-loan-party restricted subsidiary received from another permitted investment. That is the trapdoor."]}, {"type": "note", "text": "Document strength: Wide open (96/100). Available to this borrower: non-pro-rata uptier (priming exchange), drop-down to an unrestricted subsidiary, double dip or pari-plus, non-pro-rata exchange or exit consent. That is the risk that is not in any of the financial statements."}, {"type": "note", "text": "A terms, collateral, covenants and amendments sheet, and a list of available LME structures."}]};
+const B = D.blocks;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const cell = v => Array.isArray(v) ? `<span class="c-${v[1]||'w'}">${esc(v[0])}</span>` : esc(v);
+
+function block(b){
+  switch(b.type){
+    case "head": return `<div class="t-head">${esc(b.text)}</div>`;
+    case "rule": return `<div class="t-rule"></div>`;
+    case "text": return b.lines.length ? `<div class="t-text">${b.lines.map(l=>`<p>${esc(l)}</p>`).join("")}</div>`
+                                       : `<div class="t-text"></div>`;
+    case "note": return `<div class="t-note">${esc(b.text)}</div>`;
+    case "kv": return `<div class="kv">${b.rows.map(r=>`<div><span>${esc(r[0])}</span>${cell(r[1])}</div>`).join("")}</div>`;
+    case "table": return `<div style="overflow-x:auto"><table><tr>${b.cols.map(c=>`<th>${esc(c.label)}</th>`).join("")}</tr>${
+        b.rows.map(r=>`<tr>${r.map(v=>`<td>${cell(v)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+    case "lmeview": return lme(b, 0);
+  }
+  return "";
+}
+
+// The LME picture, simplified: before and after stacks for one structure, on one scale.
+function lme(b, i){
+  const s = b.scenarios[i], W = 560, H = 210, T = 20, BW = 90, BX = 170, AX = 330;
+  const sum = a => a.reduce((x,y)=>x+y.amount,0), sc = (H-40)/Math.max(sum(s.before),sum(s.after));
+  const tag = {participant:"#2ee07a", excluded:"#ff5b4d", "new":"#5aa9ff"};
+  const stack = (bs, x, side) => { let y = T+H-20, o = "";
+    bs.forEach(d => { const h = Math.max(12, d.amount*sc); y -= h; const f = Math.max(0,Math.min(1,d.pct/100));
+      const col = f>.995 ? "#2ee07a" : f>0 ? "#ffc24d" : "#ff5b4d";
+      o += `<rect x="${x}" y="${y}" width="${BW}" height="${h-2}" fill="#141821" stroke="#2a2e38"/>`+
+           `<rect x="${x}" y="${y+(h-2)*(1-f)}" width="${BW}" height="${(h-2)*f}" fill="${col}" opacity=".78"/>`+
+           `<text x="${side==='l'?x-8:x+BW+8}" y="${y+h/2+3}" font-size="10" fill="${tag[d.tag]||'#c9cbd4'}" text-anchor="${side==='l'?'end':'start'}" font-family="ui-monospace,Menlo,monospace">${esc(d.name.length>26?d.name.slice(0,25)+'…':d.name)} ${d.pct.toFixed(0)}%</text>`; });
+    return o; };
+  return `<div class="t-sub" style="margin:4px 0">${esc(s.name)} · EV ${b.ev.toLocaleString()}M, ${esc(b.basis)}</div>`+
+    `<svg viewBox="0 0 ${W} ${H+10}" role="img" aria-label="Waterfall before and after the ${esc(s.name)}">`+
+    `<text x="${BX+BW/2}" y="12" fill="#8d8f99" font-size="10" text-anchor="middle" font-family="ui-monospace,Menlo,monospace">BEFORE</text>`+
+    `<text x="${AX+BW/2}" y="12" fill="#ff9e2c" font-size="10" text-anchor="middle" font-family="ui-monospace,Menlo,monospace">AFTER</text>`+
+    stack(s.before, BX, "l") + stack(s.after, AX, "r") + `</svg>`;
+}
+
+// ---- today: every block, in order, exactly as the game stacks them
+function renderToday(){
+  document.getElementById("today").innerHTML =
+    `<div class="t-title">${esc(D.title)}</div><div class="t-sub">${esc(D.sub)}</div>` + B.map(block).join("");
+}
+
+// ---- proposed
+const find = (t, after) => { const i = B.findIndex(b => b.type==="head" && b.text===t); return i; };
+const between = (h1, h2) => { const a = find(h1), z = h2 ? find(h2) : B.length; return B.slice(a+1, z).filter(b=>b.type!=="rule"); };
+const lmeB = B.find(b=>b.type==="lmeview");
+const structTable = B[find("WHAT A MAJORITY CAN DO TO YOU")+1];
+const avail = structTable.rows.filter(r => r[1][0]==="AVAILABLE");
+const SHORT = n => /uptier/i.test(n) ? "Uptier" : /drop-down/i.test(n) ? "Drop-down" : /double dip/i.test(n) ? "Double dip" : /exchange/i.test(n) ? "Exchange" : n;
+const noVote = avail.filter(r => r[2][0]==="none").map(r => SHORT(r[0][0]));
+const strength = (B.find(b=>b.type==="kv").rows.find(r=>r[0]==="VULNERABILITY")||[])[1]?.[0] || "";
+// worst outcome on the largest tranche across the drawn structures, from the picture's own deltas
+let worst = null;
+lmeB.scenarios.forEach(s => s.deltas.forEach(([n,a,z]) => { if(/Term Loan/.test(n) && (!worst || z < worst.z)) worst = {n, a, z, s:s.name}; }));
+
+const TABS = [
+  {key:"can", name:"What can be done", body: () => structList() +
+     `<div class="t-head">WHAT IT DOES TO THE WATERFALL</div>` + lmeTabs()},
+  {key:"doc", name:"The document", body: () =>
+     block(B.find(b=>b.type==="kv")) + `<div class="t-head">BLOCKERS YOU HAVE</div>` +
+     (B[find("BLOCKERS YOU HAVE")+1].lines.length ? block(B[find("BLOCKERS YOU HAVE")+1])
+        : `<div class="t-empty">None. Nothing in this document protects you.</div>`) +
+     `<div class="t-head">READ</div>` + block(B[find("READ")+1])},
+  {key:"lit", name:"Litigation", body: () => block(B[find("LITIGATION RISK ON WHAT IS AVAILABLE")+1])},
+  {key:"words", name:"The exact wording", body: () =>
+     `<div class="t-head">THE REPURCHASE EXCEPTION</div>` + block(B[find("THE REPURCHASE EXCEPTION, VERBATIM")+1]) +
+     `<div class="t-head">SACRED RIGHTS</div>` + block(B[find("SACRED RIGHTS, VERBATIM")+1])},
+];
+let tab = 0, lmeI = 0, firstVisit = false;
+
+function lmeTabs(){
+  return `<div class="tabs" style="border:0;padding:0">${lmeB.scenarios.map((s,i)=>
+    `<button aria-selected="${i===lmeI}" data-lme="${i}">${esc(SHORT(s.name))}</button>`).join("")}</div>` + lme(lmeB, lmeI);
+}
+
+// The structures as a list: name, status and vote on one line, the reason under it in prose.
+function structList(){
+  return `<div class="slist">${structTable.rows.map(r => {
+    const ok = r[1][0] === "AVAILABLE";
+    return `<div class="si"><div class="sh"><span class="c-${ok?'w':'m'}">${esc(SHORT(r[0][0]))}</span>`+
+      `<span class="c-${ok?'r':'g'}">${esc(r[1][0])}</span><span class="c-m">vote ${esc(r[2][0])}</span></div>`+
+      `<div class="sw">${esc(r[3][0])}</div></div>`; }).join("")}</div>`;
+}
+
+function renderNew(){
+  const intro = B.slice(0, 3).filter(b=>b.type!=="head").map(block).join("");
+  const why = `<details class="why" ${firstVisit?"open":""}><summary>WHY THIS STEP MATTERS</summary>${intro}${block(B[B.length-1])}</details>`;
+  const cards = [
+    {l:"Can a majority hurt you", v:`Yes · ${avail.length} of 4`, n:"structures this document permits", c:"r"},
+    {l:"Needs no vote", v: noVote.length ? noVote.join(", ") : "nothing", n:"a blocking position cannot stop these", c: noVote.length?"r":""},
+    {l:"Document", v: strength.split(" — ")[0] || strength, n: strength.split(" — ")[1] || "", c:"k"},
+    worst ? {l:"Worst case, term loan", v:`${worst.a.toFixed(0)}% → ${worst.z.toFixed(0)}%`, n:`${worst.n.replace(/^Term Loan B ?— ?/,'')} of an ${SHORT(worst.s).toLowerCase()}, at today's value`, c:"a"} : null,
+  ].filter(Boolean);
+  document.getElementById("new").innerHTML =
+    `<div class="t-title">${esc(D.title)}</div><div class="t-sub">${esc(D.sub)}</div>` +
+    `<div class="ro">${cards.map(c=>`<div class="roc ${c.c}"><div class="l">${esc(c.l)}</div><div class="v">${esc(c.v)}</div><div class="n">${esc(c.n)}</div></div>`).join("")}</div>` +
+    why +
+    `<div class="tabs" role="tablist">${TABS.map((t,i)=>`<button role="tab" aria-selected="${i===tab}" data-tab="${i}">${esc(t.name)}<span class="k">${i+1}</span></button>`).join("")}</div>` +
+    `<div role="tabpanel">${TABS[tab].body()}</div>`;
+  measure();
+}
+
+function measure(){
+  requestAnimationFrame(() => {
+    const t = document.getElementById("today"), n = document.getElementById("new");
+    const ht = t.scrollHeight, hn = n.scrollHeight;
+    const words = el => (el.innerText.match(/\S+/g)||[]).length;
+    document.getElementById("meter").innerHTML =
+      `<span>Today <b>${ht.toLocaleString()}px</b> · ${words(t).toLocaleString()} words</span>`+
+      `<span>Proposed, this tab <b>${hn.toLocaleString()}px</b> · ${words(n).toLocaleString()} words</span>`+
+      `<span class="good">${Math.round(100 - 100*hn/ht)}% shorter</span>`;
+  });
+}
+
+document.addEventListener("click", e => {
+  const tb = e.target.closest("[data-tab]"); if(tb){ tab = +tb.dataset.tab; renderNew(); return; }
+  const lb = e.target.closest("[data-lme]"); if(lb){ lmeI = +lb.dataset.lme; renderNew(); return; }
+});
+document.addEventListener("keydown", e => {
+  if(e.target.closest("input,textarea")) return;
+  const k = +e.key; if(k >= 1 && k <= TABS.length){ tab = k-1; renderNew(); }
+});
+const setView = v => {
+  ["both","today","new"].forEach(x => document.getElementById("v-"+x).setAttribute("aria-pressed", x===v));
+  document.getElementById("col-today").hidden = v==="new";
+  document.getElementById("col-new").hidden = v==="today";
+  document.getElementById("stage").classList.toggle("single", v!=="both");
+};
+document.getElementById("v-both").onclick = () => setView("both");
+document.getElementById("v-today").onclick = () => setView("today");
+document.getElementById("v-new").onclick = () => setView("new");
+document.getElementById("first").onclick = () => { firstVisit = true; document.getElementById("first").setAttribute("aria-pressed","true"); document.getElementById("again").setAttribute("aria-pressed","false"); renderNew(); };
+document.getElementById("again").onclick = () => { firstVisit = false; document.getElementById("again").setAttribute("aria-pressed","true"); document.getElementById("first").setAttribute("aria-pressed","false"); renderNew(); };
+renderToday(); renderNew();
+</script>

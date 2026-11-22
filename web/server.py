@@ -184,8 +184,17 @@ class Game:
             "unread": len(c.unread()), "parked": len(c.parked()),
             "desk_day": c.clock.desk_day, "decision": self._decision_badge(),
             "caught_up": self.caught_up, "screen": screen, "current": self.current,
+            "market": self._market(),
             "ticker": self.ticker(), "stations": STATIONS, "npcs": NPCS, "boss": BOSS,
         }
+
+    def _market(self) -> dict | None:
+        """The weather outside the window: the cycle as a word and a sky, nothing more."""
+        m = getattr(self.career.book, "macro", None)
+        if m is None:
+            return None
+        word, line, _ = m.weather
+        return {"word": word, "line": line, "sky": m.sky}
 
     def ticker(self) -> list[str]:
         c, w = self.career, self.world

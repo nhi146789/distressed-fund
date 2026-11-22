@@ -90,6 +90,18 @@ def cycle_beta(sector: str) -> float:
 
 
 # --------------------------------------------------------------------------- the state
+
+# The office window, one sky per state of the market. Keyed on the word `Macro.weather`
+# returns, so the room and the MACRO screen cannot describe two different markets. The
+# window carries the cycle and nothing else: no price, no name, no answer.
+SKIES = {
+    "Wide open": "clear",
+    "Open": "fair",
+    "Normal": "cloud",
+    "Tightening": "rain",
+    "Shut": "storm",
+}
+
 @dataclass(frozen=True)
 class Macro:
     """The market, one week of it."""
@@ -125,6 +137,11 @@ class Macro:
                                   "maturity inside a year is now a problem.", "a")
         return ("Shut", "The primary market is closed to anything below investment grade. "
                         "Maturities get restructured rather than refinanced.", "r")
+
+    @property
+    def sky(self) -> str:
+        """What the office window shows: the same market as `weather`, as a sky."""
+        return SKIES[self.weather[0]]
 
     # ---- the government curve
     @property

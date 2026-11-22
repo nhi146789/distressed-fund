@@ -83,6 +83,22 @@
   .chip{border:1px solid currentColor;padding:1px 8px 2px;font-size:calc(var(--tfs,13px) * .8);
         letter-spacing:.09em;text-transform:uppercase;opacity:.75;white-space:nowrap}
   .chip.on{opacity:1;font-weight:700}
+  /* tabs on a long screen, and teaching that folds after it has been read */
+  .t-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px;padding-bottom:8px;
+          border-bottom:1px solid #23262f;max-width:var(--gw,860px)}
+  .t-tabs button{background:transparent;color:#8d8f99;border:1px solid #2a2e38;cursor:pointer;
+          font:inherit;font-size:calc(var(--tfs,13px) * .82);letter-spacing:.09em;
+          text-transform:uppercase;padding:3px 10px 4px}
+  .t-tabs button.on{color:#ff9e2c;border-color:#ff9e2c;font-weight:700}
+  .t-tabs .tk{color:#5d606b;margin-left:7px;font-weight:400}
+  .t-tabs button:focus-visible,.t-fold summary:focus-visible{outline:1px solid #ff9e2c;outline-offset:2px}
+  .t-fold{margin:4px 0 2px}
+  .t-fold summary{cursor:pointer;list-style:none;color:#6b6f7d;letter-spacing:.1em;
+          font-size:calc(var(--tfs,13px) * .82)}
+  .t-fold summary::-webkit-details-marker{display:none}
+  .t-fold summary::before{content:"\25B8  ";color:#ff9e2c}
+  .t-fold[open] summary::before{content:"\25BE  "}
+  .t-fold[open]{padding-bottom:4px;border-bottom:1px dotted #23262f}
   /* the LME before and after: tabs are chips you can press */
   .lme{margin:8px 0 4px}
   .lme-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px;max-width:var(--gw,860px)}
@@ -232,47 +248,156 @@ function person(x, y, shirt, hair, skin, trousers){
 const FLOOR_TOP = 132, FLOOR_BOT = 258, X_MIN = 14, X_MAX = 466;
 const MD_X = 362;                       // where the corner office partition starts
 
-/* The view. Three depths of skyline so the city has distance in it, drawn once into an
-   offscreen canvas because it never changes and redrawing a hundred lit windows every
-   frame is the one thing on this canvas that would actually cost something. */
-let SKY = null;
-function buildSky(){
+/* The view. Three depths of skyline so the city has distance in it, drawn into an
+   offscreen canvas and rebuilt only when the sky changes, because redrawing a hundred lit
+   windows every frame is the one thing on this canvas that would actually cost something.
+
+   The window used to show one fixed night for the life of a campaign while the market
+   under the names went through whole cycles. It now carries two things and nothing else:
+   the time of day where the player is sitting, and the credit cycle as weather — the same
+   five states MACRO names, one sky each (`Macro.sky`). A glance outside says what kind of
+   market it is before a screen does. No price, no name, no answer is in it. */
+let SKY = null, SKY_KEY = '';
+const SKY_OVERRIDE = new URLSearchParams(location.search);   // ?sky=storm&hour=22, for checking
+const CALM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function skyHour(){
+  const h = SKY_OVERRIDE.get('hour');
+  if(h !== null && h !== '') return +h;
+  const d = new Date(); return d.getHours() + d.getMinutes() / 60;
+}
+function skyPhase(h){
+  return h < 5 ? 'night' : h < 7.5 ? 'dawn' : h < 17 ? 'day' : h < 20 ? 'dusk' : 'night';
+}
+function skyWeather(){
+  return SKY_OVERRIDE.get('sky') || (S && S.market && S.market.sky) || 'cloud';
+}
+
+// Each phase is three gradient stops; weather pulls them toward grey.
+const PHASES = {
+  night: ['#070b18', '#101a33', '#1b2a4a'],
+  dawn:  ['#1d2a52', '#7a5a7a', '#e29a6a'],
+  day:   ['#3d78c4', '#6fa3dc', '#a9cdef'],
+  dusk:  ['#231d48', '#8a4b5e', '#e08a4a'],
+};
+const GREY = {clear: 0, fair: 0.12, cloud: 0.38, rain: 0.62, storm: 0.8};
+const CLOUDS = {clear: 0, fair: 3, cloud: 9, rain: 16, storm: 22};
+
+function mix(a, b, k){
+  const p = s => [1,3,5].map(i => parseInt(s.slice(i, i+2), 16));
+  const x = p(a), y = p(b);
+  return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join('');
+}
+
+function buildSky(phase, weather, hour){
   const c = document.createElement('canvas');
   c.width = W; c.height = 104;
   const g = c.getContext('2d');
   const P = (x,y,w,h,col) => { g.fillStyle = col; g.fillRect(x|0,y|0,w|0,h|0); };
-  // night gradient
+  const grey = GREY[weather] || 0, base = PHASES[phase];
+  const overcast = phase === 'day' ? '#7d8796' : '#262c3a';
+  const stops = base.map(s => mix(s, overcast, grey));
   const grd = g.createLinearGradient(0,0,0,104);
-  grd.addColorStop(0, '#070b18'); grd.addColorStop(0.62, '#101a33'); grd.addColorStop(1, '#1b2a4a');
+  grd.addColorStop(0, stops[0]); grd.addColorStop(0.62, stops[1]); grd.addColorStop(1, stops[2]);
   g.fillStyle = grd; g.fillRect(0,0,W,104);
-  // the moon, low and small
-  P(402, 16, 7, 7, '#d8dcea'); P(404, 15, 4, 9, '#d8dcea'); P(405, 17, 3, 4, '#c3c8da');
+
+  // sun or moon, only where the cloud lets it through
+  if(grey < 0.5){
+    if(phase === 'night'){
+      // The window shows rows 30 to 108 of this canvas, so anything above 32 is never
+      // seen. The moon sat at 16 for as long as there was a moon.
+      P(402, 38, 7, 7, '#d8dcea'); P(404, 37, 4, 9, '#d8dcea'); P(405, 39, 3, 4, '#c3c8da');
+    } else {
+      const sy = phase === 'day' ? 38 : 60, sc = phase === 'day' ? '#fff3c4' : '#ffc27a';
+      P(84, sy, 10, 10, sc); P(82, sy + 2, 14, 6, sc); P(86, sy - 2, 6, 14, sc);
+    }
+  }
   let seed = 7;
   const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
-  // far, mid, near — each darker and taller than the last, which is what reads as depth
+
+  // cloud: soft stacked bands, more of them and lower as the market shuts
+  const n = CLOUDS[weather] || 0;
+  const cloudCol = phase === 'day' ? mix('#e9edf3', '#8a93a3', grey) : mix('#2a3246', '#1a1f2c', grey);
+  g.save(); g.globalAlpha = 0.55 + grey * 0.35;
+  for(let i = 0; i < n; i++){
+    const cx = rnd() * W, cy = 34 + rnd() * (10 + grey * 22), cw = 26 + rnd() * 46;
+    P(cx, cy, cw, 4, cloudCol); P(cx + 5, cy - 3, cw - 12, 3, cloudCol); P(cx + 9, cy + 4, cw - 16, 2, cloudCol);
+  }
+  g.restore();
+
+  // the city: lit windows follow the hour — busy at dusk, sparse by day and after one
+  const busy = phase === 'day' ? 0.25 : (hour >= 1 && hour < 5) ? 0.45 : 1.0;
   const layers = [
     {col:'#161f3a', lit:'#26406e', top:46, vary:22, wmin:12, wmax:26, step:3, chance:0.10},
     {col:'#111831', lit:'#3a5c96', top:58, vary:28, wmin:16, wmax:34, step:4, chance:0.16},
     {col:'#0b1124', lit:'#c79a44', top:70, vary:30, wmin:22, wmax:44, step:5, chance:0.13},
   ];
+  const dayTint = phase === 'day' ? 0.35 : (phase === 'night' ? 0 : 0.15);
   for(const L of layers){
+    const body = mix(L.col, '#5b6a86', dayTint);
     let x = -8;
     while(x < W + 8){
       const bw = L.wmin + Math.floor(rnd() * (L.wmax - L.wmin));
       const bh = L.vary * (0.45 + rnd() * 0.55);
       const by = 104 - (104 - L.top) * (0.5 + rnd() * 0.5) - bh * 0.2;
-      P(x, by, bw, 104 - by, L.col);
-      // a few of the taller ones get a mast
-      if(bw > 28 && rnd() > 0.72){ P(x + (bw>>1), by - 9, 1, 9, L.col); P(x + (bw>>1), by - 10, 1, 1, '#e0574c'); }
+      P(x, by, bw, 104 - by, body);
+      if(bw > 28 && rnd() > 0.72){ P(x + (bw>>1), by - 9, 1, 9, body); P(x + (bw>>1), by - 10, 1, 1, '#e0574c'); }
       for(let wy = by + 4; wy < 100; wy += L.step + 2){
         for(let wx = x + 3; wx < x + bw - 3; wx += L.step){
-          if(rnd() < L.chance) P(wx, wy, 2, 2, L.lit);
+          if(rnd() < L.chance * busy) P(wx, wy, 2, 2, L.lit);
         }
       }
       x += bw + 2 + Math.floor(rnd() * 5);
     }
   }
-  SKY = c;
+  // a low haze over the city in bad weather
+  if(grey > 0.3){ g.save(); g.globalAlpha = grey * 0.35; P(0, 60, W, 44, overcast); g.restore(); }
+  return c;
+}
+
+function skyRefresh(){
+  const h = skyHour(), phase = skyPhase(h), w = skyWeather();
+  const key = phase + '|' + w + '|' + ((h >= 1 && h < 5) ? 'late' : '');
+  if(key !== SKY_KEY){ SKY = buildSky(phase, w, h); SKY_KEY = key; }
+  return w;
+}
+
+/* Rain on the glass and, when the market is shut, the odd flash. Drawn every frame over
+   the window only, so it costs a few dozen rectangles. */
+let FLASH = 0, NEXT_FLASH = 0;
+function weatherOnGlass(weather, x0, x1){
+  if(weather !== 'rain' && weather !== 'storm') return;
+  const heavy = weather === 'storm', count = heavy ? 70 : 34;
+  ctx.save(); ctx.globalAlpha = heavy ? 0.42 : 0.3; ctx.fillStyle = '#b9c8e6';
+  for(let i = 0; i < count; i++){
+    const sx = (i * 73.7) % (x1 - x0) + x0;
+    const speed = heavy ? 150 : 95;
+    const sy = CALM ? (i * 37) % 70 : (i * 41 + t * speed) % 76;
+    ctx.fillRect(sx | 0, 32 + sy | 0, 1, heavy ? 4 : 3);
+  }
+  ctx.restore();
+  if(heavy && !CALM){
+    if(t > NEXT_FLASH){ FLASH = 0.12; NEXT_FLASH = t + 9 + (Math.sin(t * 7.3) + 1) * 6; }
+    if(FLASH > 0){
+      ctx.save(); ctx.globalAlpha = Math.min(0.5, FLASH * 4); ctx.fillStyle = '#e8eeff';
+      ctx.fillRect(x0, 32, x1 - x0, 76); ctx.restore();
+      FLASH -= 1 / 60;
+    }
+  }
+}
+
+/* The clock everyone on a desk watches, at the time it actually is. */
+function wallClock(cx, cy){
+  const h = skyHour(), m = (h % 1) * 60;
+  const hand = (ang, len, col) => {
+    for(let r = 1; r <= len; r++){
+      const x = cx + Math.round(Math.sin(ang) * r), y = cy - Math.round(Math.cos(ang) * r);
+      px(x, y, 1, 1, col);
+    }
+  };
+  hand((m / 60) * Math.PI * 2, 5, C.ink);
+  hand(((h % 12) / 12) * Math.PI * 2, 3, C.gold);
+  px(cx, cy, 1, 1, C.ink);
 }
 
 /* A warm pool of light under a lamp. Four stacked rectangles at low alpha is a cheaper
@@ -289,7 +414,7 @@ function pool(x, y, w, h, col){
 }
 
 function drawRoom(){
-  if(!SKY) buildSky();
+  const weather = skyRefresh();
   px(0,0,W,H,C.bg);
 
   // ---- the window wall: the whole back of the floor is glass, which is the single
@@ -298,6 +423,7 @@ function drawRoom(){
   ctx.drawImage(SKY, 0, 30, W, 78, 0, 32, MD_X - 6, 76);
   // the corner office keeps its own slice of the view, seen through its partition
   ctx.drawImage(SKY, MD_X, 30, W-MD_X, 78, MD_X + 2, 32, W-MD_X-2, 76);
+  weatherOnGlass(weather, 0, W);
   // mullions, head and sill
   for(let x=0;x<W;x+=48) px(x, 32, 2, 76, '#1d2742');
   px(0, 28, W, 4, C.wallTop);
@@ -315,7 +441,7 @@ function drawRoom(){
   px(238, 42, 18, 18, C.skirt); px(240, 44, 14, 14, '#0d1428');
   px(246, 45, 1, 1, C.dim); px(246, 56, 1, 1, C.dim);
   px(241, 50, 1, 1, C.dim); px(252, 50, 1, 1, C.dim);
-  px(246, 47, 1, 4, C.ink); px(247, 50, 3, 1, C.gold); px(246, 50, 1, 1, C.ink);
+  wallClock(246, 50);
 
   // ---- floor: carpet tiles, not a wireframe grid
   px(0, FLOOR_TOP, W, H-FLOOR_TOP, C.floor);
@@ -772,8 +898,30 @@ cv.addEventListener('click', (ev) => {
    and a maturity ladder are text, and text belongs in the DOM where it can be
    dense, selectable and crisp. Sitting at your desk hands over to this. */
 const TE = {
-  open:false, phase:'off', fn:'SCRN', data:null, sel:0, tickers:[], acts:[], msg:''
+  open:false, phase:'off', fn:'SCRN', data:null, sel:0, tickers:[], acts:[], msg:'',
+  tab:{}, folds:{}
 };
+
+/* Which tab each tabbed screen was left on, and which folds have been read. Both are
+   conveniences for this browser only, never part of the save, and the page works the
+   same if storage is blocked. */
+const MEM = {
+  get(k, d){ try { const v = localStorage.getItem('distressed:' + k); return v === null ? d : JSON.parse(v); } catch(e){ return d; } },
+  set(k, v){ try { localStorage.setItem('distressed:' + k, JSON.stringify(v)); } catch(e){} },
+};
+TE.tab = MEM.get('tabs', {});
+function tabsIn(blocks){ return (blocks||[]).filter(b => b.type === 'tabs'); }
+function foldsIn(blocks){
+  const out = [];
+  (blocks||[]).forEach(b => {
+    if(b.type === 'fold') out.push(b);
+    if(b.type === 'tabs') b.tabs.forEach(p => out.push(...foldsIn(p.blocks)));
+  });
+  return out;
+}
+function setTab(id, i){
+  TE.tab[id] = i; MEM.set('tabs', TE.tab); termPaint(); SND.tick && SND.tick();
+}
 document.getElementById('tb-back').onclick = () => termBack();
 document.getElementById('tb-off').onclick  = () => termClose();
 document.getElementById('tb-snd').onclick  = (e) => {
@@ -803,6 +951,20 @@ const cell = c => Array.isArray(c) ? {t:c[0], c:c[1]||''} : {t:c, c:''};
 function renderBlocks(blocks){
   const out = [];
   for(const b of blocks){
+    if(b.type==='tabs'){
+      const n = b.tabs.length, i = Math.min(TE.tab[b.id] || 0, n - 1);
+      out.push(`<div class="t-tabs" role="tablist">` + b.tabs.map((p, j) =>
+        `<button role="tab" aria-selected="${j===i}" class="${j===i?'on':''}" `+
+        `data-tabset="${esc(b.id)}" data-tabi="${j}">${esc(p.name)}<span class="tk">${j+1}</span></button>`
+      ).join('') + `</div><div role="tabpanel">` + renderBlocks(b.tabs[i].blocks) + `</div>`);
+      continue;
+    }
+    if(b.type==='fold'){
+      const open = TE.folds[b.id] !== false;
+      out.push(`<details class="t-fold" data-fold="${esc(b.id)}"${open?' open':''}>`+
+               `<summary>${esc(b.title)}</summary>${renderBlocks(b.blocks)}</details>`);
+      continue;
+    }
     if(b.type==='head') out.push(`<div class="t-head">${esc(b.text)}</div>`);
     else if(b.type==='rule') out.push('<div class="t-rule"></div>');
     else if(b.type==='note') out.push(`<div class="t-note">${esc(b.text)}</div>`);
@@ -1264,6 +1426,10 @@ function termPaint(){
     $body.querySelectorAll('tr.pick').forEach(tr => tr.onclick = () => {
       TE.sel = +tr.dataset.i; termGo('DES', d.select[TE.sel]); });
   }
+  $body.querySelectorAll('[data-tabset]').forEach(bt =>
+    bt.onclick = () => { setTab(bt.dataset.tabset, +bt.dataset.tabi); $inp.focus(); });
+  $body.querySelectorAll('details[data-fold]').forEach(f =>
+    f.ontoggle = () => { TE.folds[f.dataset.fold] = f.open; });
 }
 
 async function termGo(fn, id){
@@ -1273,6 +1439,13 @@ async function termGo(fn, id){
   if(!TE.data.error){
     TE.fn = TE.data.fn; TE.tickers = TE.data.tickers || [];
     TE.acts = TE.data.act_keys || []; TE.sel = 0;
+    // A fold is open the first time its screen is opened and closed on every visit after.
+    // Decided here, once per visit, so the redraw after each message does not close it
+    // while it is being read.
+    const seen = MEM.get('seen', {});
+    TE.folds = {};
+    foldsIn(TE.data.blocks).forEach(f => { TE.folds[f.id] = !seen[f.id]; seen[f.id] = 1; });
+    MEM.set('seen', seen);
   }
   S = await (await jfetch('/api/state')).json();
   termPaint(); TE.msg = '';
@@ -1516,6 +1689,11 @@ addEventListener('keydown', async (e) => {
     e.preventDefault();
     TE.sel = Math.max(0, Math.min(TE.data.select.length-1, TE.sel + (k==='ArrowDown'?1:-1)));
     termPaint(); return; }
+  // On a tabbed screen, with nothing typed, a number switches tab, as it acts on ACT.
+  const ts = TE.data && tabsIn(TE.data.blocks)[0];
+  if(ts && TE.fn !== 'ACT' && /^[1-9]$/.test(k) && !$inp.value && +k <= ts.tabs.length){
+    e.preventDefault(); setTab(ts.id, +k - 1); return;
+  }
   // On ACT, a number does the thing. Everywhere else it is just typing.
   if(TE.fn === 'ACT' && /^[1-9]$/.test(k) && !$inp.value){
     const key = TE.acts[+k-1];

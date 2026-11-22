@@ -371,3 +371,41 @@ def test_the_cohort_spread_is_what_the_quoted_price_pays(cycle):
         assert pays["value"] == f"{marked.spread_bp:,.0f}bp", (
             f"{cid}: card says {pays['value']}, the quoted price pays {marked.spread_bp:,.0f}bp")
     assert hits, "no case where the anchor and the mark give different spreads; widen the cycle"
+
+
+# ------------------------------------------------------------------- the view outside
+#
+# The office window drew one fixed night for the life of the project while the market
+# under the names went through whole cycles. The sky now carries the cycle: the same five
+# words MACRO prints, each with one sky, from one property, so the window and the screen
+# cannot describe two different markets.
+def test_every_state_of_the_market_has_one_sky_and_they_order_with_the_cycle():
+    from situations.macro import SKIES, Macro
+    order = ["clear", "fair", "cloud", "rain", "storm"]
+    assert set(SKIES.values()) == set(order)
+    seen = []
+    for c in (0.9, 0.3, 0.0, -0.3, -0.9):
+        m = Macro(0, 0.0395, c)
+        assert m.sky == SKIES[m.weather[0]]
+        seen.append(order.index(m.sky))
+    assert seen == sorted(seen) and len(set(seen)) == 5, "a worse market is never a better sky"
+
+
+@pytest.mark.parametrize("week", [0, 40, 90, 160])
+def test_the_office_window_and_macro_describe_the_same_market(week):
+    """Moved the way the game moves it: the calendar, then the book re-marked."""
+    import web.server as S
+    from web.terminal import render
+    g = S.Game()
+    g.career.clock.world_day = week * 7
+    g.world.mark_book(g.career)
+    st = g.state()
+    m = g.world.macro(g.career)
+    assert st["market"]["word"] == m.weather[0] and st["market"]["sky"] == m.sky
+    assert m.weather[0] in json.dumps(render(g, "MACRO", None))
+
+
+def test_the_sky_actually_changes_over_a_campaign():
+    """A window that shows one sky for ten years is the bug this replaced."""
+    from situations.macro import at_week
+    assert len({at_week(w).sky for w in range(0, 520)}) >= 4

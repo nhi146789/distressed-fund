@@ -51,6 +51,26 @@ def card(label, value, colour="w", note_text=""):
     return {"label": label, "value": value, "c": colour, "note": note_text}
 
 
+def tabs(tab_id, pages):
+    """Several pages of blocks under one screen, one shown at a time.
+
+    For a screen that had become one long scroll. `pages` is [(name, blocks)]; the
+    terminal remembers which tab was open per screen, and with the command line empty
+    the number keys switch between them, the way they already work on ACT.
+    """
+    return {"type": "tabs", "id": tab_id,
+            "tabs": [{"name": n, "blocks": b} for n, b in pages]}
+
+
+def fold(fold_id, title, blocks):
+    """Teaching that is open the first time it is seen and one line after that.
+
+    Beginner-first stays true without re-reading the same paragraph on every visit.
+    Whether it has been seen is remembered in the browser, per fold, never in the save.
+    """
+    return {"type": "fold", "id": fold_id, "title": title, "blocks": blocks}
+
+
 def chips(items, title=""):
     """Short status pills. For states, not numbers: bands, verdicts, what is still missing."""
     return {"type": "chips", "items": items, "title": title}
@@ -1128,12 +1148,58 @@ def lme_block(g, s):
              "not_drawn": not_drawn(s)}]
 
 
+def _lme_short(name: str) -> str:
+    n = name.lower()
+    return ("Uptier" if "uptier" in n else "Drop-down" if "drop-down" in n else
+            "Double dip" if "double dip" in n else "Exchange" if "exchange" in n else name)
+
+
+def _docs_answer(g, s, structures, score, verdict):
+    """The four things DOCS is for, before any of the detail.
+
+    Every figure is already on the screen below, so nothing here is new information:
+    how many structures the document permits, which of them nobody votes on, how weak the
+    document is, and the worst hit the picture shows any claim taking.
+    """
+    avail = [x for x in structures if x.available]
+    no_vote = [_lme_short(x.name) for x in avail if not x.needs_vote]
+    cards = [
+        card("CAN A MAJORITY HURT YOU",
+             f"Yes \u00b7 {len(avail)} of {len(structures)}" if avail else "No",
+             "r" if avail else "g",
+             "structures this document permits" if avail else
+             "nothing here can be done to you by a vote"),
+        card("NEEDS NO VOTE", ", ".join(no_vote) if no_vote else "nothing",
+             "r" if no_vote else "g",
+             "a blocking position cannot stop these" if no_vote else
+             "every route needs a vote, so a blocking position is a defence"),
+        card("DOCUMENT", f"{score}/100", "r" if score >= 60 else ("a" if score >= 30 else "g"),
+             verdict),
+    ]
+    from analysis.lme_view import scenarios
+    from career.judgement import Calls
+    calls = Calls.from_dict(g.career.calls.get(s.id))
+    ev = calls.ev_mid if calls.ev_mid is not None else market_implied_ev(s, g.career.book)
+    worst = None
+    for sc in scenarios(s, ev):
+        for name, before, after in sc.deltas:
+            if worst is None or before - after > worst[1] - worst[2]:
+                worst = (name, before, after, sc.name)
+    if worst and worst[1] - worst[2] > 0.5:
+        cards.append(card("WORST HIT ON THE STACK", f"{worst[1]:.0f}% \u2192 {worst[2]:.0f}%",
+                          "a", f"{_short(worst[0], 30)}, {_lme_short(worst[3]).lower()}"))
+    return readout(cards)
+
+
 def scr_docs(g, s):
     st = _step("s6")
     if not g.career.knowledge.has(s.id, "docs"):
         return _locked("DOCS", s, "Read the credit agreement first \u2014 3.5 hours in the "
                                   "document room, or 1.5 on the phone to counsel if your "
                                   "standing is high enough.")
+    # Answer first, then tabs. The screen had grown to twenty-six blocks in one scroll and
+    # re-taught itself in full on every visit; everything is still here, moved rather than
+    # cut, and tests/test_density.py checks that against the document itself.
     d = s.docs
     score, verdict = vulnerability_score(d)
     structures = available_structures(d)
@@ -1142,9 +1208,13 @@ def scr_docs(g, s):
              ["AVAILABLE" if x.available else "BLOCKED", "r" if x.available else "g"],
              [f"{x.vote_threshold:.0%}" if x.needs_vote else "none", "m"],
              [(x.why or "")[:85], "m"]] for x in structures]
-    return {"title": f"{s.id} DOCS \u00b7 STRUCTURING AND DOCUMENTATION", "sub": s.name,
-            "blocks": _step_head(st) + [
-        head("THE DOCUMENT"),
+    can_be_done = [
+        table([col("STRUCTURE", "l", 45), col("", "l", 11), col("VOTE", "l", 8),
+               col("WHY", "l", 86)], rows),
+    ] + ([head("WHAT IT DOES TO THE WATERFALL")] + lme if lme else []) + [
+        note(exposure_note(s)),
+    ]
+    document = [
         kv([["MAINTENANCE COVENANT", [d.maintenance_covenant or "None \u2014 covenant-lite",
                                       "r" if not d.maintenance_covenant else "g"]],
             ["HEADROOM", [f"{d.covenant_headroom:.0%}" if d.covenant_headroom is not None
@@ -1161,25 +1231,33 @@ def scr_docs(g, s):
             ["FORUM", [d.forum, "b"]],
             ["VULNERABILITY", [f"{score}/100 \u2014 {verdict}",
                                "r" if score >= 60 else ("a" if score >= 30 else "g")]]], cols=2),
-        rule(), head("WHAT A MAJORITY CAN DO TO YOU"),
-        table([col("STRUCTURE", "l", 45), col("", "l", 11), col("VOTE", "l", 8),
-               col("WHY", "l", 86)], rows),
-    ] + ([rule(), head("WHAT IT DOES TO THE WATERFALL")] + lme if lme else []) + [
-        rule(), head("LITIGATION RISK ON WHAT IS AVAILABLE"),
+        head("BLOCKERS YOU HAVE"),
+        # This heading once sat over an empty block on a document with no blockers,
+        # which reads as a rendering fault rather than the worst news on the screen.
+        text(["\u00b7 " + b for b in d.blockers]) if d.blockers else
+        note("None. Nothing in this document protects you."),
+        head("READ"), text(d.notes),
+    ]
+    litigation = [
         table([col("STRUCTURE", "l", 45), col("RISK", "l", 8), col("READ", "l", 88)],
               [[[x.name[:44], "w"], [x.litigation_risk, "r" if x.litigation_risk == "high"
                                      else ("a" if x.litigation_risk == "medium" else "g")],
                 [(x.litigation_note or "")[:87], "m"]]
-               for x in structures if x.available] or [[["\u2014", "m"], ["", ""], ["Nothing is available under this document.", "m"]]]),
-        rule(), head("THE REPURCHASE EXCEPTION, VERBATIM"),
+               for x in structures if x.available]
+              or [[["\u2014", "m"], ["", ""], ["Nothing is available under this document.", "m"]]]),
+    ]
+    wording = [
+        head("THE REPURCHASE EXCEPTION, VERBATIM"),
         text(['"' + d.repurchase_quote + '"']),
         head("SACRED RIGHTS, VERBATIM"),
         text(['"' + d.sacred_rights_quote + '"']),
-        rule(), head("BLOCKERS YOU HAVE"),
-        text(["\u00b7 " + b for b in d.blockers]),
-        head("READ"), text(d.notes),
-        note(exposure_note(s)),
-        note(st.deliverable),
+    ]
+    return {"title": f"{s.id} DOCS \u00b7 STRUCTURING AND DOCUMENTATION", "sub": s.name,
+            "blocks": [
+        _docs_answer(g, s, structures, score, verdict),
+        fold("DOCS-why", "WHY THIS STEP MATTERS", _step_head(st) + [note(st.deliverable)]),
+        tabs("DOCS", [("What can be done", can_be_done), ("The document", document),
+                      ("Litigation", litigation), ("The exact wording", wording)]),
     ]}
 
 

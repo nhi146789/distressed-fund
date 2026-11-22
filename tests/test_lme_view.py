@@ -19,6 +19,7 @@ from analysis.lme_view import not_drawn, scenarios
 from analysis.metrics import market_implied_ev, recovery_at
 from credit.lme import available_structures
 from situations.library import case_ids, get_case
+from tests.test_density import walk
 
 
 def _universe():
@@ -114,13 +115,13 @@ def test_docs_draws_it_at_the_market_then_at_your_own_value(tmp_path, monkeypatc
     from web.terminal import render
     g = _game(tmp_path, monkeypatch)
     g.career.knowledge.unlock("CALD", "docs")
-    blk = next(b for b in render(g, "DOCS", "CALD")["blocks"] if b["type"] == "lmeview")
+    blk = next(b for b in walk(render(g, "DOCS", "CALD")["blocks"]) if b["type"] == "lmeview")
     implied = market_implied_ev(get_case("CALD"), g.career.book)
     assert blk["ev"] == round(implied) and "market" in blk["basis"]
     assert {s["key"] for s in blk["scenarios"]} == {"dropdown", "uptier", "exchange"}
 
     g.call("CALD", "ev", ["600", "700", "80"])
-    blk = next(b for b in render(g, "DOCS", "CALD")["blocks"] if b["type"] == "lmeview")
+    blk = next(b for b in walk(render(g, "DOCS", "CALD")["blocks"]) if b["type"] == "lmeview")
     assert blk["ev"] == 650 and "your" in blk["basis"]
 
 
@@ -138,4 +139,4 @@ def test_a_locked_docs_screen_draws_nothing(tmp_path, monkeypatch):
     from web.terminal import render
     g = _game(tmp_path, monkeypatch)
     g.career.knowledge.unlocked = {}
-    assert not [b for b in render(g, "DOCS", "CALD")["blocks"] if b["type"] == "lmeview"]
+    assert not [b for b in walk(render(g, "DOCS", "CALD")["blocks"]) if b["type"] == "lmeview"]

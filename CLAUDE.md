@@ -44,7 +44,7 @@ Stated requirements, in his words, consolidated:
 | 22 | A week with a shape, and a cost to grinding it flat | Built: ten half-days, two late nights, burnout |
 | 23 | Know how sure to be, not just whether you were right | Built: every range carries a stated confidence, scored on CAL |
 | 24 | A market under the names, so a price has something to be cheap against | Built: a credit cycle, a curve, and a spread grid by rating |
-| 25 | An office that reads as an office, with colleagues and a boss | Built: a window wall, a desk bank, nameplates, a corner office |
+| 25 | An office that reads as an office, with colleagues and a boss | Built: a window wall, a desk bank, nameplates, a corner office; the sky follows the time of day and the credit cycle |
 | 26 | Music | Built: generative, synthesised, no asset files, `N` to turn it off |
 | 27 | Deadline pressure that survives a week away from the desk | Built: two clocks — the world on the calendar, a decision's countdown in days you work |
 
@@ -66,8 +66,8 @@ compromise.
 The terminal is driven the way a terminal is driven: function keys along the bottom for
 the common screens, and a command line that takes a ticker, a function, or both
 (`CALD CAP`), plus `B 1 5`, `S 1 5` and `COMMIT` on the order ticket. Screens are built as
-*blocks* in `web/terminal.py` — head, rule, text, note, kv, table, bars, and three drawn
-ones, `fulcrum`, `flow` and `lmeview` — so adding one is
+*blocks* in `web/terminal.py` — head, rule, text, note, kv, table, bars, `tabs` and
+`fold`, and three drawn ones, `fulcrum`, `flow` and `lmeview` — so adding one is
 a function and a line in `SCREENS`, with no front-end work. That is what makes "the
 terminal replaces everything" affordable, and 34 screens now exist:
 
@@ -656,6 +656,59 @@ The one drawing rule worth recording: the person is drawn first and the desk sla
 so they read as sitting behind it. The first version drew the desk offset from the person and the
 floor looked like a furniture showroom.
 
+### 1.1c-quinquies-bis Density: the answer first, tabs, and teaching that folds
+
+`DOCS` had grown to twenty-six blocks and about thirteen hundred words in one scroll, and it
+re-taught Step 6 in full on every visit. §1 warns against copying terminal density; this
+was the opposite failure, density of explanation, and it costs the same thing — the
+answer is somewhere in the scroll. A demo built on the real Calderon screen came first
+(`demo/docs-density-demo.html`): the same content, 61% shorter in the tab you land on.
+
+Two general blocks, so `DES`, `VAL` and `COV` can follow:
+
+- **`tabs`** — several pages of blocks under one screen. The tab is remembered per screen
+  in the browser, and with the command line empty the number keys switch tabs, the rule
+  `ACT` already used, so a command like `B 1 5` types exactly as before.
+- **`fold`** — teaching that is open the first time its screen is opened and one line
+  after that. Whether it has been read is decided once per visit, so the redraw after each
+  message does not close it mid-sentence. Remembered in the browser, never in the save.
+
+`DOCS` now opens with four cards — can a majority hurt you, what needs no vote, how weak
+the document is, the worst hit the LME picture shows — then the step's explanation in a
+fold, then *What can be done · The document · Litigation · The exact wording*. Every card
+restates something already further down, so the answer key stays where it was. A
+document with no blockers used to print BLOCKERS YOU HAVE over nothing; it now says so.
+
+`tests/test_density.py` checks the move against the **sources**, not the old layout: every
+quote, note, blocker, structure and its reason, litigation read, the exposure note and the
+step's own text are on the screen for all six authored cases. The layout tests failed on
+the old screen before it was rebuilt; the content test passed on both, which is the point.
+
+### 1.1c-septies-bis The window: the time of day, and the market as weather
+
+The window drew one fixed night for the life of a campaign — the moon was drawn above the
+strip of canvas the window actually shows, so it was never seen at all — while the market
+under the names went through whole cycles. It now carries two things and nothing else.
+
+**The time of day where the player is sitting:** dawn, day, dusk and night from the
+computer's clock, with the city's lit windows sparse by day and thinning after one in the
+morning. The wall clock shows the real time.
+
+**The credit cycle as weather.** `Macro.sky` maps the five words `MACRO` already prints
+to five skies — Wide open clear, Open fair, Normal cloud, Tightening rain on the glass,
+Shut a storm with the odd flash of lightning — through one table, `SKIES`, so the room and
+the screen cannot describe two different markets. `state()` carries it as `market`. A
+glance outside says what kind of market it is before any screen does, which is the only
+reason it is there: colour carries meaning, never decoration. It carries no price, no name
+and no answer.
+
+The sky is drawn once into an offscreen canvas and rebuilt only when the phase or the
+weather changes; rain is a few dozen rectangles a frame over the glass. Motion respects
+`prefers-reduced-motion`. `?sky=storm&hour=22` on the URL overrides both, for checking.
+Tests: every market state has one sky and a worse market is never a better sky; the
+window and `MACRO` agree, moved the way the game moves time; the sky changes at least four
+times over ten years. Mutation-checked by giving a tightening market a fair sky.
+
 ### 1.1c-octies Prose in a prose face, and music
 
 **Typography.** Everything was monospaced, including the long explanatory notes, which are the
@@ -968,7 +1021,7 @@ economy/      macro_model.py — the OLD macro, for the companies/ universe only
               confused with situations/macro.py, which is the one the game uses. See §9.
 _attic/       code removed from the application but not thrown away, because this project
               is not under version control. Holds the retired Streamlit interface.
-tests/        1,549 tests
+tests/        1,567 tests
 ```
 
 Stack: Python 3.9+, pandas, numpy, pyyaml, openpyxl, pytest. Streamlit and Plotly were
@@ -1085,7 +1138,7 @@ Figures used in the cases and in the Library. Do not change these without a sour
 
 ## 8. Verification standard
 
-1,549 tests. New work is not done until they pass. They enforce:
+1,567 tests. New work is not done until they pass. They enforce:
 
 - Income statement, cash flow and balance sheet identities, to within a billionth.
 - Working capital agreeing with itself, which for a long time it did not: on all 54 names
