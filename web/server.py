@@ -32,6 +32,7 @@ try:                                                             # noqa: E402
     from drills.core import export as xl_export, grade as xl_grade, path_for
     from career.judgement import CONFIDENCES, Calls, LME_KEYS, mark, review
     from web import terminal as TERM
+    from career import guided
 except ImportError as e:
     print(f"\n  The engine will not import: {e}\n"
           "\n  This almost always means the wrong Python. The engine needs numpy and"
@@ -91,13 +92,18 @@ NPCS = [
 # because a floor without somebody who outranks everyone on it reads as a co-working
 # space, and because the committee she chairs is already a door on this floor.
 BOSS = {"x": 412, "y": 182, "shirt": "#1f2f52", "hair": "#2b2118",
-        "name": "Elena Vasquez", "role": "Managing Director"}
+        "name": guided.MENTOR, "role": guided.MENTOR_ROLE}
 
 
 class Game:
     """One career, one world, loaded once and saved after anything that changes it."""
 
     def __init__(self) -> None:
+        # The guided case swaps in its own career and world and puts these back on the
+        # way out. The real campaign is never saved, renamed or archived while it is away.
+        self.practice = False
+        self.models_dir = None
+        self._main = None
         self._boot()
 
     def _boot(self) -> None:
@@ -140,6 +146,11 @@ class Game:
         if not confirmed:
             return {"ok": False, "msg": "Type RESET CONFIRM to start again.",
                     "state": self.state()}
+        if self.practice:
+            # In practice RESET means the practice case, and only that. The branch is
+            # here, ahead of everything below, because everything below archives the
+            # real campaign and the real workbooks.
+            return self.restart_practice()
         from datetime import datetime
         from drills.core import archive_models
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -156,6 +167,93 @@ class Game:
                     f"models/archive-{stamp}.")
         return {"ok": True, "archived": where, "workbooks": books,
                 "msg": msg, "state": self.state()}
+
+    # ---- the guided case
+    def enter_practice(self) -> dict:
+        """Put the real campaign to one side, untouched, and open the practice one.
+
+        Nothing is written to the real save on the way in or the way out: it was saved
+        after the last thing that changed it, and it is held in memory exactly as it was.
+        """
+        if self.practice:
+            return {"ok": False, "msg": "You are already in practice. GUIDE for the brief, "
+                                        "PRACTICE EXIT to go back.", "state": self.state()}
+        from career import model as _model
+        _model.acquire_lock(guided.practice_path())
+        world = guided.PracticeWorld(n_proc=N_PROCEDURAL)
+        c = guided.load_practice()
+        fresh = c is None
+        if fresh:
+            c = guided.new_practice(self.career.character.name)
+        else:
+            days = c.clock.catch_up(date.today())
+            if days:
+                world.catch_up(c, days)
+        world.mark_book(c)
+        guided.top_up(c)
+        c.save()
+        self._main = (self.world, self.career, self.current, self.caught_up)
+        self.world, self.career, self.current = world, c, guided.CASE_ID
+        self.caught_up, self.practice = [], True
+        self.models_dir = guided.practice_models_dir()
+        msg = (f"Practice. One name, Calderon Stores, with {guided.MENTOR} walking you "
+               f"through it. Your campaign is set aside untouched." if fresh else
+               "Back in practice, where you left it.")
+        return {"ok": True, "msg": msg, "state": self.state()}
+
+    def exit_practice(self) -> dict:
+        if not self.practice:
+            return {"ok": False, "msg": "You are not in practice. PRACTICE starts it.",
+                    "state": self.state()}
+        from career import model as _model
+        self.career.save()
+        _model.release_lock(guided.practice_path())
+        self.world, self.career, self.current, self.caught_up = self._main
+        self._main, self.practice, self.models_dir = None, False, None
+        return {"ok": True, "msg": "Back on the desk. Your campaign is as you left it.",
+                "state": self.state()}
+
+    def restart_practice(self) -> dict:
+        """Calderon again from the top. The finished practice run is kept, renamed."""
+        from datetime import datetime
+        from drills.core import archive_models
+        if not self.practice:
+            return {"ok": False, "msg": "You are not in practice.", "state": self.state()}
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        dest = Career.archive(guided.practice_path(), stamp)
+        archive_models(stamp, base=guided.practice_models_dir())
+        c = guided.new_practice(self.career.character.name)
+        self.world.mark_book(c)
+        c.save()
+        self.career, self.current, self.caught_up = c, guided.CASE_ID, []
+        return {"ok": True, "practice": True,
+                "msg": "Calderon again, from the top." + (
+                    f" The last run is kept as {dest.name}." if dest else ""),
+                "state": self.state()}
+
+    def _guide_before(self):
+        return guided.current(self.career) if self.practice else None
+
+    def _guide_after(self, before) -> str:
+        if not self.practice:
+            return ""
+        guided.top_up(self.career)
+        return guided.advanced(before, self.career)
+
+    def view(self, fn: str, case_id: str | None = None) -> dict:
+        """Render a screen, and in practice note that it was read."""
+        if case_id and case_id != self.current:
+            self.select(case_id)
+        before = self._guide_before()
+        out = TERM.render(self, fn, self.current)
+        if self.practice and not out.get("error") and not TERM.is_locked(out):
+            if guided.note_seen(self.career, fn):
+                self.career.save()
+            said = self._guide_after(before)
+            if said:
+                out["guide_msg"] = said
+                out = TERM.render(self, fn, self.current) | {"guide_msg": said}
+        return out
 
     # ---- views
     def state(self) -> dict:
@@ -190,6 +288,8 @@ class Game:
             "caught_up": self.caught_up, "screen": screen, "current": self.current,
             "market": self._market(),
             "ticker": self.ticker(), "stations": STATIONS, "npcs": NPCS, "boss": BOSS,
+            "practice": self.practice,
+            "guide": guided.strip(c) if self.practice else None,
         }
 
     def _market(self) -> dict | None:
@@ -235,16 +335,26 @@ class Game:
     # ---- changes
     def act(self, case_id: str, key: str) -> dict:
         s = self.world.case(case_id)
-        r = do(self.career, case_id, s.name, key, s.stage)
+        before = self._guide_before()
+        if self.practice:
+            r = guided.act(self.career, key)
+        else:
+            r = do(self.career, case_id, s.name, key, s.stage)
         if r.ok and key == "join_group":
             self.career.log.append(f"d{self.career.clock.world_day}: restricted on {case_id}")
+        said = self._guide_after(before)
         self.career.save()
         self.caught_up = []
-        return {"ok": r.ok, "headline": r.headline, "detail": r.detail,
+        return {"ok": r.ok, "headline": r.headline,
+                "detail": r.detail + (f"\n\n{said}" if said else ""),
                 "notes": r.notes, "approved": r.approved}
 
     def advance(self, days: int) -> dict:
+        before = self._guide_before()
         self.caught_up = self.world.advance(self.career, days)
+        said = self._guide_after(before)
+        if said:
+            self.caught_up = self.caught_up + [said]
         self.career.save()
         return {"caught_up": self.caught_up, "days": days}
 
@@ -253,6 +363,7 @@ class Game:
         c = self.career
         notes = roll_day(c, c.character.hours_per_day)
         self.caught_up = notes + self.world.catch_up(c, 1)
+        self._guide_after(None)
         c.save()
         return {"caught_up": self.caught_up}
 
@@ -357,7 +468,11 @@ class Game:
         return {"ok": ok, "msg": msg}
 
     def commit(self, case_id: str) -> dict:
+        before = self._guide_before()
         out = self.world.commit(self.career, case_id)
+        said = self._guide_after(before)
+        if said:
+            out["msg"] = out["msg"] + "  " + said
         self.career.save()
         return out
 
@@ -374,10 +489,12 @@ class Game:
         if d.why_not(s):
             return {"ok": False, "msg": d.why_not(s)}
         if action == "export":
-            p = xl_export(d, s)
-            return {"ok": True, "msg": f"Written to models/{p.name}. Build it in Excel, "
-                                       f"save it there, then GRADE {key}."}
-        r = xl_grade(d, s, path_for(s, d))
+            p = xl_export(d, s, self.models_dir)
+            where = "data/practice-models" if self.practice else "models"
+            return {"ok": True, "msg": f"Written to {where}/{s.id}/{p.name}. Build it in "
+                                       f"Excel, save it there, then GRADE {key}."}
+        before = self._guide_before()
+        r = xl_grade(d, s, path_for(s, d, self.models_dir))
         if r.error:
             return {"ok": False, "msg": r.error}
         c = self.career
@@ -394,6 +511,9 @@ class Game:
             if case_id not in c.covered:
                 c.covered.append(case_id)
             c.log.append(f"d{c.clock.world_day}: {case_id} passed the {key} drill")
+        said = self._guide_after(before)
+        if said:
+            notes = list(notes) + [said]
         c.save()
         self.last_marks[case_id] = [
             {"label": m.label, "ok": m.ok, "weight": m.weight, "detail": m.detail,
@@ -457,13 +577,18 @@ class Game:
                 return {"ok": False, "msg": "FULCRUM, EBITDA, EV, LME or VIEW."}
         except (ValueError, IndexError):
             return {"ok": False, "msg": "Could not read that. See MEMO for the form."}
+        before = self._guide_before()
         calls.day = c.clock.world_day
         c.calls[case_id] = calls.to_dict()
+        if self.practice:
+            guided.note_call(c, f)
+        said = self._guide_after(before)
         c.save()
         left = calls.missing()
         return {"ok": True, "msg": f"{f.upper()} noted." +
                 (f" Still to call: {', '.join(left)}." if left else
-                 " The memo is complete \u2014 take it to the committee.")}
+                 " The memo is complete \u2014 take it to the committee.")
+                + (f"  {said}" if said else "")}
 
     def select(self, case_id: str) -> None:
         self.current = case_id
@@ -537,9 +662,7 @@ class Handler(SimpleHTTPRequestHandler):
             if u.path == "/api/term":
                 fn = q.get("fn", ["SCRN"])[0]
                 cid = q.get("id", [GAME.current])[0] or GAME.current
-                if cid and cid != GAME.current:
-                    GAME.select(cid)
-                out = TERM.render(GAME, fn, GAME.current)
+                out = GAME.view(fn, cid)
                 out["fn"] = fn.upper()
                 out["fkeys"] = TERM.FKEYS
                 out["current"] = GAME.current
@@ -598,6 +721,13 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(GAME.exclude_comp(data["id"], int(data["n"])))
             if u.path == "/api/late":
                 return self._json(GAME.work_late())
+            if u.path == "/api/practice":
+                a = (data.get("action") or "enter").lower()
+                if a == "exit":
+                    return self._json(GAME.exit_practice())
+                if a == "restart":
+                    return self._json(GAME.restart_practice())
+                return self._json(GAME.enter_practice())
             if u.path == "/api/reset":
                 return self._json(GAME.reset(bool(data.get("confirmed"))))
             if u.path == "/api/login":

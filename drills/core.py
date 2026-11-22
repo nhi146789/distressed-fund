@@ -219,23 +219,24 @@ def grade(drill: Drill, s, path: Path) -> Result:
     return Result(drill.key, s.id, score, sum(m.weight for m in marks), marks)
 
 
-def folder_for(s) -> Path:
+def folder_for(s, base: Path | None = None) -> Path:
     """One folder per company. Six drills times fifty-four names is a flat directory
     nobody can read, and the workbooks for a name belong together the way the research
     on it does."""
-    d = MODELS_DIR / s.id
+    # `base` is the practice campaign's own folder; the real campaign passes nothing.
+    d = (base or MODELS_DIR) / s.id
     d.mkdir(parents=True, exist_ok=True)
     return d
 
 
-def path_for(s, drill: Drill) -> Path:
+def path_for(s, drill: Drill, base: Path | None = None) -> Path:
     # The file keeps the ticker in its name as well as its folder, because it leaves the
     # folder: it gets opened in Excel, attached to something, and found again in a
     # downloads pile where `fin.xlsx` means nothing.
-    return folder_for(s) / f"{s.id}_{drill.key}.xlsx"
+    return folder_for(s, base) / f"{s.id}_{drill.key}.xlsx"
 
 
-def archive_models(stamp: str) -> int:
+def archive_models(stamp: str, base: Path | None = None) -> int:
     """Move every exported and graded workbook into a datestamped folder.
 
     A reset that leaves these behind is not a reset. The grader reads whatever workbook
@@ -244,21 +245,22 @@ def archive_models(stamp: str) -> int:
     the research it stands in for, and cost none of the new campaign's hours. Moving
     them keeps the player's work and makes starting again mean something.
     """
-    if not MODELS_DIR.exists():
+    root = base or MODELS_DIR
+    if not root.exists():
         return 0
     # Workbooks live in a folder per company now, so the sweep goes one level deeper —
     # and skips previous archives, which are already set aside.
-    books = [b for b in sorted(MODELS_DIR.rglob("*.xlsx"))
-             if not any(part.startswith("archive-") for part in b.relative_to(MODELS_DIR).parts)]
+    books = [b for b in sorted(root.rglob("*.xlsx"))
+             if not any(part.startswith("archive-") for part in b.relative_to(root).parts)]
     if not books:
         return 0
-    dest = MODELS_DIR / f"archive-{stamp}"
+    dest = root / f"archive-{stamp}"
     for b in books:
-        target = dest / b.relative_to(MODELS_DIR)
+        target = dest / b.relative_to(root)
         target.parent.mkdir(parents=True, exist_ok=True)
         b.rename(target)
     # Leave no empty company folders behind.
-    for d in sorted(MODELS_DIR.iterdir(), reverse=True):
+    for d in sorted(root.iterdir(), reverse=True):
         if d.is_dir() and not d.name.startswith("archive-") and not any(d.iterdir()):
             d.rmdir()
     return len(books)
@@ -271,9 +273,9 @@ def archived_model_sets() -> list[Path]:
     return sorted((p for p in MODELS_DIR.glob("archive-*") if p.is_dir()), reverse=True)
 
 
-def export(drill: Drill, s) -> Path:
+def export(drill: Drill, s, base: Path | None = None) -> Path:
     wb = drill.build(s)
     readme(wb, drill, s)
-    p = path_for(s, drill)
+    p = path_for(s, drill, base)
     wb.save(p)
     return p

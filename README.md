@@ -315,6 +315,21 @@ that work the harder way, in the tool the job uses.
 
 ---
 
+## The guided case
+
+New to the process, or to the game? Type **`PRACTICE`**. It opens a separate campaign: Calderon
+Stores on its own, with Elena Vasquez, the MD, walking you through Gatto's seven steps in order.
+At each step she tells you which screen to open, what to look for and what a good answer looks
+like; her prompt sits at the top of every screen, and **`GUIDE`** has the full brief. You do the
+work and make the calls yourself, and the committee and the resolution mark them exactly as they
+would on the desk. She will not tell you the answer before you commit. Once the case resolves,
+`GUIDE` goes through what each step should have found.
+
+No other names arrive and the hours are always enough. **`PRACTICE EXIT`** returns you to your
+own campaign exactly as you left it: practice saves to `data/practice.json` and its workbooks to
+`data/practice-models/`, and never touches `career.json` or `models/`. **`PRACTICE RESTART`**, or
+`RESET CONFIRM` while in practice, runs Calderon again.
+
 ## Starting again
 
 Type **`RESET`**. It shows you what the campaign currently holds and does nothing else.

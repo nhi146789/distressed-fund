@@ -808,6 +808,7 @@ HELP_GROUPS = [
     ("DIGGING IN", ["QTR", "SEG", "COV", "MAT", "WF", "XL"]),
     ("ACTING", ["ACT", "TRAD", "PORT"]),
     ("HOW YOU ARE DOING", ["PERF", "CAL", "DBRF", "EDU"]),
+    ("PRACTICE", ["GUIDE"]),
     ("HOUSEKEEPING", ["HELP", "RESET"]),
 ]
 
@@ -844,6 +845,8 @@ def scr_help(g, s=None):
               "CALD CAP      load that name and go to its capital structure",
               "CAP           this function for the name already loaded",
               "SCRN          back to the list of names",
+              "PRACTICE      the guided case: Calderon, with the MD coaching each step",
+              "PRACTICE EXIT back to your own campaign, untouched",
               "B 1 5         on TRAD: buy $5M of line 1",
               "S 1 5         on TRAD: sell or short $5M of line 1",
               "COMMIT        close trading and start the resolution clock",
@@ -859,8 +862,14 @@ def scr_help(g, s=None):
     ]}
 
 
+def is_locked(out: dict) -> bool:
+    """A gated screen shown to someone who has not done the work. The guided case does
+    not count a locked screen as read."""
+    return bool(out.get("locked"))
+
+
 def _locked(fn, s, why):
-    return {"title": f"{s.id} {fn}", "sub": s.name, "blocks": [
+    return {"title": f"{s.id} {fn}", "sub": s.name, "locked": True, "blocks": [
         head("NOT YOUR WORK YET"), text([why]),
         note("The terminal shows what you have earned the right to see. Everything here is "
              "available; none of it is free."),
@@ -2059,7 +2068,7 @@ def scr_xl(g, s):
     rows = []
     for i, (key, d) in enumerate(DRILLS.items(), 1):
         rec = done.get(key, {})
-        p = path_for(s, d)
+        p = path_for(s, d, getattr(g, "models_dir", None))
         if d.why_not(s):
             status, cl = "does not apply", "m"
         elif rec.get("passed"):
@@ -2424,6 +2433,16 @@ def _cov_answer(schedules, sch0, ahead, ca):
 
 def scr_reset(g, s=None):
     """What a reset would cost, stated before it happens rather than after."""
+    if getattr(g, "practice", False):
+        return {"title": "RESET \u00b7 PRACTICE", "sub": g.career.character.name, "blocks": [
+            head("IN PRACTICE, RESET MEANS THE PRACTICE CASE"),
+            text(["RESET CONFIRM starts Calderon again from the first step. The run you are "
+                  "on is renamed with today's date beside practice.json, and its workbooks "
+                  "move to a dated folder inside data/practice-models.",
+                  "Your own campaign is not touched by anything here. To reset that, "
+                  "PRACTICE EXIT first."]),
+            note("Type RESET CONFIRM to start the guided case again."),
+        ]}
     from career.model import Career
     from drills.core import MODELS_DIR, archived_model_sets
     c = g.career
@@ -2591,8 +2610,128 @@ def scr_week(g, s=None):
 
 
 
+# ------------------------------------------------------------- the guided case
+def guide_block(g) -> dict:
+    """The MD's one-line prompt, at the top of every screen in practice."""
+    from career import guided
+    return {"type": "guide", **guided.strip(g.career)}
+
+
+def _guide_intro(g):
+    """GUIDE outside practice: what the guided case is and how to start it."""
+    from career import guided
+    return {"title": "GUIDE \u00b7 THE GUIDED CASE", "sub": "practice, on a separate save",
+            "blocks": [
+        head("ONE NAME, START TO FINISH, WITH THE MD"),
+        text([f"The guided case is Calderon Stores on its own, with {guided.MENTOR} walking "
+              "you through Gatto's seven steps in order. At each step she says which screen "
+              "to open, what to look for, and what a good answer looks like. You do the "
+              "work and make the calls; the committee and the resolution mark them exactly "
+              "as they would on the desk.",
+              "It is a separate campaign on a separate save. No other names arrive and the "
+              "hours are always enough for the next piece of work. Your own campaign, its "
+              "save and its workbooks are not read, written, renamed or archived by "
+              "anything in practice."]),
+        table([col("#", "l", 6), col("STEP", "l", 52), col("SOURCE", "l", 60)],
+              [[[st.number or "\u00b7", "k"], [st.title, "w"], [st.gatto[:60], "m"]]
+               for st in guided.SCRIPT]),
+        note("Type PRACTICE to start or resume it. PRACTICE EXIT brings you back here."),
+    ]}
+
+
+def scr_guide(g, s=None):
+    """The full brief for the step you are on, and the committee's read so far."""
+    from career import guided
+    if not getattr(g, "practice", False):
+        return _guide_intro(g)
+    c = g.career
+    st = guided.current(c)
+    pos = guided.position(c)
+    rows = []
+    for i, x in enumerate(guided.SCRIPT):
+        state, cl = (("DONE", "g") if guided.done(c, x) else
+                     (("NOW", "k") if x is st else ("", "m")))
+        rows.append([[x.number or "\u00b7", "k" if x is st else "m"],
+                     [x.title[:50], "w" if x is st else ("" if state else "m")],
+                     [state, cl], [x.gatto[:58], "m"]])
+    blocks = [guide_block(g),
+              tabs("GUIDE", [("This step", _guide_step(g, st)),
+                             ("The whole case", [
+                                 table([col("#", "l", 6), col("STEP", "l", 51),
+                                        col("", "l", 6), col("SOURCE", "l", 59)], rows),
+                                 note("A step is done when its work is done: the research "
+                                      "unlocked, the screen opened, the call on the memo. "
+                                      "Doing one early is fine; it is ticked when you get "
+                                      "there.")])])]
+    # Before the outcome, the committee's coherence read; after it, the marking replaces it.
+    if guided.resolved(c):
+        blocks += _guide_debrief(g)
+    else:
+        blocks += _guide_committee(g)
+    sub = (f"step {pos + 1} of {len(guided.SCRIPT)} \u00b7 Calderon Stores \u00b7 practice"
+           if st else "the case is walked \u00b7 practice")
+    return {"title": f"GUIDE \u00b7 {guided.MENTOR.upper()}", "sub": sub, "blocks": blocks}
+
+
+def _guide_step(g, st):
+    from career import guided
+    if st is None:
+        return [text(["That is the whole process, once. On the desk you will do it with fifty "
+                      "names and eight hours a day, and nobody will tell you which step comes "
+                      "next.", "PRACTICE EXIT returns you to your campaign. RESET CONFIRM, "
+                      "here, runs Calderon again."])]
+    label = f"STEP {st.number} \u00b7 {st.title.upper()}" if st.number else st.title.upper()
+    todo = [t for t in st.needs if not guided.met(g.career, t)]
+    out = [head(label), text([st.brief])]
+    if st.opens:
+        # Amber: still to open. Green: opened. Blue: worth opening, not required.
+        out += [head("OPEN"), chips([chip(fn, "k" if f"seen:{fn}" in todo else
+                                          ("g" if f"seen:{fn}" in st.needs else "b"),
+                                          strong=f"seen:{fn}" in todo) for fn in st.opens])]
+    out += [head("DO"), text(["\u00b7 " + x for x in st.commands]),
+            head("LOOK FOR"), text(["\u00b7 " + x for x in st.look_for]),
+            head("A GOOD ANSWER"), text([st.good]),
+            note(f"Gatto, The Credit Investor's Handbook, {st.gatto}.")]
+    return out
+
+
+def _guide_committee(g):
+    """`judgement.review`, the committee's own check, on the memo as it stands."""
+    from career import guided
+    findings, quality = guided.committee_view(g.career)
+    if not findings:
+        return []
+    rows = [[["HOLDS" if f.ok else ("\u2014" if f.ok is None else "ARGUES"),
+              "g" if f.ok else ("m" if f.ok is None else "r")],
+             [f.label, "w"], [f.detail[:90], "m"]] for f in findings]
+    return [rule(), head(f"THE COMMITTEE'S READ SO FAR  \u2014  {quality:.0%} coherent"),
+            table([col("", "l", 8), col("CHECK", "l", 42), col("", "l", 90)], rows),
+            note("This is the committee's own check, not hers: whether your calls agree with "
+                 "each other and with the work you have done. It cannot know the answer "
+                 "yet, and neither can she. Below 40% they send the memo back.")]
+
+
+def _guide_debrief(g):
+    from career import guided
+    from situations.library import get_case
+    c = g.career
+    facts = guided.debrief_facts(c)
+    out = [rule(), head("THE ANSWER"), kv([[k, [v, "w"]] for k, v in facts], cols=1)]
+    out += _verdict_blocks(g, get_case(guided.CASE_ID))
+    out += [rule(), head("WHAT EACH STEP SHOULD HAVE FOUND")]
+    for st in guided.SCRIPT:
+        if st.debrief:
+            out += [text([(f"Step {st.number}, " if st.number else "") + st.title + ". "
+                          + st.debrief])]
+    out += [note("DBRF has the full story of the resolution and the lesson. The point of "
+                 "Calderon in one line: the financial work said the loan was covered, and "
+                 "the document said who was allowed to take the cover away.")]
+    return out
+
+
 SCREENS = {
     "SCRN": (scr_scrn, "The names being shown today", False),
+    "GUIDE":(scr_guide,"The guided case: what to do next, and why", False),
     "STEPS":(scr_steps,"The seven-step process and what is open", True),
     "SU":   (scr_su,   "Step 1 \u00b7 Sources and uses", True),
     "QA":   (scr_qa,   "Step 2 \u00b7 Qualitative analysis, the eight risks", True),
@@ -2641,5 +2780,11 @@ def render(g, fn: str, case_id: str | None):
     if needs_case:
         if not case_id:
             return {"error": "No name loaded. Type a ticker first, or go to SCRN."}
-        return func(g, g.world.case(case_id))
-    return func(g, None)
+        out = func(g, g.world.case(case_id))
+    else:
+        out = func(g, None)
+    # In practice the MD's prompt sits on top of every screen, so the next step is never
+    # more than a glance away. GUIDE carries its own.
+    if getattr(g, "practice", False) and fn != "GUIDE" and "blocks" in out:
+        out = dict(out, blocks=[guide_block(g)] + list(out["blocks"]))
+    return out

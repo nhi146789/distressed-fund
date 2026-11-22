@@ -1,0 +1,696 @@
+"""The guided case: one name, the seven steps in order, and the MD at your shoulder.
+
+The main campaign drops a new analyst into fifty-four names under an eight-hour day, and
+that is the job. It is a poor first contact with the process. This is the on-ramp: a
+separate practice campaign on Calderon Stores alone, in which Elena Vasquez says at each
+step what to open, what to look for and what a good answer looks like, and then lets you
+do it.
+
+Four rules, each one tested in `tests/test_guided.py`:
+
+1. **A separate save.** `data/practice.json` with its own lock, and workbooks in
+   `data/practice-models/`. Nothing here reads, writes, renames or archives the real
+   campaign or anything in `models/`. `PracticeCareer.save` refuses the main path outright.
+2. **One name, and the hours are never the constraint.** No deal flow, no other names, no
+   solicitation. Every gate is still there; `top_up` only guarantees the day always holds
+   the next piece of work. Standing still decides whether counsel returns your call.
+3. **The script is data.** `SCRIPT` below is the whole of the coaching; screens read it.
+   Progress is read from the save — what you have unlocked, the calls on the memo, the
+   committee, the book — and never from a counter the coaching keeps for itself. The
+   only thing it records is which screens you have opened, because reading a screen is
+   the work of a reading step and there is nothing else that would show it.
+4. **Teach what to look for, never what the answer is.** Every line a player can see
+   before committing is checked against Calderon's resolution. The `debrief` lines say
+   what each step should have found, and they are shown only once the case has resolved.
+   Feedback on the calls is the committee's own `judgement.review` before the outcome and
+   `judgement.mark` after it. There is no second grader here.
+
+Chapter and page citations are to Michael Gatto, *The Credit Investor's Handbook*
+(Wiley, 2024), page numbers as the PDF numbers them; see `tools/gatto.py`.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from career.model import Career
+from career.world import Listing, World
+
+CASE_ID = "CALD"
+MENTOR = "Elena Vasquez"
+MENTOR_ROLE = "Managing Director"
+
+
+# --------------------------------------------------------------------------- where it lives
+def practice_path() -> Path:
+    """`practice.json` beside the real save. Resolved at call time, so the test sandbox,
+    which redirects `career.model.SAVE_PATH`, redirects this with it."""
+    from career import model
+    return model.SAVE_PATH.with_name("practice.json")
+
+
+def practice_models_dir() -> Path:
+    """Practice workbooks, kept out of `models/` so a reset of either campaign cannot
+    touch the other's, and a practice model can never grade in the real one."""
+    from career import model
+    return model.SAVE_PATH.parent / "practice-models"
+
+
+class PracticeSaveRefused(RuntimeError):
+    """A practice campaign was asked to write over the real one."""
+
+
+@dataclass
+class PracticeCareer(Career):
+    """A `Career` that saves to the practice file and carries the guide's one record."""
+    guide: dict[str, Any] = field(default_factory=lambda: {"seen": [], "called": []})
+
+    def save(self, path: Path | None = None) -> Path:
+        from career import model
+        path = Path(path) if path else practice_path()
+        if path.resolve() == Path(model.SAVE_PATH).resolve():
+            raise PracticeSaveRefused(
+                f"The practice campaign will not write to {path.name}: that is the real "
+                f"campaign. Practice saves to {practice_path().name}.")
+        return Career.save(self, path)
+
+    def to_dict(self) -> dict[str, Any]:
+        d = Career.to_dict(self)
+        d["practice"] = True
+        d["guide"] = {"seen": list(self.guide.get("seen", [])),
+                      "called": list(self.guide.get("called", []))}
+        return d
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "PracticeCareer":
+        c = super().from_dict(d)
+        g = d.get("guide") or {}
+        c.guide = {"seen": list(g.get("seen", [])), "called": list(g.get("called", []))}
+        return c
+
+
+class PracticeWorld(World):
+    """Calderon and nothing else. The macro cycle still runs, because the mark is the
+    mark everywhere; there is simply no other name to arrive."""
+
+    def schedule(self) -> tuple[Listing, ...]:
+        return (Listing(CASE_ID, 0, True),)
+
+    def open_campaign(self, c: Career) -> None:
+        s = self.case(CASE_ID)
+        c.post("system", MENTOR, "Practice: one name, start to finish",
+               f"This is not the desk. It is one name, {s.name}, and I will walk you through "
+               "it the way I would walk a new analyst through their first credit.\n\n"
+               "We take Gatto's seven steps in order. At each one I will tell you which "
+               "screen to open, what to look for, and what a good answer looks like. Then "
+               "you do the work and make the call yourself. I will not tell you the answer; "
+               "the case tells you that when it resolves, and then we go through it "
+               "together.\n\n"
+               "Hours are not the constraint here: you will always have enough for the next "
+               "piece of work. On the real desk they are the whole game.\n\n"
+               "Type GUIDE at any point for the full brief on the step you are on. "
+               "PRACTICE EXIT takes you back to your own campaign, untouched.",
+               case_id=CASE_ID)
+        c.post("desk", "Trading desk", f"{s.name} — paper being shown",
+               f"{s.one_liner}\n\n{s.sector}. {s.stage}. As of {s.as_of}.", case_id=CASE_ID)
+
+
+def new_practice(name: str = "New analyst", today: date | None = None) -> PracticeCareer:
+    c = PracticeCareer()
+    c.character.name = name
+    c.clock.ensure_started(today or date.today())
+    PracticeWorld().open_campaign(c)
+    top_up(c)
+    return c
+
+
+def load_practice() -> PracticeCareer | None:
+    return PracticeCareer.load(practice_path())
+
+
+def top_up(c: Career) -> None:
+    """The day always holds the next piece of work, and the week never wears you out.
+
+    The longest action is four hours, so a full day is always enough. The week's hours
+    are refunded rather than the allowance raised, so burnout, which is computed from
+    hours used, never accrues in practice. Gates are untouched: what you need first, and
+    the standing counsel asks for, are exactly what they are on the desk.
+    """
+    from career.week import HOURS_PER_DAY
+    c.week.hours_used = 0.0
+    c.week.burnout = 0.0
+    c.week.on_leave = False
+    c.week.penalty_hours = 0.0
+    c.clock.hours_left = max(c.clock.hours_left, HOURS_PER_DAY)
+
+
+def act(c: Career, key: str):
+    """Do one piece of work on Calderon, through the same `actions.do` the desk uses."""
+    from career.actions import do
+    from situations.library import get_case
+    s = get_case(CASE_ID)
+    top_up(c)
+    r = do(c, CASE_ID, s.name, key, s.stage)
+    top_up(c)
+    return r
+
+
+# --------------------------------------------------------------------------- the script
+@dataclass(frozen=True)
+class Step:
+    key: str
+    number: str                 # Gatto's step number, or "" outside the seven
+    title: str
+    gatto: str                  # chapter and pages, for the reader who wants the source
+    brief: str                  # what this step is for, in plain English
+    opens: tuple[str, ...]      # the screens to open, in order
+    commands: tuple[str, ...]   # what to type or press
+    look_for: tuple[str, ...]
+    good: str                   # what a good answer looks like
+    needs: tuple[str, ...]      # what must be true of the save for the step to be done
+    done: str                   # what she says when it is
+    debrief: str = ""           # what the step should have found; shown only after resolution
+
+
+SCRIPT: tuple[Step, ...] = (
+    Step(
+        key="screen", number="", title="Screen the name",
+        gatto="ch. 14, pp. 416-423 (what distressed investing is)",
+        brief=("Before any of the seven steps, decide whether the name is worth an hour. "
+               "Screening is half an hour: the one-page summary, the quotes and the dated "
+               "news. You are asking one question, which is whether the price is telling "
+               "you something you do not yet understand."),
+        opens=("ACT", "DES"),
+        commands=("ACT, then the number beside 'Screen the name'", "DES"),
+        look_for=("Where each piece of debt trades. A loan in the eighties and a bond in the "
+                  "forties on the same company is the market saying the loan is covered and "
+                  "the bond is not. Hold that thought; you will test it.",
+                  "The dated tape. Which items come from more than one source, and which "
+                  "come from one? A single-source story is a lead, not a fact.",
+                  "The stage: early stress. Nothing has defaulted. Ask what would have to "
+                  "happen for that to change."),
+        good=("A sentence you could say to me: what the company is, why its debt trades "
+              "where it does, and the one thing you would want to find out first."),
+        needs=("k:screened", "seen:DES"),
+        done=("Good. Now we do it properly, in the order the book does it."),
+        debrief=("The screen was right to price the bonds as impaired and wrong to price the "
+                 "loan as safe. Nothing on the one-page summary could tell you which, and "
+                 "that is the point of doing the work."),
+    ),
+    Step(
+        key="s1", number="1", title="Sources and Uses",
+        gatto="ch. 5, pp. 142-154 (the memo's sources and uses section at p. 152)",
+        brief=("Where did the money come from, and what was it spent on? For a company "
+               "whose debt is already trading the question becomes: why does this capital "
+               "structure exist, and who is selling it to you today?"),
+        opens=("FIL", "SU"),
+        commands=("ACT, then 'Read the filings'", "FIL", "SU"),
+        look_for=("The uses column. How much of the money went into the business, and how "
+                  "much went to refinancing and to the owner? A dividend to the sponsor "
+                  "tells you how it will behave when things go wrong.",
+                  "Who is selling now. Forced sellers — a CLO managing its CCC bucket, a "
+                  "fund meeting redemptions — are the ones you want across the table.",
+                  "The 10-K footnotes as well as the face of the statements. Read FIL first: "
+                  "it is public and costs nothing."),
+        good=("One paragraph: why the debt exists, whether the original deal looks sensible, "
+              "and who is on the other side of your trade and why."),
+        needs=("k:filings", "seen:SU"),
+        done=("That is the history. Next, whether this is a business worth lending to at "
+              "any price."),
+        debrief=("The 2021 refinancing paid the sponsor a dividend. A sponsor "
+                 "that has had its money back has little reason to protect lenders, and "
+                 "every reason to keep the brand for itself. That is a motive, and Step 6 "
+                 "showed it had the means."),
+    ),
+    Step(
+        key="s2", number="2", title="Qualitative Analysis",
+        gatto="ch. 6, pp. 155-186 (the eight business risks at pp. 157-172; management at p. 178)",
+        brief=("Before the numbers: is the problem the industry's or the company's? Gatto "
+               "scores eight business risks. A credit can survive a bad year in a good "
+               "business; it rarely survives a good year in a dying one."),
+        opens=("QA",),
+        commands=("ACT, then 'Work the industry'", "QA"),
+        look_for=("Which of the eight risks score highest, and whether they are structural "
+                  "(secular decline, competition) or cyclical (they come back).",
+                  "Management's record: what they promised before and what they delivered. "
+                  "A new hire from a competitor is a plan, not a result.",
+                  "What the most valuable thing the company owns actually is. For a "
+                  "retailer it is often not the stores."),
+        good=("A scorecard you can defend and one sentence on whether you would lend to "
+              "this business if it had no debt at all."),
+        needs=("k:industry", "seen:QA"),
+        done=("Hold on to what you said the most valuable asset was. It matters later."),
+        debrief=("Secular decline and competition scored highest: the national chains "
+                 "have been losing share to online marketplaces for years. The asset that "
+                 "mattered was the brand and "
+                 "the private-label IP, not the leases. Step 6 decided whose it was."),
+    ),
+    Step(
+        key="s3a", number="3(a)", title="Profitability",
+        gatto="ch. 7, pp. 187-223 (misleading expenses at p. 211)",
+        brief=("What does this business really earn? Management prints an adjusted EBITDA "
+               "with add-backs. Your job is to decide which of them you would defend in a "
+               "room, line by line. Every multiple you apply later is applied to this number."),
+        opens=("FA", "QTR"),
+        commands=("FA", "QTR", "CALL EBITDA <your number>"),
+        look_for=("Add-backs that recur every year. A 'one-off' that appears in all three "
+                  "years is a cost of doing business.",
+                  "Savings that have not happened yet. A run-rate saving is a promise.",
+                  "The quarters on QTR. Run-rate is like for like, never the fourth quarter "
+                  "times four."),
+        good=("An EBITDA you can walk from reported to your figure, line by line, with a "
+              "reason for every add-back you keep. The committee checks it sits inside the "
+              "band a careful analyst could argue for."),
+        needs=("k:filings", "seen:FA", "call:ebitda"),
+        done=("Noted. Every leverage figure and every valuation from here uses your number, "
+              "not theirs."),
+        debrief=("The transformation programme recurs and the sourcing savings are a promise; "
+                 "a careful analyst keeps little of either. The house view on the bridge is "
+                 "the defensible figure; management's total is the one that flatters."),
+    ),
+    Step(
+        key="s3b", number="3(b)", title="Cash Flow and Liquidity",
+        gatto="ch. 8, pp. 224-254 (the last word on liquidity at p. 252)",
+        brief=("Can the company pay its bills until the debt matures? Profit is an opinion; "
+               "cash is a fact. Liquidity is cash plus what the revolver will still lend you, "
+               "measured against what you burn."),
+        opens=("CF",),
+        commands=("CF",),
+        look_for=("Free cash flow after interest and capital spending, not before.",
+                  "Working capital. If receivables fell while sales held, ask whether they "
+                  "were collected or sold. Selling receivables turns a loan into an "
+                  "operating cash inflow.",
+                  "The revolver: drawn, available, and what the borrowing base allows."),
+        good=("A runway in months, and one sentence on whether the cash flow statement "
+              "is telling you the truth."),
+        needs=("k:filings", "seen:CF"),
+        done=("Now the debt itself, all of it, including what is not called debt."),
+        debrief=("Liquidity was not what broke. Cash and the undrawn ABL gave a long "
+                 "runway; the pressure was the 2028 maturities and the loan's springing "
+                 "maturity ahead of the notes. A drop-down is one way a company buys time, "
+                 "and it buys it at its lenders' expense."),
+    ),
+    Step(
+        key="s3c", number="3(c)", title="Capital Structure",
+        gatto="ch. 9, pp. 255-282 (the table at p. 260, ratios at p. 262, off-balance-sheet at p. 266)",
+        brief=("Who gets paid first, and how much debt sits ahead of you? Leverage is "
+               "cumulative: what matters is the multiple of EBITDA through the instrument "
+               "you own, counting everything ranked ahead of it."),
+        opens=("CAP", "MAT"),
+        commands=("ACT, then 'Map the capital structure'", "CAP", "MAT"),
+        look_for=("Leverage through each tranche, using your EBITDA from Step 3(a).",
+                  "Debt that is not called debt: leases, which Gatto capitalises at a "
+                  "multiple of rent, and receivables that have been sold.",
+                  "The maturity ladder on MAT. When is the first wall, and is anything "
+                  "springing ahead of it?",
+                  "What each tranche is secured on. A lien is only worth the assets it "
+                  "actually reaches."),
+        good=("Leverage through the loan and through the notes, the figure you would print "
+              "in a memo, with the debt-like items counted and said so."),
+        needs=("k:capstruct", "seen:CAP", "seen:MAT"),
+        done=("You know the claims. Next you decide what the business will earn, in the "
+              "case where things go badly."),
+        debrief=("On the reported figures the loan looked comfortably covered. The question "
+                 "the capital structure table cannot answer is which assets the liens "
+                 "reach, and on Calderon the most valuable one sat outside them."),
+    ),
+    Step(
+        key="s4", number="4", title="Forecasting",
+        gatto="ch. 10, pp. 283-318 (the downside case at p. 309)",
+        brief=("Your forecast, not management's. The base case is what you expect; the "
+               "downside is the one that matters to a lender, because it is the case in "
+               "which you have to be right."),
+        opens=("FCST",),
+        commands=("ACT, then 'Build the model'", "FCST"),
+        look_for=("In the downside, when does liquidity run out, and does it run out before "
+                  "the first maturity?",
+                  "Whether the company could refinance at today's prices, or whether the "
+                  "only way out is to restructure.",
+                  "How much of the base case depends on management's savings arriving."),
+        good=("Base and downside leverage and liquidity for each year, and one sentence on "
+              "what would have to go wrong for you to lose money."),
+        needs=("k:model", "seen:FCST"),
+        done=("Now what the whole business is worth, which decides who is covered."),
+        debrief=("A forecast models the business. Whatever your downside said, it could not "
+                 "see where the assets were allowed to go, and that is where the loss came "
+                 "from: the uncomfortable half of Calderon's lesson."),
+    ),
+    Step(
+        key="s5", number="5", title="Corporate Valuation",
+        gatto="ch. 11, pp. 319-336 (comps at p. 321, precedents at p. 324, liquidation at p. 330)",
+        brief=("What is the whole enterprise worth, and so where does value run out? Value "
+               "the business, then pour it down the capital structure. The tranche where it "
+               "runs out is the fulcrum: the one that is partly covered and will own the "
+               "company if it restructures."),
+        opens=("VAL", "WF"),
+        commands=("ACT, then 'Pull comparables'", "VAL", "EX <n> to drop a comparable that "
+                  "does not belong", "WF", "CALL EV <low> <high> <confidence>",
+                  "CALL FULCRUM <line>"),
+        look_for=("The note under each comparable. At least one is not a fair comparison; "
+                  "throw it out with EX and watch the field move.",
+                  "A precedent struck at the top of a cycle. It tells you what a buyer paid "
+                  "then, not what one would pay now.",
+                  "Apply the multiple to your EBITDA, not management's.",
+                  "On WF, slide the value and find where the money runs out."),
+        good=("A range whose width matches the confidence you put on it (at 80% the "
+              "committee allows about twice as wide at the top as at the bottom), and a "
+              "fulcrum that your own midpoint actually produces. The committee checks both."),
+        needs=("k:comps", "seen:VAL", "call:ev", "call:fulcrum"),
+        done=("That is your view of the pie. Now find out who is allowed to take slices "
+              "of it. On some credits this next step changes everything you have just done."),
+        debrief=("Before the transaction the enterprise covered the loan. After the brand "
+                 "left the collateral pool, the value the legacy lenders could reach fell "
+                 "below their claim, and the loan became the fulcrum. A valuation of the "
+                 "whole business can be right and still miss this: what a lender owns is "
+                 "the value its lien keeps."),
+    ),
+    Step(
+        key="s6", number="6", title="Structuring and Documentation",
+        gatto=("ch. 12, pp. 337-365 (collateral at p. 348, covenants at p. 349, amendments at "
+               "p. 358); ch. 18, pp. 498-513 (asset-stripping at p. 499, uptiering at p. 502)"),
+        brief=("What can the company, or a majority of your fellow lenders, do to you without "
+               "asking? Your waterfall says how big the pie is. The credit agreement says "
+               "who may take a slice of it before you are paid. This is the step most "
+               "analysts skip, and the one this case was built to teach."),
+        opens=("DOCS", "COV"),
+        commands=("ACT, then 'Read the credit agreement' (counsel will not take your call "
+                  "at your standing; read it yourself)", "DOCS", "COV",
+                  "CALL LME <structures>, or CALL LME NONE"),
+        look_for=("Where the valuable assets sit. Inside the guarantor group, or in a "
+                  "subsidiary that is not a loan party?",
+                  "Whether value can move out: can a restricted subsidiary invest onward into "
+                  "an unrestricted one, and is that basket capped? Is there a J.Crew blocker?",
+                  "Whether subordination is a sacred right, or something a bare majority "
+                  "can amend away.",
+                  "The repurchase exception, word for word. 'Open market purchase' was read "
+                  "narrowly in Serta; 'at any time' was upheld in Mitel.",
+                  "Whether secured intercompany debt is capped."),
+        good=("Every structure the document permits, not only the one you think most likely, "
+              "and each resting on a clause you could quote from DOCS. If the document lets "
+              "value leave the collateral, your Step 5 coverage is no longer your coverage, "
+              "and your view should say so."),
+        needs=("k:docs", "seen:DOCS", "call:lme"),
+        done=("Now put it together. If what you just read changes your view, change it; that "
+              "is what the step is for."),
+        debrief=("This was the case. The brand sat in a restricted subsidiary that was not a "
+                 "guarantor, the investment baskets let it pass to a newly designated "
+                 "unrestricted subsidiary, and nothing in the document blocked that. The drop-down needed no lender vote, so a "
+                 "cooperation agreement could not have stopped it. The repurchase language "
+                 "then allowed the exchange to be offered to the group alone. Everything "
+                 "was disclosed and readable before the trade."),
+    ),
+    Step(
+        key="s7", number="7", title="Investment Recommendation and Credit Committee Memo",
+        gatto="ch. 13, pp. 366-414",
+        brief=("Write it down and defend it. The committee cannot know the answer yet, so it "
+               "judges what it can: whether your memo argues with itself, and whether your "
+               "conviction is supported by the work you did."),
+        opens=("MEMO",),
+        commands=("CALL VIEW long|short|pass <conviction 1-5>", "MEMO",
+                  "ACT, then 'Write the memo'", "ACT, then 'Take it to the investment "
+                  "committee'"),
+        look_for=("The readout on MEMO. A red card means two of your calls disagree. Fix it "
+                  "before the committee sees it.",
+                  "Whether your view survives Step 6. A long thesis built on coverage the "
+                  "document does not protect is not a thesis.",
+                  "Conviction: the committee caps it by how much of the work you have done."),
+        good=("A memo in which the EBITDA, the range, the fulcrum and the liability "
+              "management view agree with each other, and the view follows from them. The "
+              "committee approves a size; how much tells you how coherent it was."),
+        needs=("call:view", "k:memo", "ic"),
+        done=("Approved. The size is yours to use, or not."),
+        debrief=("A coherent memo could be long or short here. The one that lost money was "
+                 "long the loan on the strength of Steps 3 to 5, with Step 6 skipped or "
+                 "read and ignored."),
+    ),
+    Step(
+        key="trade", number="", title="Trade, then commit",
+        gatto="ch. 19, pp. 514-572 (fundamental value plays at p. 529); IRR and MOIC, ch. 3, pp. 109-111",
+        brief=("Put the view on, at the size the committee gave you, or decide not to. Then "
+               "commit: trading in the name closes and the resolution clock starts. This is "
+               "the one thing that completes without you, because you already decided it."),
+        opens=("TRAD",),
+        commands=("TRAD", "B <line> <$M> to buy, S <line> <$M> to sell or short", "COMMIT"),
+        look_for=("The price you pay is the ask, and the mark is what the book is worth now. "
+                  "The spread is a cost.",
+                  "A long earns its coupon while you hold it; a short pays it, plus borrow.",
+                  "Size within what was approved. A pass is a legitimate view: commit anyway, "
+                  "so your calls can be marked."),
+        good=("A position that matches your memo, or none if your view was pass, and then "
+              "COMMIT."),
+        needs=("committed",),
+        done=("Committed. Now we wait for the answer."),
+        debrief=("Excluded lenders, which is what a new account outside the group is, "
+                 "recovered less than the group on the same loan. Standing decides whether "
+                 "you are in the room; it never decides what the room is worth."),
+    ),
+    Step(
+        key="resolve", number="", title="Wait for the answer",
+        gatto="ch. 15, pp. 424-442 (how long these take)",
+        brief=("Situations take months. Run the world forward until it resolves. Nothing "
+               "else is asked of you."),
+        opens=(),
+        commands=("ADV 30, repeated until it resolves",),
+        look_for=("The tape on NEWS as the weeks pass. You will see the situation develop "
+                  "and you can no longer trade it, which is the discipline of committing.",),
+        good="Patience. The answer arrives in your messages.",
+        needs=("resolved",),
+        done=("It has resolved. Open DBRF and we will go through it."),
+    ),
+    Step(
+        key="debrief", number="", title="The debrief",
+        gatto="ch. 18, pp. 498-513",
+        brief=("Now everything can be said. DBRF shows what happened and what you made or "
+               "lost; your calls have been marked against the answer. Below, step by step, "
+               "is what each piece of work should have found."),
+        opens=("DBRF",),
+        commands=("DBRF", "PERF", "PRACTICE EXIT to return to your campaign"),
+        look_for=("Which of your calls were wrong, and whether you were wrong for a reason "
+                  "you could have found before the trade.",),
+        good="Knowing which step you would do differently on the desk.",
+        needs=("seen:DBRF",),
+        done=("That is the whole process, once. On the desk you will do it with fifty names "
+              "and eight hours a day. PRACTICE EXIT when you are ready."),
+    ),
+)
+
+BY_KEY = {s.key: s for s in SCRIPT}
+
+
+# --------------------------------------------------------------------------- progress
+def _calls(c: Career):
+    from career.judgement import Calls
+    return Calls.from_dict(c.calls.get(CASE_ID))
+
+
+def met(c: Career, token: str) -> bool:
+    """One requirement, read from the save."""
+    kind, _, arg = token.partition(":")
+    if kind == "k":
+        return c.knowledge.has(CASE_ID, arg)
+    if kind == "seen":
+        return arg in _guide(c).get("seen", [])
+    if kind == "call":
+        calls = _calls(c)
+        if arg == "ebitda":
+            return calls.ebitda is not None
+        if arg == "ev":
+            return calls.ev_low is not None and calls.ev_high is not None
+        if arg == "fulcrum":
+            return calls.fulcrum is not None
+        if arg == "view":
+            return calls.direction is not None and calls.conviction is not None
+        if arg == "lme":
+            # `Calls.lme` is an empty list both before the call and after CALL LME NONE,
+            # so the save cannot tell them apart. The guide notes that the call was made.
+            return "lme" in _guide(c).get("called", [])
+    if token == "ic":
+        return CASE_ID in c.ic_approved
+    if token == "committed":
+        return bool(c.book.committed.get(CASE_ID)) or CASE_ID in c.book.closed
+    if token == "resolved":
+        return CASE_ID in c.book.closed
+    raise ValueError(f"unknown requirement {token!r}")
+
+
+def done(c: Career, step: Step) -> bool:
+    return all(met(c, t) for t in step.needs)
+
+
+def current(c: Career) -> Step | None:
+    """The first step not yet done; None when the whole case has been walked."""
+    return next((s for s in SCRIPT if not done(c, s)), None)
+
+
+def position(c: Career) -> int:
+    st = current(c)
+    return len(SCRIPT) if st is None else SCRIPT.index(st)
+
+
+def resolved(c: Career) -> bool:
+    return CASE_ID in c.book.closed
+
+
+def committed(c: Career) -> bool:
+    return met(c, "committed")
+
+
+def _guide(c: Career) -> dict:
+    g = getattr(c, "guide", None)
+    if g is None:
+        g = {"seen": [], "called": []}
+        try:
+            c.guide = g
+        except AttributeError:
+            pass
+    return g
+
+
+def note_seen(c: Career, fn: str) -> bool:
+    """Record that a screen was opened, unlocked. True if this is new."""
+    fn = (fn or "").upper()
+    seen = _guide(c).setdefault("seen", [])
+    if fn in seen:
+        return False
+    seen.append(fn)
+    return True
+
+
+def note_call(c: Career, field_: str) -> None:
+    f = (field_ or "").lower()
+    called = _guide(c).setdefault("called", [])
+    if f and f not in called:
+        called.append(f)
+
+
+def advanced(before: Step | None, c: Career) -> str:
+    """What she says when a piece of work moved the guide on, or '' if it did not."""
+    after = current(c)
+    if before is None or after is before:
+        return ""
+    line = f"{MENTOR.split()[0]}: {before.done}"
+    if after is not None:
+        label = f"Step {after.number}: {after.title}" if after.number else after.title
+        line += f"  Next — {label}. Type GUIDE."
+    return line
+
+
+# --------------------------------------------------------------------------- what is shown
+def strip(c: Career) -> dict:
+    """The one-line prompt shown at the top of every screen in practice."""
+    st = current(c)
+    if st is None:
+        return {"who": MENTOR, "step": "DONE", "title": "The case is walked",
+                "line": "That is the whole process, once. PRACTICE EXIT returns you to your "
+                        "campaign; PRACTICE RESTART runs Calderon again.",
+                "next": "PRACTICE EXIT"}
+    todo = [t for t in st.needs if not met(c, t)]
+    return {"who": MENTOR,
+            "step": (f"STEP {st.number}" if st.number
+                     else f"{SCRIPT.index(st) + 1} OF {len(SCRIPT)}"),
+            "title": st.title, "line": _next_line(st, todo),
+            "next": next_command(c, st)}
+
+
+def _next_line(st: Step, todo: list[str]) -> str:
+    first = todo[0] if todo else ""
+    kind, _, arg = first.partition(":")
+    from career.actions import BY_KEY as A
+    if kind == "k":
+        a = A.get({"screened": "screen"}.get(arg, arg))
+        return (f"Do the work: on ACT, '{a.label}'." if a else st.brief)
+    if kind == "seen":
+        return f"Open {arg} and read it with the questions in GUIDE."
+    if kind == "call":
+        return {"ebitda": "Make the call: CALL EBITDA with the figure you would defend.",
+                "ev": "Make the call: CALL EV low high confidence.",
+                "fulcrum": "Make the call: CALL FULCRUM with the line your value breaks at.",
+                "lme": "Make the call: CALL LME with every structure the document permits, "
+                       "or NONE.",
+                "view": "Make the call: CALL VIEW long, short or pass, and a conviction."}[arg]
+    if first == "ic":
+        return "Take the memo to the committee: on ACT, 'Take it to the investment committee'."
+    if first == "committed":
+        return "Trade on TRAD if your view says so, then COMMIT."
+    if first == "resolved":
+        return "ADV 30 until it resolves."
+    return st.brief
+
+
+def next_command(c: Career, st: Step) -> str:
+    todo = [t for t in st.needs if not met(c, t)]
+    if not todo:
+        return "GUIDE"
+    kind, _, arg = todo[0].partition(":")
+    if kind == "seen":
+        return arg
+    if kind == "call":
+        return f"CALL {arg.upper()}"
+    if kind == "k" or todo[0] == "ic":
+        return "ACT"
+    return {"committed": "TRAD", "resolved": "ADV 30"}.get(todo[0], "GUIDE")
+
+
+def coaching_text(c: Career) -> list[str]:
+    """Every line of coaching a player can see in the save's present state.
+
+    The leak test reads this. Debrief lines are in it only once the case has resolved.
+    """
+    out: list[str] = []
+    s = strip(c)
+    out += [s["title"], s["line"], s["next"]]
+    for st in SCRIPT:
+        out += [st.title, st.gatto, st.brief, st.good, st.done, *st.opens, *st.commands,
+                *st.look_for]
+        if resolved(c):
+            out.append(st.debrief)
+    return [x for x in out if x]
+
+
+def committee_view(c: Career):
+    """The committee's own coherence check on the memo as it stands. Not a second grader:
+    it is `judgement.review`, the function the committee itself calls."""
+    from career.judgement import review
+    from situations.library import get_case
+    calls = _calls(c)
+    if not any([calls.ebitda is not None, calls.ev_low is not None,
+                calls.fulcrum is not None, calls.direction is not None]):
+        return [], None
+    return review(get_case(CASE_ID), calls, c.knowledge.has)
+
+
+def debrief_facts(c: Career) -> list[tuple[str, str]]:
+    """The answer, computed. Only ever called once the case has resolved."""
+    if not resolved(c):
+        return []
+    from analysis.metrics import addback_bridge
+    from analysis.scorecard import ebitda_band, fulcrum_truth, lme_truth
+    from situations.library import get_case
+    s = get_case(CASE_ID)
+    h = s.hidden
+    lo, hi = ebitda_band(CASE_ID)
+    br = addback_bridge(s.years[-1])
+    mgmt = float(br["Amount $M"].sum())
+    house = float(br["House view $M"].sum())
+    fid = fulcrum_truth(CASE_ID)
+    fname = next((t.name for t in s.tranches if t.id == fid), "nothing")
+    rows = [("EBITDA, management's", f"{mgmt:,.1f}"),
+            ("EBITDA, the house view", f"{house:,.1f}"),
+            ("Defensible band", f"{lo:,.0f}–{hi:,.0f}"),
+            ("Enterprise value at resolution", f"{h.ev_at_resolution:,.0f}"),
+            ("Fulcrum", fname),
+            ("Structures the document permitted", ", ".join(sorted(lme_truth(CASE_ID)))
+             or "none"),
+            ("Path", h.path_label)]
+    for t in s.tranches:
+        final = h.final_prices.get(t.id)
+        if final is None:
+            continue
+        line = f"{final:,.1f}"
+        if t.id in h.participated_bonus:
+            line += (f" in aggregate; {h.participated_bonus[t.id]:,.1f} in the group, "
+                     f"{h.excluded_penalty.get(t.id, final):,.1f} outside it")
+        rows.append((f"{t.name}, final", line))
+    return rows

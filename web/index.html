@@ -45,6 +45,13 @@
   .t-rule{border-top:1px solid #23262f;margin:12px 0}
   .t-text p{margin:0 0 .62em;max-width:74ch;color:#d6d8de;
             font:var(--pfs)/1.6 var(--prose);letter-spacing:.004em}
+  .t-guide{border:1px solid #4a3410;border-left:3px solid #ff9e2c;background:#17130c;
+           padding:8px 13px;margin:4px 0 12px;max-width:96ch}
+  .t-guide .gw{color:#ff9e2c;letter-spacing:.08em;font-size:calc(var(--tfs,13px) * .82)}
+  .t-guide .gw b{color:#e8e9ee;font-weight:600;letter-spacing:.04em}
+  .t-guide .gl{color:#d6d8de;margin-top:3px;font:var(--pfs)/1.55 var(--prose)}
+  .t-guide .gn{color:#8d8f99;font-size:calc(var(--tfs,13px) * .85);margin-top:4px}
+  .t-guide .gn span{color:#ff9e2c}
   .t-note{border-left:2px solid #4a3410;padding:7px 13px;margin:11px 0;
           color:#a9acb6;max-width:74ch;
           font:var(--pfs)/1.58 var(--prose);letter-spacing:.004em}
@@ -968,6 +975,10 @@ function renderBlocks(blocks){
     if(b.type==='head') out.push(`<div class="t-head">${esc(b.text)}</div>`);
     else if(b.type==='rule') out.push('<div class="t-rule"></div>');
     else if(b.type==='note') out.push(`<div class="t-note">${esc(b.text)}</div>`);
+    else if(b.type==='guide') out.push(`<div class="t-guide">`+
+        `<div class="gw">${esc((b.who||'').toUpperCase())} \u00b7 ${esc(b.step||'')} \u00b7 <b>${esc(b.title||'')}</b></div>`+
+        `<div class="gl">${esc(b.line||'')}</div>`+
+        `<div class="gn">Next: <span>${esc(b.next||'')}</span>  \u00b7  GUIDE for the full brief</div></div>`);
     else if(b.type==='text')
       out.push('<div class="t-text">'+b.lines.map(l=>`<p>${esc(l)}</p>`).join('')+'</div>');
     else if(b.type==='kv'){
@@ -1414,8 +1425,8 @@ function termPaint(){
   // A decision with a clock on it is the one thing allowed to interrupt the status bar.
   const dcn = S && S.decision
     ? `  \u00b7  ${S.decision.case} DECISION ${S.decision.left}D` : '';
-  $tbRight.textContent = (S ? `DAY ${S.day}  ${S.hours}H  ${S.rank.toUpperCase()}  `+
-                              `$${Math.round(S.capital)}M${dcn}` : '');
+  $tbRight.textContent = (S ? `${S.practice ? 'PRACTICE  ' : ''}DAY ${S.day}  ${S.hours}H  `+
+                              `${S.rank.toUpperCase()}  $${Math.round(S.capital)}M${dcn}` : '');
   $tbRight.style.color = (S && S.decision && S.decision.left <= 2) ? 'var(--r)'
                        : (S && S.decision ? 'var(--key)' : '');
   $fk.innerHTML = (d.fkeys||[]).map((k,i)=>
@@ -1437,6 +1448,7 @@ async function termGo(fn, id){
   if(id) q.set('id', id);
   TE.data = await (await jfetch('/api/term?'+q)).json();
   if(!TE.data.error){
+    if(TE.data.guide_msg) TE.msg = TE.data.guide_msg;
     TE.fn = TE.data.fn; TE.tickers = TE.data.tickers || [];
     TE.acts = TE.data.act_keys || []; TE.sel = 0;
     // A fold is open the first time its screen is opened and closed on every visit after.
@@ -1449,7 +1461,7 @@ async function termGo(fn, id){
   }
   S = await (await jfetch('/api/state')).json();
   termPaint(); TE.msg = '';
-  SND.screen();
+  if(TE.data && TE.data.guide_msg) SND.fill(); else SND.screen();
 }
 
 async function termCommand(raw){
@@ -1512,7 +1524,7 @@ async function termCommand(raw){
     S = r.state; await termGo(TE.fn);
     const said = (r.caught_up || []).join('; ');
     if(/resolved/.test(said)) /\$-/.test(said) ? SND.lose() : SND.win(); else SND.day();
-    TE.msg = `${n} day${n !== 1 ? 's' : ''} passed \u2014 ` + said + '.';
+    TE.msg = `${n} day${n !== 1 ? 's' : ''} passed \u2014 ` + said + (/\.$/.test(said) ? '' : '.');
     termPaint(); return;
   }
 
@@ -1527,9 +1539,24 @@ async function termCommand(raw){
         headers:{'Content-Type':'application/json'},
         body: JSON.stringify({confirmed: true})})).json();
     S = r.state; SND.boot();
+    if(r.practice){ await termGo('GUIDE'); TE.msg = r.msg; termPaint(); return; }
     // A new campaign has no employee name, so the terminal goes back to the sign-on.
     TE.phase = 'login'; TE.fn = 'SCRN'; TE.msg = r.msg;
     termLogin(); return;
+  }
+
+  // PRACTICE opens the guided case on its own save; PRACTICE EXIT puts the real
+  // campaign back exactly as it was; PRACTICE RESTART runs Calderon again.
+  if(parts[0]==='PRACTICE'){
+    const action = parts[1]==='EXIT' || parts[1]==='OFF' ? 'exit'
+                 : (parts[1]==='RESTART' ? 'restart' : 'enter');
+    const r = await (await jfetch('/api/practice', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({action})})).json();
+    if(r.state) S = r.state;
+    r.ok ? SND.commit() : SND.bump();
+    await termGo(action === 'exit' ? 'SCRN' : 'GUIDE', action === 'exit' ? null : 'CALD');
+    TE.msg = r.msg || r.error || ''; termPaint(); return;
   }
 
   if(parts[0]==='LATE'){

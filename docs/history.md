@@ -870,6 +870,81 @@ the case already prices at resolution. `test_the_ladder_is_the_market_convention
 rungs; mutated back to 200bp it fails nine tests, and printing one rung fewer on the offer
 fails the existing print test.
 
+### 1.1c-undecies The guided case: one name, the seven steps, and the MD (22 Nov 2026)
+
+*Why.* An evaluation of the game against the job found it rigorous and steep. The main
+campaign is the job as it is: fifty-four names, an eight-hour day, nobody saying which step
+comes next. That is the right test and a poor first lesson. A beginner meets triage, the
+week, the calendar, the committee and Gatto's process all at once, and learns mostly that
+there is too much.
+
+*What.* `PRACTICE` on the command line opens a second campaign: Calderon Stores alone, with
+Elena Vasquez, the MD in the corner office, coaching it. Each step says which screen to
+open, what to type, what to look for and what a good answer looks like, cited to Gatto's
+chapter and pages. A strip on top of every screen carries her one-line prompt; `GUIDE`
+carries the full brief, the whole case as a checklist, and the committee's read of the
+memo so far. When a piece of work finishes a step she says so and names the next one.
+After resolution `GUIDE` becomes the debrief: the answer computed from the engine, the
+calls marked, and what each step should have found on Calderon. `PRACTICE EXIT` puts the
+real campaign back; `PRACTICE RESTART` (or `RESET CONFIRM` inside practice) runs Calderon
+again and keeps the finished run, renamed.
+
+*Decisions, and why.*
+- **A separate save, not a flag on the real one.** `data/practice.json` with its own
+  `practice.lock`; workbooks in `data/practice-models/`, outside `models/`, so a practice
+  model can never grade in the real campaign and a reset of either cannot touch the other.
+  The paths are derived from `career.model.SAVE_PATH` at call time, so the test sandbox
+  redirects them with the real ones. `PracticeCareer.save` refuses the real path outright.
+  The server holds the real `Career` in memory while practice runs and puts the same object
+  back on exit: nothing is written to `career.json` on the way in or out. The `RESET`
+  branch for practice sits before everything in `Game.reset`, because everything after it
+  archives the real campaign. (`--reload` reboots into the real campaign; `PRACTICE`
+  resumes the practice one where it was.)
+- **Gates kept, hours refunded.** `PracticeWorld` schedules Calderon and nothing else, so
+  no deal flow arrives and no solicitation can (they need a holding in Halcyon). `top_up`
+  refills the day and zeroes the week's hours used, so burnout, computed from hours used,
+  never accrues. Nothing else changes: the filings still come before the memo, Standing
+  still decides whether counsel returns the call, and an Analyst is still outside the
+  group, so a long in the loan is paid the excluded price. That is the lesson, not a bug.
+- **The script is data, progress is state.** `career/guided.py` holds `SCRIPT`, thirteen
+  steps: screening, Gatto's nine (1, 2, 3(a), 3(b), 3(c), 4, 5, 6, 7), the trade and
+  commit, the wait, the debrief. Each declares what must be true of the save to be done:
+  `k:` a knowledge key, `call:` a call on the memo, `ic`, `committed`, `resolved`, and
+  `seen:` a screen opened unlocked. The guide records only two things of its own: screens
+  opened (reading is the work of a reading step and nothing else shows it; a locked screen
+  does not count) and that `CALL LME` was made, because `Calls.lme` is the same empty list
+  before the call and after `CALL LME NONE`. Doing a step early is fine; it is ticked when
+  the guide reaches it.
+- **Teach what to look for, never the answer.** The Step 6 coaching asks where the IP
+  sits, whether value can move to an unrestricted subsidiary, whether there is a blocker,
+  whether subordination is sacred and what the repurchase exception says; it never says
+  what Calderon's document answers. The test reads every coaching line a player can see at
+  every state of a full walk before `COMMIT` and fails on the path label, any resolution
+  price of ten or more, the resolution EV, the admin costs, or any six-word run shared with
+  the narrative, the lesson, the case's `teaches` list or the guide's own debrief lines. The
+  same probe must find the answer after resolution, or it proves nothing. It earned its
+  keep on the first run: a Step 6 question and the Step 6 debrief shared a phrase.
+- **No second grader.** Feedback before the outcome is `judgement.review`, the committee's
+  own coherence check, shown on `GUIDE`; at the committee it is the committee; after
+  resolution it is `judgement.mark` via the existing verdict. The test asserts the guide's
+  read is `review`'s output exactly.
+- **The debrief is computed where it can be.** Management's EBITDA and the house view come
+  from `addback_bridge`, the band from `ebitda_band`, the fulcrum and permitted structures
+  from `fulcrum_truth` and `lme_truth`, prices from the hidden resolution. The per-step
+  prose says what the work should have found and claims nothing the case data does not
+  show; the first draft said "no payment default was coming" of a company with notes due
+  in fifteen months and a springing maturity on the loan, and was corrected on reading.
+
+*Verified.* `tests/test_guided.py`, 23 tests. Twelve mutations, each caught in a throwaway
+copy: the save no longer refusing the real path; the save defaulting to it; `RESET` falling
+through to the real reset; practice drills exporting into `models/`; the debrief shown
+before resolution; a screen counting as read unopened; a locked screen counting as read;
+hours not topped up; the whole universe arriving; a stand-in grader; the strip not drawn;
+the LME call read from `Calls.lme`. A planted resolution EV in a Step 5 line is caught too.
+In the browser, on a spare port against a copy: the full walk through the command line,
+`PRACTICE EXIT`, `PRACTICE` resuming, `RESET CONFIRM` inside practice, and the copy's real
+save byte-identical throughout.
+
 ### 1.1c-ter The covenant over time
 
 A compliance table says the company passed on five dates. It cannot show the quarter the
@@ -1258,6 +1333,9 @@ or if the resolution path is not permitted by the documents you wrote.
   atomic, so no reader ever sees half a file.
 - DES, VAL and COV carrying every string they showed before the redesign, against a
   fixture frozen from the old code across six cases and thirty states.
+- The guided case never touching the real campaign: a full practice walk, a drill export, a
+  restart and a reset inside practice leave the real save and `models/` byte for byte as
+  they were; coaching before the commit never carries the resolution (§1.1c-undecies).
 - The suite never touching the player's own files: every file in `data/` and `models/`
   is fingerprinted at session start and the run fails if one changed.
 - Every printed price being the mark, not merely the mark appearing somewhere: CAP's
