@@ -201,8 +201,9 @@ def test_the_covenant_path_ties_to_the_schedule(s):
     g.career = type("K", (), {"knowledge": type("N", (), {
         "has": staticmethod(lambda *_a: True)})()})()
     out = T.scr_cov(g, s)
-    paths = [b for b in out["blocks"] if b["type"] == "covpath"]
-    tables = [b for b in out["blocks"] if b["type"] == "table"]
+    from tests.test_density import walk
+    paths = [b for b in walk(out["blocks"]) if b["type"] == "covpath"]
+    tables = [b for b in walk(out["blocks"]) if b["type"] == "table"]
     covs = [x for x in summary(s)
             if x.covenant.kind in ("maintenance", "springing") and x.covenant.key != "default"]
     if not covs:
@@ -232,7 +233,8 @@ def test_the_breach_marker_is_the_first_failing_test_date():
     g = _G()
     g.career = type("K", (), {"knowledge": type("N", (), {
         "has": staticmethod(lambda *_a: True)})()})()
-    p = next(b for b in T.scr_cov(g, s)["blocks"] if b["type"] == "covpath")
+    from tests.test_density import walk
+    p = next(b for b in walk(T.scr_cov(g, s)["blocks"]) if b["type"] == "covpath")
     cov = next(x.covenant for x in summary(s)
                if x.covenant.kind in ("maintenance", "springing"))
     ahead, path = projected_breach(s, cov, run_rate(s).h2_yoy / 100.0)

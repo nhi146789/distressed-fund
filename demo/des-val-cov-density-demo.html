@@ -1,0 +1,255 @@
+<title>DES VAL COV Redesign</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: the game's terminal shown twice — today and proposed — for three screens, with a
+   live height count and a check that every block of today's screen is placed somewhere.
+   Single-theme by choice: a mock of a dark trading terminal. */
+:root{
+  color-scheme: dark;
+  --bg:#07090f; --panel:#0c0f17; --line:#1e212a; --rule:#23262f;
+  --ink:#ecece8; --text:#d6d8de; --mute:#8f929d; --dim:#5d606b;
+  --acc:#ff9e2c; --accdim:#4a3410;
+  --g:#2ee07a; --a:#ffc24d; --r:#ff5b4d; --b:#5aa9ff;
+  --mono: ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --prose: ui-sans-serif,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+body{background:var(--bg);color:var(--text);font:13px/1.45 var(--mono);
+  padding-block:20px 48px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+header h1{font:700 15px/1.3 var(--mono);color:var(--acc);letter-spacing:.08em;margin:0;text-transform:uppercase}
+header p{font:14px/1.6 var(--prose);color:var(--mute);max-width:76ch;margin:6px 0 0}
+.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);flex-wrap:wrap}
+.seg button{background:transparent;color:var(--mute);border:0;font:12px var(--mono);letter-spacing:.09em;
+  text-transform:uppercase;padding:6px 12px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accdim);color:var(--acc);font-weight:700}
+.seg.screens button{font-size:13px;padding:6px 16px}
+button:focus-visible,summary:focus-visible{outline:1px solid var(--acc);outline-offset:2px}
+.meter{display:flex;gap:18px;flex-wrap:wrap;font-variant-numeric:tabular-nums;color:var(--mute);font-size:12px}
+.meter b{color:var(--ink)} .meter .good{color:var(--g)}
+.stage{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.stage.single{grid-template-columns:1fr}
+.col{min-width:0;display:flex;flex-direction:column;gap:6px}
+.col>.lbl{font-size:11px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+.term{background:#000;border:1px solid var(--line);padding:14px 16px;overflow:auto;max-height:80vh}
+.t-title{color:var(--acc);font-weight:700;letter-spacing:.07em}
+.t-sub{color:var(--mute);margin:2px 0 10px;font-family:var(--prose)}
+.t-head{color:var(--acc);letter-spacing:.1em;font-size:11px;margin:1.1em 0 .3em;border-bottom:1px solid #322714;padding-bottom:3px}
+.t-rule{border-top:1px solid var(--rule);margin:12px 0}
+.t-text p{margin:0 0 .62em;max-width:74ch;font:13.8px/1.6 var(--prose);color:var(--text)}
+.t-note{border-left:2px solid var(--accdim);padding:7px 13px;margin:11px 0;color:#a9acb6;max-width:74ch;font:13.8px/1.58 var(--prose)}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{color:var(--dim);font-weight:400;font-size:11px;letter-spacing:.08em;text-align:left;padding:3px 12px 3px 0;border-bottom:1px solid var(--rule);white-space:nowrap}
+th.r,td.r{text-align:right}
+td{padding:3px 12px 3px 0;vertical-align:top;white-space:nowrap}
+.kv{display:grid;gap:2px 24px}
+.kv div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dotted #1a1d26;padding:2px 0;min-width:0}
+.kv span:first-child{color:var(--mute);font-size:11px;letter-spacing:.06em}
+.kv span:last-child{text-align:right}
+.c-r{color:var(--r)}.c-g{color:var(--g)}.c-a{color:var(--a)}.c-b{color:var(--b)}.c-m{color:var(--mute)}.c-w{color:var(--ink)}.c-k{color:var(--acc)}
+.ro{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.roc{flex:1 1 15ch;min-width:15ch;background:var(--panel);border:1px solid var(--line);border-left-width:3px;padding:6px 10px 7px}
+.roc .l{color:#9296a1;font-size:10px;letter-spacing:.1em;text-transform:uppercase}
+.roc .v{font-size:16px;line-height:1.3}
+.roc .n{color:var(--mute);font:12px/1.4 var(--prose)}
+.roc.r{border-left-color:var(--r)}.roc.a{border-left-color:var(--a)}.roc.k{border-left-color:var(--acc)}.roc.g{border-left-color:var(--g)}.roc.m{border-left-color:#3a3d47}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 6px;border-bottom:1px solid var(--rule);padding-bottom:8px}
+.tabs button{background:transparent;color:var(--mute);border:1px solid #2a2e38;font:11px var(--mono);
+  letter-spacing:.09em;text-transform:uppercase;padding:3px 10px;cursor:pointer}
+.tabs button[aria-selected="true"]{color:var(--acc);border-color:var(--acc);font-weight:700}
+.tabs .k{color:var(--dim);margin-left:6px}
+details.why{margin:4px 0 4px}
+details.why summary{cursor:pointer;color:var(--dim);font-size:11px;letter-spacing:.08em;list-style:none}
+details.why summary::before{content:"\25B8  ";color:var(--acc)}
+details.why[open] summary::before{content:"\25BE  "}
+details.why summary::-webkit-details-marker{display:none}
+.plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.chg{background:var(--panel);border:1px solid var(--line);padding:10px 12px;font:13px/1.55 var(--prose);color:var(--mute)}
+.chg h3{margin:0 0 4px;font:700 11px var(--mono);letter-spacing:.1em;color:var(--acc);text-transform:uppercase}
+.chg.on{border-color:var(--acc)}
+.ok{color:var(--g)} .bad{color:var(--r)}
+svg{max-width:100%;height:auto;display:block}
+@media (max-width:900px){.stage{grid-template-columns:1fr}.plan{grid-template-columns:1fr}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>DES · VAL · COV · density redesign, a demo</h1>
+    <p>Calderon Stores, with every piece of research done, using the real screens from your game. Left is today. Right is the proposal: the answer first, teaching folded after the first read, and the rest in tabs. Nothing is cut; the counter checks that every block of today's screen has a place.</p>
+  </header>
+
+  <div class="controls">
+    <div class="seg screens" role="group" aria-label="Screen">
+      <button data-scr="DES" aria-pressed="true">DES</button>
+      <button data-scr="VAL" aria-pressed="false">VAL</button>
+      <button data-scr="COV" aria-pressed="false">COV</button>
+    </div>
+    <div class="seg" role="group" aria-label="Layout">
+      <button data-view="both" aria-pressed="true">Side by side</button>
+      <button data-view="today" aria-pressed="false">Today only</button>
+      <button data-view="new" aria-pressed="false">Proposed only</button>
+    </div>
+    <div class="seg" role="group" aria-label="Visit">
+      <button data-visit="first" aria-pressed="false">First visit</button>
+      <button data-visit="again" aria-pressed="true">Returning</button>
+    </div>
+  </div>
+  <div class="meter" id="meter"></div>
+
+  <div class="stage" id="stage">
+    <div class="col" id="col-today"><div class="lbl">Today · one long scroll</div><div class="term" id="today"></div></div>
+    <div class="col" id="col-new"><div class="lbl">Proposed · answer, then tabs</div><div class="term" id="new"></div></div>
+  </div>
+
+  <div class="plan" id="plan"></div>
+</div>
+
+<script>
+const ALL = {"DES": {"title": "CALD DES \u00b7 CALDERON STORES", "sub": "A home-goods chain with thinning margins, a big lease base and a term loan due in 18 months.", "blocks": [{"type": "kv", "rows": [["SECTOR", ["Specialty retail", "w"]], ["STAGE", ["Early stress", "a"]], ["AS OF", ["March 2027", "w"]], ["DIFFICULTY", ["\u2605\u2605", "k"]], ["CHEAPEST", ["41.0", "r"]], ["TRANCHES", ["2", "w"]]], "cols": 3}, {"type": "rule"}, {"type": "head", "text": "THE ONE PAGE"}, {"type": "kv", "rows": [["Cheapest paper", ["7.25% Senior Notes \u00b7 Senior unsecured", "w"]], ["Market", ["41.0 / 44.0", "r"]], ["Long-run recovery, senior unsecured", ["49%", "m"]], ["The market against that", ["-8 points", "a"]], ["Leverage through it, tranches only", ["4.4x", "a"]], ["Drawn revolver, ahead of all of it", ["95", "a"]], ["Gross / net, revolver included", ["5.3x / 5.0x", "a"]], ["Interest cover", ["2.38x", "g"]], ["Nearest maturity", ["7.25% Senior Notes, 15 months", "r"]], ["Liquidity", ["207 (52 cash, 155 undrawn)", ""]], ["Runway at this burn", ["16.6 quarters", "g"]], ["Financial maintenance test", ["covenant-lite", "m"]], ["Cost to cover this properly", ["18.0 hours \u00b7 2.2 days of a week that has five", "a"]]], "cols": 2}, {"type": "readout", "cards": [{"label": "AGENCY-STYLE RATING", "value": "B-", "c": "m", "note": "on reported EBITDA, not adjusted"}, {"label": "WHAT THAT PAYS", "value": "600bp", "c": "m", "note": "across the market this week \u00b7 normal"}, {"label": "THIS PAPER PAYS", "value": "no spread", "c": "a", "note": "it is priced to a recovery, not to a maturity"}], "title": "CHEAP AGAINST WHAT"}, {"type": "note", "text": "A rating is not a view, and this one is computed off the reported numbers rather than the ones you would defend \u2014 that gap is itself worth seeing. What the cohort buys you is the only thing a price alone cannot give: somewhere to stand. MACRO has the whole grid."}, {"type": "note", "text": "Two leverage figures because there are two answers. The first counts the tranches; the second adds the drawn revolver, which ranks ahead of every one of them. Leases and factored receivables are in neither, and on some names they are the difference between a credit that works and one that does not."}, {"type": "note", "text": "This is what half an hour buys: public prices, figures from the filing and a published benchmark, assembled. It is not an answer. Whether the discount is the market being wrong or the market being early is the two days, not the half hour."}, {"type": "rule"}, {"type": "head", "text": "LAST ON THE TAPE"}, {"type": "table", "cols": [{"label": "SOURCE", "align": "l", "w": 22}, {"label": "HEADLINE", "align": "l", "w": 74}], "rows": [[["Covenant Review", "m"], ["Calderon documents flagged as weak", "w"]], [["Wire", "m"], ["Spring reset selling begins two weeks early", "w"]]]}, {"type": "rule"}, {"type": "head", "text": "THE SITUATION"}, {"type": "text", "lines": ["Comparable sales were down 4.1% last quarter, the sixth consecutive negative quarter. Reported EBITDA is $98M against $164M two years ago. Management reports adjusted EBITDA of $138M, which is where the argument starts: $18M of that is 'run-rate sourcing savings' that have not yet been realised, and $24M is a 'transformation programme' now in its third consecutive year.", "The term loan matures in September 2028, but the notes mature in June 2028 and the loan has a springing maturity 91 days before that if more than $75M of notes remain outstanding. The real deadline is therefore March 2028, twelve months out. Liquidity is $207M and the company burned $50M of free cash flow over the last twelve months.", "In February the company quietly started a receivables factoring programme. $65M of receivables have been sold. It is disclosed in a footnote and not counted as debt."]}, {"type": "head", "text": "WHY THE PAPER IS AVAILABLE"}, {"type": "text", "lines": ["Calderon is not raising capital. It is a secondary situation: the term loan has drifted from par to the mid-80s over nine months as comparable sales turned negative and the sponsor went quiet. The question is not why the company is borrowing. It is why this paper is for sale at this price, and who is selling. The answer to the second part is that two CLOs are up against their CCC buckets and a crossover fund is cutting retail exposure. That is technical selling, not a credit view, which is the kind of seller you want on the other side of your trade."]}, {"type": "head", "text": "INDUSTRY AND MANAGEMENT"}, {"type": "text", "lines": ["Home goods retail is a slow-bleed industry rather than a collapsing one. Category demand tracks housing turnover, which has been weak for three years, and the national chains have been losing share to online marketplaces at roughly 150 basis points a year. The economics are unforgiving because the cost base is mostly fixed: a store's rent, its staff and its distribution network do not shrink when sales fall 6%. Gross margins are the first thing to go, because the standard response to soft traffic is promotion.", "What the industry is not is secularly dead. Households still buy furniture and kitchenware, and the better operators have held margins by cutting store count and pushing own-brand. The question for any given retailer is whether it has the balance sheet to finance that transition.", "Teresa Vance became CEO 14 months ago from a larger competitor where she ran merchandising. She has been credible and specific in public: she cut the dividend immediately, pulled guidance rather than lowering it twice, and has not promised a turnaround date. The CFO is the sponsor's man, in the seat since the 2021 recapitalisation, and his add-back schedule has become steadily more aggressive. The sponsor, Halberd Partners, took a $120M dividend in 2021 and has written the equity down to 0.3x cost. It has not signalled whether it will put in new money."]}, {"type": "head", "text": "BUSINESS"}, {"type": "text", "lines": ["Calderon runs 412 stores across 38 states, averaging 24,000 square feet, plus a website that is 19% of sales and growing. Own-brand is 31% of the mix at roughly 1,200 basis points better gross margin than national brands, and management's plan is to push that to 45%. Average lease has 5.8 years left. 86 stores are below the company's own four-wall profitability threshold, and management has disclosed it is 'evaluating the portfolio', which is how retailers say they would close stores if the leases let them."]}]}, "VAL": {"title": "CALD VAL \u00b7 CORPORATE VALUATION", "sub": "Calderon Stores", "blocks": [{"type": "head", "text": "STEP 5 \u00b7 CORPORATE VALUATION"}, {"type": "text", "lines": ["What is the whole business worth? Four techniques: comparable companies, precedent transactions, a discounted cash flow, and liquidation value. In distress the fourth one matters more than people expect, because it sets the floor under every negotiation. Put the ranges on one chart, a football field, and see where value breaks against the capital structure."]}, {"type": "note", "text": "Questions this step answers: What do comparable companies and precedent transactions say?  \u00b7  What are the assets worth broken up?  \u00b7  Do different segments deserve different multiples?  \u00b7  At my value range, which tranche is the fulcrum?"}, {"type": "head", "text": "FOOTBALL FIELD \u00b7 ON MANAGEMENT'S EBITDA  $M"}, {"type": "note", "text": "162 adjusted, as the company presents it. This is the field the market is looking at."}, {"type": "table", "cols": [{"label": "METHOD", "align": "l", "w": 35}, {"label": "LOW", "align": "r", "w": 10}, {"label": "HIGH", "align": "r", "w": 10}, {"label": "BASIS", "align": "l", "w": 35}], "rows": [[["Comparable companies", "w"], ["827", ""], ["1,329", ""], ["5.1x \u2013 8.2x EBITDA", "m"]], [["Precedent transactions", "w"], ["1,102", ""], ["1,102", ""], ["6.8x \u2013 6.8x EBITDA", "m"]], [["Liquidation / asset value", "w"], ["605", ""], ["828", ""], ["Sum of asset appraisals", "m"]], [["Market implied (current prices)", "w"], ["766", ""], ["766", ""], ["What the debt is pricing in today", "m"]]]}, {"type": "note", "text": "You have not called an EBITDA yet. Until you do, this field is management's number with management's add-backs in it \u2014 `CALL EBITDA 123` and the field is rebuilt on yours."}, {"type": "rule"}, {"type": "head", "text": "WHAT THE MARKET IS PAYING"}, {"type": "kv", "rows": [["MARKET-IMPLIED EV", ["766", "a"]], ["RANGE LOW", ["605", ""]], ["RANGE HIGH", ["1,329", ""]], ["MARKET SITS", ["INSIDE THE RANGE", ""]]], "cols": 2}, {"type": "rule"}, {"type": "head", "text": "COMPARABLES  \u00b7  EX n TO THROW ONE OUT"}, {"type": "table", "cols": [{"label": "#", "align": "r", "w": 3}, {"label": "COMPARABLE", "align": "l", "w": 36}, {"label": "MKT CAP", "align": "r", "w": 10}, {"label": "NET DEBT", "align": "r", "w": 10}, {"label": "EBITDA", "align": "r", "w": 9}, {"label": "EV", "align": "r", "w": 10}, {"label": "EV/EBITDA", "align": "r", "w": 10}, {"label": "MARGIN", "align": "r", "w": 8}, {"label": "LEV", "align": "r", "w": 7}, {"label": "", "align": "l", "w": 9}], "rows": [[["1", "k"], ["National home chain, investment gra", "w"], ["3,404", "m"], ["-214", "b"], ["389", "m"], ["3,190", "w"], ["8.2x", "a"], ["7%", "m"], ["-0.6x", "m"], ["trading", "m"]], [["2", "k"], ["Mid-cap home goods, BB-", "w"], ["426", "m"], ["664", "m"], ["170", "m"], ["1,089", "w"], ["6.4x", "a"], ["5%", "m"], ["3.9x", "m"], ["trading", "m"]], [["3", "k"], ["Discount home retailer, B+", "w"], ["77", "m"], ["436", "m"], ["100", "m"], ["512", "w"], ["5.1x", "a"], ["4%", "m"], ["4.3x", "m"], ["trading", "m"]], [["4", "k"], ["Furniture specialist, B", "w"], ["130", "m"], ["597", "m"], ["130", "m"], ["726", "w"], ["5.6x", "a"], ["4%", "m"], ["4.6x", "r"], ["trading", "m"]], [["5", "k"], ["Precedent: Hartley Home LBO 2024", "w"], ["810", "m"], ["678", "m"], ["219", "m"], ["1,488", "w"], ["6.8x", "a"], ["5%", "m"], ["3.1x", "m"], ["precedent", "m"]]]}, {"type": "table", "cols": [{"label": "#", "align": "r", "w": 3}, {"label": "WHAT TO MAKE OF IT", "align": "l", "w": 96}], "rows": [[["1", "k"], ["Scale, net cash, not a fair comparison", "m"]], [["2", "k"], ["The closest comparable by size and margin", "m"]], [["3", "k"], ["Lower margin, faster growth", "m"]], [["4", "k"], ["Similar lease intensity", "m"]], [["5", "k"], ["Peak multiple, stronger comps at the time", "m"]]]}, {"type": "note", "text": "Enterprise value is market capitalisation plus net debt, and one name in this set has net cash \u2014 so its EV is *below* its market cap. Getting that sign the wrong way round inflates the richest comp in the set and drags the top of the field up with it, which is the usual way a first comps table goes wrong."}, {"type": "note", "text": "A comp set is a judgement, not a list. Read the notes, decide which of these is actually comparable to this business at this size with this margin, and throw out the ones that are not \u2014 the range narrows and the fulcrum moves with it."}, {"type": "rule"}, {"type": "head", "text": "ASSET VALUES  $M"}, {"type": "table", "cols": [{"label": "ASSET", "align": "l", "w": 44}, {"label": "LOW", "align": "r", "w": 10}, {"label": "HIGH", "align": "r", "w": 10}], "rows": [[["Owned distribution centres (4)", "w"], ["185", ""], ["235", ""]], [["Brand and private-label IP", "w"], ["140", ""], ["210", ""]], [["Inventory at net orderly liquidation", "w"], ["268", ""], ["322", ""]], [["Receivables, net of factoring", "w"], ["12", ""], ["16", ""]], [["Leasehold interests (below-market leases)", "w"], ["0", ""], ["45", ""]]]}, {"type": "note", "text": "A football field and an identified fulcrum security."}]}, "COV": {"title": "CALD COV \u00b7 COVENANT COMPLIANCE", "sub": "Calderon Stores", "blocks": [{"type": "head", "text": "SPRINGING FIRST LIEN NET LEVERAGE (REVOLVER)  \u00b7  WHERE IT GOES"}, {"type": "covpath", "points": [{"x": 0, "label": "Q4 FY26", "v": 2.42, "solid": true}, {"x": 1, "label": "Q1 FY27", "v": 2.83, "solid": true}, {"x": 2, "label": "Q2 FY27", "v": 2.86, "solid": true}, {"x": 3, "label": "Q3 FY27", "v": 3.0, "solid": true}, {"x": 4, "label": "Q4 FY27", "v": 2.89, "solid": true}, {"x": 5, "label": "+1Q", "v": 3.1, "solid": false}, {"x": 6, "label": "+2Q", "v": 3.32, "solid": false}, {"x": 7, "label": "+3Q", "v": 3.56, "solid": false}, {"x": 8, "label": "+4Q", "v": 3.81, "solid": false}, {"x": 9, "label": "+5Q", "v": 4.09, "solid": false}, {"x": 10, "label": "+6Q", "v": 4.38, "solid": false}, {"x": 11, "label": "+7Q", "v": 4.7, "solid": false}, {"x": 12, "label": "+8Q", "v": 5.04, "solid": false}], "levels": [{"x": 0, "v": 4.15}, {"x": 1, "v": 4.09}, {"x": 2, "v": 4.03}, {"x": 3, "v": 3.96}, {"x": 4, "v": 3.9}, {"x": 5, "v": 3.84}, {"x": 6, "v": 3.78}, {"x": 7, "v": 3.71}, {"x": 8, "v": 3.65}, {"x": 9, "v": 3.59}, {"x": 10, "v": 3.53}, {"x": 11, "v": 3.46}, {"x": 12, "v": 3.4}], "labels": ["Q4 FY26", "Q1 FY27", "Q2 FY27", "Q3 FY27", "Q4 FY27", "+1Q", "+2Q", "+3Q", "+4Q", "+5Q", "+6Q", "+7Q", "+8Q"], "breach_at": 8, "note": "Solid is reported. Dashed carries the most recent half's rate of change forward (-24.3% a year) with the balance sheet held flat. Gold is the level, stepping down as the agreement says.  First failure in 4 quarters.", "metric": "First lien net leverage"}, {"type": "head", "text": "SPRINGING FIRST LIEN NET LEVERAGE (REVOLVER)  \u00b7  SPRINGING"}, {"type": "text", "lines": ["Tested only when revolver availability is below the greater of 10% of the commitment and $12.5 million"]}, {"type": "table", "cols": [{"label": "LTM TO", "align": "l", "w": 10}, {"label": "REPORTED", "align": "r", "w": 11}, {"label": "CA EBITDA", "align": "r", "w": 11}, {"label": "DISALLOWED", "align": "r", "w": 12}, {"label": "ACTUAL", "align": "r", "w": 9}, {"label": "LEVEL", "align": "r", "w": 9}, {"label": "HEADROOM %", "align": "r", "w": 12}, {"label": "CUSHION $M", "align": "r", "w": 12}, {"label": "", "align": "l", "w": 14}], "rows": [[["Q4 FY26", "w"], ["128.2", ""], ["180.3", ""], ["0.0", "m"], ["2.42", ""], ["4.15", ""], ["+41.7", "g"], ["75.3", "g"], ["PASS", "g"]], [["Q1 FY27", "w"], ["124.7", ""], ["158.9", ""], ["0.0", "m"], ["2.83", ""], ["4.09", ""], ["+30.7", "g"], ["48.8", "g"], ["PASS", "g"]], [["Q2 FY27", "w"], ["119.2", ""], ["161.2", ""], ["0.0", "m"], ["2.86", ""], ["4.03", ""], ["+29.2", "g"], ["47.0", "g"], ["PASS", "g"]], [["Q3 FY27", "w"], ["111.8", ""], ["156.4", ""], ["0.0", "m"], ["3.00", ""], ["3.96", ""], ["+24.3", "g"], ["38.0", "g"], ["PASS", "g"]], [["Q4 FY27", "w"], ["98.1", ""], ["162.0", ""], ["0.0", "m"], ["2.89", ""], ["3.90", ""], ["+25.9", "g"], ["42.0", "g"], ["PASS", "g"]]]}, {"type": "note", "text": "Availability is $155.0M against a trigger of $25.0M, so the test is not currently tested. The schedule shows what it would read if it were."}, {"type": "note", "text": "The term loans are covenant-lite. This is the only financial maintenance test in the structure and it does not apply until the company draws the line down."}, {"type": "rule"}, {"type": "head", "text": "RATIO DEBT INCURRENCE TEST  \u00b7  INCURRENCE"}, {"type": "text", "lines": ["Pro forma for the incurrence. Additional ratio debt may be incurred if the test is met; capacity under the fixed baskets is available whether or not it is."]}, {"type": "table", "cols": [{"label": "LTM TO", "align": "l", "w": 10}, {"label": "REPORTED", "align": "r", "w": 11}, {"label": "CA EBITDA", "align": "r", "w": 11}, {"label": "DISALLOWED", "align": "r", "w": 12}, {"label": "ACTUAL", "align": "r", "w": 9}, {"label": "LEVEL", "align": "r", "w": 9}, {"label": "HEADROOM %", "align": "r", "w": 12}, {"label": "CUSHION $M", "align": "r", "w": 12}, {"label": "", "align": "l", "w": 14}], "rows": [[["Q4 FY26", "w"], ["128.2", ""], ["180.3", ""], ["0.0", "m"], ["3.80", ""], ["4.18", ""], ["+9.0", "a"], ["16.2", "a"], ["TIGHT", "a"]], [["Q1 FY27", "w"], ["124.7", ""], ["158.9", ""], ["0.0", "m"], ["4.41", ""], ["4.18", ""], ["-5.4", "r"], ["-8.6", "r"], ["BASKETS ONLY", "r"]], [["Q2 FY27", "w"], ["119.2", ""], ["161.2", ""], ["0.0", "m"], ["4.41", ""], ["4.18", ""], ["-5.4", "r"], ["-8.7", "r"], ["BASKETS ONLY", "r"]], [["Q3 FY27", "w"], ["111.8", ""], ["156.4", ""], ["0.0", "m"], ["4.60", ""], ["4.18", ""], ["-10.0", "r"], ["-15.6", "r"], ["BASKETS ONLY", "r"]], [["Q4 FY27", "w"], ["98.1", ""], ["162.0", ""], ["0.0", "m"], ["4.43", ""], ["4.18", ""], ["-6.0", "r"], ["-9.8", "r"], ["BASKETS ONLY", "r"]]]}, {"type": "note", "text": "Failing the ratio test does not stop the incurrence. It only limits it to the fixed baskets, which on a modern document are large enough to matter."}, {"type": "rule"}, {"type": "head", "text": "HOW CREDIT AGREEMENT EBITDA WAS BUILT  \u00b7  LATEST TEST DATE"}, {"type": "kv", "rows": [["Reported EBITDA, trailing twelve months", "98.1"], ["Add: one-time items permitted in full", "22.0"], ["Add: run-rate savings claimed", "41.9"], ["Less: above the 35% cap", "(0.0)"], ["Credit agreement EBITDA", "162.0"]], "cols": 2}, {"type": "note", "text": "The cap applies to the number it is part of, so the definition is circular and has to be solved rather than added up. Base divided by one minus the cap, where base is everything the cap does not touch. This is the figure the covenant is tested on \u2014 not GAAP, and not the number you would defend to an investment committee."}]}};
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const cv = v => Array.isArray(v) ? {t:v[0], c:v[1]||""} : {t:v, c:""};
+
+function covSvg(b){
+  const W=640,H=230,L=46,R=12,T=16,Bm=40, pts=b.points, lv=b.levels;
+  const vals=pts.map(p=>p.v).concat(lv.map(p=>p.v)); let lo=Math.min(...vals),hi=Math.max(...vals);
+  const pad=Math.max(.4,(hi-lo)*.18); lo=Math.max(0,lo-pad); hi+=pad;
+  const xs=pts.map(p=>p.x), x0=Math.min(...xs), x1=Math.max(...xs);
+  const X=x=>L+(W-L-R)*((x-x0)/(x1-x0||1)), Y=v=>T+(H-T-Bm)*(1-(v-lo)/(hi-lo||1));
+  const line=(a,col,dash)=>`<path d="${a.map((p,i)=>`${i?'L':'M'}${X(p.x)},${Y(p.v)}`).join(' ')}" fill="none" stroke="${col}" stroke-width="2"${dash?' stroke-dasharray="6 5"':''}/>`;
+  const solid=pts.filter(p=>p.solid), proj=[solid[solid.length-1]].concat(pts.filter(p=>!p.solid));
+  let o=''; for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4; o+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#1b2130"/><text x="${L-6}" y="${Y(v)+4}" fill="#4e515c" font-size="10" text-anchor="end" font-family="ui-monospace,Menlo,monospace">${v.toFixed(1)}x</text>`;}
+  o+=line(lv,'#ff9e2c')+line(solid,'#e9e9e4')+line(proj,'#9aa0b0',1);
+  if(b.breach_at!=null){const p=pts.find(q=>q.x===b.breach_at); if(p) o+=`<circle cx="${X(p.x)}" cy="${Y(p.v)}" r="4.5" fill="#ff4d4d"/><text x="${X(p.x)-6}" y="${T+10}" fill="#ff4d4d" font-size="10" text-anchor="end" font-family="ui-monospace,Menlo,monospace">BREACH</text>`;}
+  pts.forEach((p,i)=>{ if(i%2) return; o+=`<text x="${X(p.x)}" y="${H-Bm+16}" fill="#7d808c" font-size="9" text-anchor="middle" font-family="ui-monospace,Menlo,monospace">${esc(p.label)}</text>`; });
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Covenant path">${o}</svg>` + (b.note?`<div class="t-note">${esc(b.note)}</div>`:'');
+}
+
+function block(b){
+  switch(b.type){
+    case "head": return `<div class="t-head">${esc(b.text)}</div>`;
+    case "rule": return `<div class="t-rule"></div>`;
+    case "text": return `<div class="t-text">${b.lines.map(l=>`<p>${esc(l)}</p>`).join("")}</div>`;
+    case "note": return `<div class="t-note">${esc(b.text)}</div>`;
+    case "kv": return `<div class="kv" style="grid-template-columns:repeat(${b.cols||2},minmax(0,1fr))">${b.rows.map(r=>{const v=cv(r[1]);return `<div><span>${esc(r[0])}</span><span class="c-${v.c||'w'}">${esc(v.t)}</span></div>`;}).join("")}</div>`;
+    case "table": return `<div style="overflow-x:auto"><table><tr>${b.cols.map(c=>`<th class="${c.align}">${esc(c.label)}</th>`).join("")}</tr>${
+        b.rows.map(r=>`<tr>${r.map((v,j)=>{const x=cv(v);return `<td class="${(b.cols[j]||{}).align} c-${x.c||'w'}">${esc(x.t)}</td>`;}).join("")}</tr>`).join("")}</table></div>`;
+    case "readout": return (b.title?`<div class="t-head">${esc(b.title)}</div>`:"")+cards(b.cards.map(c=>({l:c.label,v:c.value,n:c.note,c:c.c})));
+    case "covpath": return covSvg(b);
+  }
+  return "";
+}
+const cards = cs => `<div class="ro">${cs.map(c=>`<div class="roc ${c.c||'m'}"><div class="l">${esc(c.l)}</div><div class="v ${c.vc?'c-'+c.vc:''}">${esc(c.v)}</div><div class="n">${esc(c.n||'')}</div></div>`).join("")}</div>`;
+
+// helpers over today's blocks
+const kvGet = (b, label) => { const r = b.rows.find(r => r[0] === label); return r ? cv(r[1]).t : ""; };
+const headIdx = (B, t) => B.findIndex(b => b.type === "head" && b.text.startsWith(t));
+
+// ---- the proposals, as placements of today's blocks
+const LAYOUT = {
+  DES: B => {
+    const one = B[3];
+    return {
+      cards: [
+        {l:"Cheapest paper", v: kvGet(one,"Market"), n: kvGet(one,"Cheapest paper"), c:"r"},
+        {l:"Against its seniority", v: kvGet(one,"The market against that"), n: "against the " + cv(one.rows[2][1]).t + " that " + (one.rows[2][0].split(", ")[1]||"it") + " has recovered", c: kvGet(one,"The market against that").startsWith("-") ? "r" : "g"},
+        {l:"Runway", v: kvGet(one,"Runway at this burn"), n: "liquidity " + kvGet(one,"Liquidity").split(" ")[0] + "M", c:"g"},
+        {l:"Nearest maturity", v: kvGet(one,"Nearest maturity").split(", ")[1]||"", n: kvGet(one,"Nearest maturity").split(", ")[0], c:"a"},
+      ],
+      top: [0],
+      fold: {title:"HOW TO READ THE ONE PAGE", idx:[5,6,7]},
+      tabs: [["The one page",[2,3,4]], ["The situation",[12,13,14,15]], ["Business and industry",[16,17,18,19]], ["The tape",[9,10]]],
+    };
+  },
+  VAL: B => {
+    const k = B.find(b => b.type==="kv"), comps = B[headIdx(B,"COMPARABLES")+1];
+    const out = comps.rows.filter(r => cv(r[r.length-1]).t === "EXCLUDED").length;
+    return {
+      cards: [
+        {l:"Market implies", v: kvGet(k,"MARKET-IMPLIED EV") + "M", n:"enterprise value at today's prices", c:"a"},
+        {l:"Your field", v: kvGet(k,"RANGE LOW") + " – " + kvGet(k,"RANGE HIGH"), n:"on management's EBITDA until you call yours", c:"k"},
+        {l:"Market sits", v: kvGet(k,"MARKET SITS").replace(" THE RANGE","").toLowerCase(), n:"the range", c:"m"},
+        {l:"Comps in the set", v: `${comps.rows.length - out} of ${comps.rows.length}`, n: out ? `${out} thrown out` : "none thrown out yet · EX n", c:"m"},
+      ],
+      top: [],
+      fold: {title:"WHY THIS STEP MATTERS", idx:[0,1,2,14,15,19]},
+      tabs: [["Football field",[3,4,5,6,8,9]], ["Comparables",[11,12,13]], ["Asset values",[17,18]]],
+    };
+  },
+  COV: B => {
+    const sched = B[4], last = sched.rows[sched.rows.length-1], kvB = B.find(b=>b.type==="kv");
+    const brk = (B[1].note.match(/First failure in (\d+) quarters/)||[])[1];
+    const capRow = kvB.rows.find(r => r[0].startsWith("Less: above"));
+    return {
+      cards: [
+        {l:"What is tested", v: B[0].text.split("  ·  ")[0].replace(/ \(REVOLVER\)/,"").toLowerCase().replace(/^\w/,c=>c.toUpperCase()), n: B[2].text.split("  ·  ")[1].toLowerCase() + ", " + (B[3].lines[0]||"").slice(0,60) + "…", c:"m"},
+        {l:"Headroom now", v: cv(last[6]).t + "%", n: `${cv(last[7]).t}M of EBITDA cushion at ${cv(last[0]).t}`, c: cv(last[6]).c || "m"},
+        {l:"First breach", v: brk ? `${brk} quarters` : "none in view", n:"on the recent trajectory", c: brk ? "r" : "g"},
+        (() => { const off = parseFloat(capRow[1].replace(/[(),]/g,"")) || 0, pct = capRow[0].replace("Less: above the ","").replace(" cap","");
+          return off > 0.05 ? {l:"The cap", v: off.toFixed(1) + "M disallowed", n: pct + " cap on run-rate savings", c:"a"}
+                            : {l:"The cap", v: "does not bind", n: pct + " cap on run-rate savings, nothing disallowed", c:"g"}; })(),
+      ],
+      top: [],
+      fold: null,
+      tabs: [["The test",[0,1,2,3,4,5,6]], ["Incurrence",[8,9,10,11]], ["How the EBITDA was built",[13,14,15]]],
+    };
+  },
+};
+const PLAN = {
+  DES: ["Answer first: the cheapest paper, how far it sits below what its seniority usually recovers, the runway and the nearest maturity.",
+        "The three notes on how to read the page fold after the first visit. The header row stays, small.",
+        "Four tabs: The one page, The situation, Business and industry, The tape. An unscreened name stays exactly as it is."],
+  VAL: ["Answer first: what the market implies, your field, where the market sits in it, and how many comps you kept.",
+        "The step explanation and the two teaching notes on comp sets fold after the first visit.",
+        "Three tabs: Football field, Comparables, Asset values. EX n still throws a comp out."],
+  COV: ["Answer first: what is tested, the headroom now, the first breach in view, and what the cap takes off.",
+        "No fold here: COV's notes describe this company, not the method, so they stay with their tables.",
+        "Three tabs: The test (the picture and the schedule), Incurrence, How the EBITDA was built."],
+};
+
+let scr = "DES", tab = 0, first = false;
+
+function renderToday(){
+  const D = ALL[scr];
+  document.getElementById("today").innerHTML = `<div class="t-title">${esc(D.title)}</div><div class="t-sub">${esc(D.sub)}</div>` + D.blocks.map(block).join("");
+}
+function renderNew(){
+  const D = ALL[scr], B = D.blocks, L = LAYOUT[scr](B);
+  tab = Math.min(tab, L.tabs.length - 1);
+  const why = L.fold ? `<details class="why" ${first?"open":""}><summary>${esc(L.fold.title)}</summary>${L.fold.idx.map(i=>block(B[i])).join("")}</details>` : "";
+  document.getElementById("new").innerHTML =
+    `<div class="t-title">${esc(D.title)}</div><div class="t-sub">${esc(D.sub)}</div>` +
+    cards(L.cards) + L.top.map(i=>block(B[i])).join("") + why +
+    `<div class="tabs" role="tablist">${L.tabs.map((t,i)=>`<button role="tab" aria-selected="${i===tab}" data-tab="${i}">${esc(t[0])}<span class="k">${i+1}</span></button>`).join("")}</div>` +
+    `<div role="tabpanel">${L.tabs[tab][1].map(i=>block(B[i])).join("")}</div>`;
+  // every non-rule block of today's screen must be placed exactly once
+  const placed = [...L.top, ...(L.fold?L.fold.idx:[]), ...L.tabs.flatMap(t=>t[1])];
+  const need = B.map((b,i)=>i).filter(i => B[i].type !== "rule");
+  const missing = need.filter(i => !placed.includes(i)), twice = placed.filter((i,j)=>placed.indexOf(i)!==j);
+  document.getElementById("plan").innerHTML = PLAN[scr].map((p,i)=>`<div class="chg"><h3>${["Answer first","Fold","Tabs"][i]}</h3>${esc(p)}</div>`).join("");
+  requestAnimationFrame(()=>{
+    const t=document.getElementById("today"), n=document.getElementById("new");
+    const w = el => (el.innerText.match(/\S+/g)||[]).length;
+    document.getElementById("meter").innerHTML =
+      `<span>Today <b>${t.scrollHeight.toLocaleString()}px</b> · ${w(t).toLocaleString()} words</span>`+
+      `<span>Proposed, this tab <b>${n.scrollHeight.toLocaleString()}px</b> · ${w(n).toLocaleString()} words</span>`+
+      `<span class="good">${Math.round(100-100*n.scrollHeight/t.scrollHeight)}% shorter</span>`+
+      (missing.length||twice.length ? `<span class="bad">Blocks not placed: ${missing.join(", ")} ${twice.length?"· twice: "+twice.join(", "):""}</span>`
+                                    : `<span class="ok">Nothing removed: all ${need.length} blocks placed</span>`);
+  });
+}
+function paint(){ renderToday(); renderNew(); }
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if(!b) return;
+  if(b.dataset.scr){ scr = b.dataset.scr; tab = 0; document.querySelectorAll("[data-scr]").forEach(x=>x.setAttribute("aria-pressed", x===b)); paint(); }
+  else if(b.dataset.view){ const v=b.dataset.view; document.querySelectorAll("[data-view]").forEach(x=>x.setAttribute("aria-pressed", x===b));
+    document.getElementById("col-today").hidden = v==="new"; document.getElementById("col-new").hidden = v==="today";
+    document.getElementById("stage").classList.toggle("single", v!=="both"); renderNew(); }
+  else if(b.dataset.visit){ first = b.dataset.visit==="first"; document.querySelectorAll("[data-visit]").forEach(x=>x.setAttribute("aria-pressed", x===b)); renderNew(); }
+  else if(b.dataset.tab){ tab = +b.dataset.tab; renderNew(); }
+});
+document.addEventListener("keydown", e => { const k=+e.key; const n=LAYOUT[scr](ALL[scr].blocks).tabs.length; if(k>=1&&k<=n){ tab=k-1; renderNew(); } });
+paint();
+</script>

@@ -406,20 +406,60 @@ def scr_des(g, s):
         return {"title": f"{s.id} DES \u00b7 {s.name.upper()}", "sub": s.one_liner,
                 "blocks": blocks}
 
-    blocks += [rule()] + _screen_card(g, s)
-    blocks += [rule(), head("THE SITUATION"), text(_para(s.situation)),
-               head("WHY THE PAPER IS AVAILABLE"), text(_para(s.why_capital))]
+    # Screened: the answer, then the page in tabs. Everything that was on the one long
+    # scroll is still here (tests/test_density.py holds it to the old screen string for
+    # string); the reading notes fold after the first visit.
+    card_blocks = _screen_card(g, s)
+    tape_at = next((i for i, b in enumerate(card_blocks)
+                    if b["type"] == "head" and b["text"] == "LAST ON THE TAPE"), len(card_blocks))
+    page = [b for b in card_blocks[:tape_at] if b["type"] not in ("note", "rule")]
+    reading = [b for b in card_blocks[:tape_at] if b["type"] == "note"]
+    tape = [b for b in card_blocks[tape_at:] if b["type"] != "rule"]
 
+    situation = [head("THE SITUATION"), text(_para(s.situation)),
+                 head("WHY THE PAPER IS AVAILABLE"), text(_para(s.why_capital))]
     done = [k for k in RESEARCH if c.knowledge.has(s.id, k)]
     gate = {"industry": ("INDUSTRY AND MANAGEMENT", s.industry + "\n\n" + s.management),
             "filings": ("BUSINESS", s.business)}
+    business = []
     for k, (title, body) in gate.items():
         if k in done:
-            blocks += [head(title), text(_para(body))]
+            business += [head(title), text(_para(body))]
         else:
-            blocks += [head(title), note(f"Locked. Do the work at the office "
-                                         f"({'research' if k == 'industry' else 'your desk'}).")]
-    return {"title": f"{s.id} DES \u00b7 {s.name.upper()}", "sub": s.one_liner, "blocks": blocks}
+            business += [head(title), note(f"Locked. Do the work at the office "
+                                           f"({'research' if k == 'industry' else 'your desk'}).")]
+    pages = [("The one page", page), ("The situation", situation),
+             ("Business and industry", business)] + ([("The tape", tape)] if tape else [])
+    out = [_des_answer(page)] + blocks
+    if reading:
+        out.append(fold("DES-read", "HOW TO READ THE ONE PAGE", reading))
+    out.append(tabs("DES", pages))
+    return {"title": f"{s.id} DES \u00b7 {s.name.upper()}", "sub": s.one_liner, "blocks": out}
+
+
+def _des_answer(page):
+    """The four figures the half hour is for, read off the one page's own rows.
+
+    Read rather than recomputed, so the cards and the table cannot disagree: the cheapest
+    paper, how far it sits from what its seniority has recovered, the runway, and the
+    nearest maturity.
+    """
+    rows = next(b for b in page if b["type"] == "kv")["rows"]
+    by = {r[0]: r[1] for r in rows}
+    bench_label, bench = next((r[0], r[1][0]) for r in rows
+                              if r[0].startswith("Long-run recovery"))
+    seniority = bench_label.split(", ", 1)[-1]
+    gap = by["The market against that"]
+    near_name, _, near_months = by["Nearest maturity"][0].rpartition(", ")
+    liq = by["Liquidity"][0].split(" ")[0]
+    return readout([
+        card("CHEAPEST PAPER", by["Market"][0], by["Market"][1] or "w", by["Cheapest paper"][0]),
+        card("AGAINST ITS SENIORITY", gap[0], gap[1] or "a",
+             f"against the {bench} that {seniority} has recovered"),
+        card("RUNWAY", by["Runway at this burn"][0], by["Runway at this burn"][1] or "w",
+             f"liquidity {liq}M"),
+        card("NEAREST MATURITY", near_months, by["Nearest maturity"][1] or "w", near_name),
+    ])
 
 
 def _para(t, limit=3):
@@ -1024,19 +1064,21 @@ def scr_val(g, s):
                  _num(r["High $M"], ",.0f"), [str(r["Basis"])[:34], "m"]]
                 for _, r in frame.iterrows()]
 
-    blocks = _step_head(st) + [
+    # Answer, then the step in a fold, then three tabs. Everything the one scroll carried
+    # is still here; tests/test_density.py holds it to the old screen string for string.
+    field = [
         head("FOOTBALL FIELD \u00b7 ON MANAGEMENT'S EBITDA  $M"),
         note(f"{mgmt_e:,.0f} adjusted, as the company presents it. This is the field the "
              f"market is looking at."),
         table([col("METHOD", "l", 35), col("LOW", "r", 10), col("HIGH", "r", 10),
                col("BASIS", "l", 35)], field_rows(ff)),
     ]
-
-    if yours and abs(yours - mgmt_e) > 0.5:
+    called = bool(yours and abs(yours - mgmt_e) > 0.5)
+    if called:
         ff2 = football_field(s, yours, book, dropped)
         lo2, hi2 = float(ff2["Low $M"].min()), float(ff2["High $M"].max())
-        blocks += [
-            rule(), head("THE SAME FIELD \u00b7 ON THE EBITDA YOU CALLED  $M"),
+        field += [
+            head("THE SAME FIELD \u00b7 ON THE EBITDA YOU CALLED  $M"),
             table([col("METHOD", "l", 35), col("LOW", "r", 10), col("HIGH", "r", 10),
                    col("BASIS", "l", 35)], field_rows(ff2)),
             readout([
@@ -1057,41 +1099,45 @@ def scr_val(g, s):
         ]
         lo, hi = lo2, hi2
     elif not yours:
-        blocks.append(note("You have not called an EBITDA yet. Until you do, this field "
-                           "is management's number with management's add-backs in it \u2014 "
-                           "`CALL EBITDA 123` and the field is rebuilt on yours."))
+        field.append(note("You have not called an EBITDA yet. Until you do, this field "
+                          "is management's number with management's add-backs in it \u2014 "
+                          "`CALL EBITDA 123` and the field is rebuilt on yours."))
 
     pos = "below" if implied < lo else ("above" if implied > hi else "inside")
-    blocks += [
-        rule(), head("WHAT THE MARKET IS PAYING"),
+    field += [
+        head("WHAT THE MARKET IS PAYING"),
         kv([["MARKET-IMPLIED EV", [f"{implied:,.0f}", "a"]],
             ["RANGE LOW", [f"{lo:,.0f}", ""]], ["RANGE HIGH", [f"{hi:,.0f}", ""]],
             ["MARKET SITS", [pos.upper() + " THE RANGE",
                              "g" if pos == "below" else ("r" if pos == "above" else "")]]],
            cols=2),
-        rule(), head("COMPARABLES  \u00b7  EX n TO THROW ONE OUT"),
+    ]
+    comp_rows = [[[str(i), "k"],
+                  [cp.name[:35], "m" if cp.name in dropped else "w"],
+                  [f"{cp.market_cap:,.0f}" if cp.has_components else "\u2014", "m"],
+                  [f"{cp.net_debt:,.0f}" if cp.has_components else "\u2014",
+                   "b" if cp.net_debt < 0 else "m"],
+                  [f"{cp.ebitda:,.0f}" if cp.has_components else "\u2014", "m"],
+                  [f"{cp.ev:,.0f}" if cp.has_components else "\u2014", "w"],
+                  [f"{cp.ev_ebitda:.1f}x" if cp.ev_ebitda > 0 else "n.m.",
+                   "m" if cp.name in dropped or not cp.has_components else "a"],
+                  [f"{cp.margin * 100:.0f}%" if cp.has_components else "\u2014", "m"],
+                  [f"{cp.leverage:.1f}x" if cp.has_components else "\u2014",
+                   "r" if cp.leverage > 4.5 else "m"],
+                  ["EXCLUDED" if cp.name in dropped else
+                   ("precedent" if is_precedent(cp) else "trading"),
+                   "r" if cp.name in dropped else "m"]]
+                 for i, cp in enumerate(comps, 1)]
+    comparables = [
+        head("COMPARABLES  \u00b7  EX n TO THROW ONE OUT"),
         table([col("#", "r", 3), col("COMPARABLE", "l", 36), col("MKT CAP", "r", 10),
                col("NET DEBT", "r", 10), col("EBITDA", "r", 9), col("EV", "r", 10),
                col("EV/EBITDA", "r", 10), col("MARGIN", "r", 8), col("LEV", "r", 7),
-               col("", "l", 9)],
-              [[[str(i), "k"],
-                [cp.name[:35], "m" if cp.name in dropped else "w"],
-                [f"{cp.market_cap:,.0f}" if cp.has_components else "\u2014", "m"],
-                [f"{cp.net_debt:,.0f}" if cp.has_components else "\u2014",
-                 "b" if cp.net_debt < 0 else "m"],
-                [f"{cp.ebitda:,.0f}" if cp.has_components else "\u2014", "m"],
-                [f"{cp.ev:,.0f}" if cp.has_components else "\u2014", "w"],
-                [f"{cp.ev_ebitda:.1f}x" if cp.ev_ebitda > 0 else "n.m.",
-                 "m" if cp.name in dropped or not cp.has_components else "a"],
-                [f"{cp.margin * 100:.0f}%" if cp.has_components else "\u2014", "m"],
-                [f"{cp.leverage:.1f}x" if cp.has_components else "\u2014",
-                 "r" if cp.leverage > 4.5 else "m"],
-                ["EXCLUDED" if cp.name in dropped else
-                 ("precedent" if is_precedent(cp) else "trading"),
-                 "r" if cp.name in dropped else "m"]]
-               for i, cp in enumerate(comps, 1)]),
+               col("", "l", 9)], comp_rows),
         table([col("#", "r", 3), col("WHAT TO MAKE OF IT", "l", 96)],
               [[[str(i), "k"], [cp.note[:95], "m"]] for i, cp in enumerate(comps, 1)]),
+    ]
+    method = [
         note("Enterprise value is market capitalisation plus net debt, and one name in "
              "this set has net cash \u2014 so its EV is *below* its market cap. Getting "
              "that sign the wrong way round inflates the richest comp in the set and "
@@ -1099,19 +1145,39 @@ def scr_val(g, s):
              "comps table goes wrong."),
     ]
     if dropped:
-        blocks.append(note(f"{len(dropped)} comp(s) out of the set. The field above is "
-                           f"drawn without them. `EX n` again puts one back."))
+        comparables.append(note(f"{len(dropped)} comp(s) out of the set. The field above is "
+                                f"drawn without them. `EX n` again puts one back."))
     else:
-        blocks.append(note("A comp set is a judgement, not a list. Read the notes, decide "
+        method.append(note("A comp set is a judgement, not a list. Read the notes, decide "
                            "which of these is actually comparable to this business at "
                            "this size with this margin, and throw out the ones that are "
                            "not \u2014 the range narrows and the fulcrum moves with it."))
-    blocks += [
-        rule(), head("ASSET VALUES  $M"),
+    assets = [
+        head("ASSET VALUES  $M"),
         table([col("ASSET", "l", 44), col("LOW", "r", 10), col("HIGH", "r", 10)],
               [[[a[0][:43], "w"], _num(a[1], ",.0f"), _num(a[2], ",.0f")]
                for a in s.asset_values]),
-        note(st.deliverable),
+    ]
+    kept = sum(1 for cp in comps if cp.name not in dropped)
+    answer = readout([
+        card("MARKET IMPLIES", f"{implied:,.0f}", "a", "enterprise value at today's prices"),
+        card("YOUR FIELD", f"{lo:,.0f} \u2013 {hi:,.0f}", "k",
+             "on the EBITDA you called" if called else
+             "on management's EBITDA until you call yours"),
+        card("MARKET SITS", f"{pos} the range",
+             "g" if pos == "below" else ("r" if pos == "above" else "m"),
+             "cheap against your field" if pos == "below" else
+             ("rich against your field" if pos == "above" else "inside your field")),
+        card("COMPS IN THE SET", f"{kept} of {len(comps)}", "m",
+             f"{len(comps) - kept} thrown out \u00b7 EX n" if dropped else
+             "none thrown out yet \u00b7 EX n"),
+    ])
+    blocks = [
+        answer,
+        fold("VAL-why", "WHY THIS STEP MATTERS",
+             _step_head(st) + [note(st.deliverable)] + method),
+        tabs("VAL", [("Football field", field), ("Comparables", comparables),
+                     ("Asset values", assets)]),
     ]
     return {"title": f"{s.id} VAL \u00b7 CORPORATE VALUATION", "sub": s.name,
             "blocks": blocks}
@@ -2211,12 +2277,17 @@ def scr_cov(g, s):
     if not g.career.knowledge.has(s.id, "docs") and not g.career.knowledge.has(s.id, "filings"):
         return _locked("COV", s, "Read the filings or the credit agreement first.")
     from analysis.covenants import summary
-    blocks = []
-    for sch in summary(s):
+    # Answer, then tabs: the test (picture and schedule), incurrence, and how the EBITDA
+    # was built. No fold: COV's notes describe this company, not the method, so they stay
+    # beside the tables they explain. tests/test_density.py holds every string to the old
+    # screen.
+    schedules = summary(s)
+
+    def schedule_blocks(sch):
         c = sch.covenant
-        blocks.append(head(f"{c.name.upper()}  ·  {c.kind.upper()}"))
+        out = [head(f"{c.name.upper()}  ·  {c.kind.upper()}")]
         if c.tested_when:
-            blocks.append(text([c.tested_when]))
+            out.append(text([c.tested_when]))
         rows = []
         for r in sch.rows:
             colour = {"fail": "r", "tight": "a", "pass": "g",
@@ -2228,22 +2299,29 @@ def scr_cov(g, s):
                          _num(r.headroom_pct, "+,.1f", colour),
                          _num(r.cushion_ebitda, ",.1f", colour),
                          [r.status.upper(), colour]])
-        blocks += [
-            table([col("LTM TO", "l", 10), col("REPORTED", "r", 11),
-                   col("CA EBITDA", "r", 11), col("DISALLOWED", "r", 12),
-                   col("ACTUAL", "r", 9), col("LEVEL", "r", 9), col("HEADROOM %", "r", 12),
-                   col("CUSHION $M", "r", 12), col("", "l", 14)], rows)]
+        out.append(table([col("LTM TO", "l", 10), col("REPORTED", "r", 11),
+                          col("CA EBITDA", "r", 11), col("DISALLOWED", "r", 12),
+                          col("ACTUAL", "r", 9), col("LEVEL", "r", 9),
+                          col("HEADROOM %", "r", 12), col("CUSHION $M", "r", 12),
+                          col("", "l", 14)], rows))
         if sch.note:
-            blocks.append(note(sch.note))
+            out.append(note(sch.note))
         if c.note:
-            blocks.append(note(c.note))
+            out.append(note(c.note))
         if sch.breach_period:
-            blocks.append(note(f"First failure: {sch.breach_period}."))
-        blocks.append(rule())
+            out.append(note(f"First failure: {sch.breach_period}."))
+        return out
+
+    the_test, incurrence = [], []
+    for sch in schedules:
+        (incurrence if sch.covenant.kind == "incurrence" else the_test).extend(
+            schedule_blocks(sch))
+
     # The picture, before the arithmetic that justifies it.
-    sch0 = next((x for x in summary(s)
+    sch0 = next((x for x in schedules
                  if x.covenant.kind in ("maintenance", "springing")
                  and x.covenant.key != "default"), None)
+    ahead = None
     if sch0 and sch0.rows:
         from analysis.covenants import projected_breach
         from situations.reporting import run_rate
@@ -2258,33 +2336,64 @@ def scr_cov(g, s):
         levels = ([{"x": i, "v": lv} for i, (_l, _v, lv) in enumerate(hist)]
                   + [{"x": len(hist) + i, "v": lv} for i, (_l, _v, lv) in enumerate(proj)])
         breach_x = (len(hist) + ahead - 1) if ahead else None
-        blocks = [head(f"{sch0.covenant.name.upper()}  \u00b7  WHERE IT GOES"),
-                  covpath(points, levels, [p["label"] for p in points], breach_x,
-                          note_text=(
-                              f"Solid is reported. Dashed carries the most recent "
-                              f"half's rate of change forward ({growth*100:+.1f}% a year) "
-                              f"with the balance sheet held flat. Gold is the level, "
-                              f"stepping down as the agreement says."
-                              + (f"  First failure in {ahead} quarters." if ahead else
-                                 "  No failure inside two years on this trajectory.")),
-                          metric="First lien net leverage"
-                          if sch0.covenant.metric == "first_lien_net_leverage"
-                          else "Net leverage")] + blocks
+        the_test = [head(f"{sch0.covenant.name.upper()}  \u00b7  WHERE IT GOES"),
+                    covpath(points, levels, [p["label"] for p in points], breach_x,
+                            note_text=(
+                                f"Solid is reported. Dashed carries the most recent "
+                                f"half's rate of change forward ({growth*100:+.1f}% a year) "
+                                f"with the balance sheet held flat. Gold is the level, "
+                                f"stepping down as the agreement says."
+                                + (f"  First failure in {ahead} quarters." if ahead else
+                                   "  No failure inside two years on this trajectory.")),
+                            metric="First lien net leverage"
+                            if sch0.covenant.metric == "first_lien_net_leverage"
+                            else "Net leverage")] + the_test
 
-    ca = summary(s)[0].rows[-1].ca if summary(s) and summary(s)[0].rows else None
+    built = []
+    ca = schedules[0].rows[-1].ca if schedules and schedules[0].rows else None
     if ca:
-        blocks += [head("HOW CREDIT AGREEMENT EBITDA WAS BUILT  ·  LATEST TEST DATE"),
-                   kv([["Reported EBITDA, trailing twelve months", f"{ca.reported:,.1f}"],
-                       ["Add: one-time items permitted in full", f"{ca.one_time:,.1f}"],
-                       ["Add: run-rate savings claimed", f"{ca.run_rate_claimed:,.1f}"],
-                       [f"Less: above the {ca.cap_pct*100:.0f}% cap", f"({ca.disallowed:,.1f})"],
-                       ["Credit agreement EBITDA", f"{ca.value:,.1f}"]]),
-                   note("The cap applies to the number it is part of, so the definition is "
-                        "circular and has to be solved rather than added up. Base divided "
-                        "by one minus the cap, where base is everything the cap does not "
-                        "touch. This is the figure the covenant is tested on — not GAAP, "
-                        "and not the number you would defend to an investment committee.")]
-    return {"title": f"{s.id} COV · COVENANT COMPLIANCE", "sub": s.name, "blocks": blocks}
+        built = [head("HOW CREDIT AGREEMENT EBITDA WAS BUILT  ·  LATEST TEST DATE"),
+                 kv([["Reported EBITDA, trailing twelve months", f"{ca.reported:,.1f}"],
+                     ["Add: one-time items permitted in full", f"{ca.one_time:,.1f}"],
+                     ["Add: run-rate savings claimed", f"{ca.run_rate_claimed:,.1f}"],
+                     [f"Less: above the {ca.cap_pct*100:.0f}% cap", f"({ca.disallowed:,.1f})"],
+                     ["Credit agreement EBITDA", f"{ca.value:,.1f}"]]),
+                 note("The cap applies to the number it is part of, so the definition is "
+                      "circular and has to be solved rather than added up. Base divided "
+                      "by one minus the cap, where base is everything the cap does not "
+                      "touch. This is the figure the covenant is tested on — not GAAP, "
+                      "and not the number you would defend to an investment committee.")]
+
+    pages = [(n, b) for n, b in (("The test", the_test), ("Incurrence", incurrence),
+                                 ("How the EBITDA was built", built)) if b]
+    return {"title": f"{s.id} COV · COVENANT COMPLIANCE", "sub": s.name, "blocks": [
+        _cov_answer(schedules, sch0, ahead, ca), tabs("COV", pages)]}
+
+
+def _cov_answer(schedules, sch0, ahead, ca):
+    """What is tested, how much room there is, when it runs out, and what the cap takes."""
+    cards = []
+    if sch0 and sch0.rows:
+        last = sch0.rows[-1]
+        cards += [
+            card("WHAT IS TESTED", sch0.covenant.name, "m", sch0.covenant.kind),
+            card("HEADROOM NOW", f"{last.headroom_pct:+,.1f}%",
+                 {"fail": "r", "tight": "a", "pass": "g"}.get(last.status, "m"),
+                 f"{last.cushion_ebitda:,.1f}M of EBITDA cushion at {last.period}"),
+            card("FIRST BREACH", f"{ahead} quarters" if ahead else "none in view",
+                 "r" if ahead else "g", "on the most recent half's trajectory"),
+        ]
+    else:
+        first = schedules[0].covenant if schedules else None
+        cards.append(card("WHAT IS TESTED", "not operative", "m",
+                          first.name if first else "no financial test in this document"))
+    if ca:
+        cards.append(card("THE CAP", f"{ca.disallowed:,.1f} disallowed", "a",
+                          f"{ca.cap_pct*100:.0f}% cap on run-rate savings")
+                     if ca.disallowed > 0.05 else
+                     card("THE CAP", "does not bind", "g",
+                          f"{ca.cap_pct*100:.0f}% cap on run-rate savings, nothing disallowed"))
+    return readout(cards)
 
 
 def scr_reset(g, s=None):

@@ -112,3 +112,71 @@ def test_every_nested_block_is_a_kind_the_terminal_can_draw():
     for cid in case_ids():
         for b in walk(_docs(g, cid)["blocks"]):
             assert b["type"] in known, f"{cid}: {b['type']}"
+
+
+# ================================================================ DES, VAL and COV
+#
+# The same treatment on the three other long screens. Here the guarantee is stronger than
+# for DOCS: every string each screen showed before the redesign was frozen into
+# fixtures/density_before.json from the old code, across all six cases and the states a
+# player reaches them in, and the rebuilt screens must still carry every one of them.
+from tests.density_snapshot import FIXTURE, leaves, states  # noqa: E402
+
+
+def test_nothing_any_of_the_three_screens_showed_was_lost():
+    before = json.loads(FIXTURE.read_text())
+    g = _game()
+    now = {label: leaves(out) for label, out in states(g)}
+    assert set(now) == set(before)
+    gone = {label: sorted(set(was) - now[label])[:3] for label, was in before.items()
+            if set(was) - now[label]}
+    assert not gone, f"strings the old screens showed that the new ones do not: {gone}"
+
+
+def _open(g, cid, fn):
+    from web.terminal import render
+    g.career.knowledge.unlocked = {cid: ["screened", "filings", "capstruct", "industry",
+                                          "model", "comps", "docs"]}
+    return render(g, fn, cid)
+
+
+@pytest.mark.parametrize("fn,names,fold_id", [
+    ("DES", ["The one page", "The situation", "Business and industry", "The tape"], "DES-read"),
+    ("VAL", ["Football field", "Comparables", "Asset values"], "VAL-why"),
+    ("COV", ["The test", "Incurrence", "How the EBITDA was built"], None),
+])
+def test_each_screen_opens_with_the_answer_then_tabs(fn, names, fold_id):
+    g = _game()
+    for cid in case_ids():
+        blocks = _open(g, cid, fn)["blocks"]
+        assert blocks[0]["type"] == "readout", f"{cid} {fn}: the answer comes first"
+        t = next(b for b in blocks if b["type"] == "tabs")
+        got = [x["name"] for x in t["tabs"]]
+        assert got == [n for n in names if n in got] and len(got) >= 2, (cid, fn, got)
+        assert all(x["blocks"] for x in t["tabs"]), f"{cid} {fn}: an empty tab"
+        folds = [b for b in blocks if b["type"] == "fold"]
+        assert [f["id"] for f in folds] == ([fold_id] if fold_id else []), (cid, fn)
+
+
+def test_the_cards_restate_what_the_screen_already_says():
+    """A card is a summary of the screen, never a new number."""
+    g = _game()
+    for cid in case_ids():
+        for fn in ("DES", "VAL", "COV"):
+            out = _open(g, cid, fn)
+            cards = out["blocks"][0]["cards"]
+            rest = leaves(out["blocks"][1:])
+            for c in cards:
+                for part in str(c["value"]).replace("–", " ").split():
+                    if any(ch.isdigit() for ch in part):
+                        assert any(part.rstrip("%M") in r for r in rest), (
+                            f"{cid} {fn}: card {c['label']} shows {part}, which the screen "
+                            f"does not say anywhere else")
+
+
+def test_an_unscreened_name_is_untouched():
+    from web.terminal import render
+    g = _game()
+    g.career.knowledge.unlocked = {}
+    blocks = render(g, "DES", "CALD")["blocks"]
+    assert not [b for b in blocks if b["type"] in ("tabs", "fold", "readout")]

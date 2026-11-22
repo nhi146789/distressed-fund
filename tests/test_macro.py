@@ -365,7 +365,8 @@ def test_the_cohort_spread_is_what_the_quoted_price_pays(cycle):
         if not yield_is_meaningful(marked) or abs(marked.spread_bp - anchor.spread_bp) < 5:
             continue
         hits += 1
-        cards = [c for b in render(g, "DES", cid)["blocks"] if b["type"] == "readout"
+        from tests.test_density import walk
+        cards = [c for b in walk(render(g, "DES", cid)["blocks"]) if b["type"] == "readout"
                  for c in b["cards"]]
         pays = next(c for c in cards if c["label"] == "THIS PAPER PAYS")
         assert pays["value"] == f"{marked.spread_bp:,.0f}bp", (

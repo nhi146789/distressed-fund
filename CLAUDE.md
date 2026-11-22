@@ -597,6 +597,51 @@ the redirection removed, the guard names the save and every workbook. The campai
 restored from the log; the pre-restore save is kept as
 `data/career-before-restore-20261120.json`.
 
+### 1.1c-octies-septies-bis A failed read that replaced the campaign
+
+**Lost on 21 Nov 2026, during a day of edits.** Vinh's save became a new campaign —
+"New analyst", day zero, started that evening — with no reset archive beside it. Two
+defects did it together, and the trigger was two copies of the game running at once.
+
+`Career.load` caught every exception and returned None, which is also its answer when no
+save exists, and `Game._boot` answers None by starting a campaign and **saving it over the
+file it had just failed to read**. `Career.save` used `write_text`, which empties the file
+before filling it. Both servers — `play.command` on 8777 and a second one on 8778 started
+from a shell under the system Python — restart on every source change and save on boot,
+so one could read the file while the other was half way through writing it. A single
+torn read was enough, and nothing recorded it because the exception was thrown away.
+
+**Why nothing caught it:** a test asserted the behaviour. `test_a_missing_or_corrupt_save
+_is_a_fresh_start_not_a_crash` treated "fresh start" as the safe answer to a corrupt
+file, without asking what happens to the file when the fresh start is saved.
+
+Now `save` writes beside the file and swaps it in with `os.replace`, so a reader sees the
+old save or the new one and never half of one. `load` returns None only when there is no
+file; if the file will not read it tries twice more, then sets a copy aside as
+`career-unreadable-<stamp>.json` and raises `UnreadableSave`, and the server refuses to
+start rather than write anything. `tests/test_save_safety.py`: a corrupt save raises and
+is left byte for byte, the game refuses to boot over it, a read that lands mid-write is
+retried, and saving never leaves a half-written file. Mutation-checked separately for the
+swallowed exception and the non-atomic write.
+
+The campaign was rebuilt from `career-before-restore-20261120.json` with the PINE research
+restored; the empty save that replaced it is kept as `career-empty-overwrite-20261121.json`.
+Anything done after the afternoon of 20 Nov other than the workbooks, which were untouched,
+is not recoverable.
+
+**One game per save.** Atomic writes stopped the corruption but not the lost update: two
+servers on one save still meant the second to act wrote its memory over the first's
+progress. `data/career.lock` now records the process and port of the game holding the
+save. It is taken at boot before anything is read, so a second game stops with a message
+naming the first (*"already running … at http://localhost:8778 … close it first"*) and
+changes nothing; and `Career.save` itself refuses while a different live process holds
+it, so nothing else can write over a running game either. The auto-reload restarts by exec
+in the same process and keeps its lock; a lock whose process has gone is stale and taken
+over, so a crash never locks the player out. Both live in `career/model.py` and resolve
+the save path at call time, so the test sandbox and disposable copies guard their own.
+`tests/test_save_lock.py`, three mutations: drop the check in `save`, treat a dead
+process as a holder, or skip taking the lock at boot — each fails a test.
+
 ### 1.1c-octies-octies Self-play, November 2026: three more anchor prices and four drill faults
 
 A headless pass rendered every screen for all 54 names, locked and unlocked and at three
@@ -683,6 +728,26 @@ document with no blockers used to print BLOCKERS YOU HAVE over nothing; it now s
 quote, note, blocker, structure and its reason, litigation read, the exposure note and the
 step's own text are on the screen for all six authored cases. The layout tests failed on
 the old screen before it was rebuilt; the content test passed on both, which is the point.
+
+**Then `DES`, `VAL` and `COV`,** from a second demo (`demo/des-val-cov-density-demo.html`)
+that counted every block of each old screen into the new layout before any code changed.
+`DES` opens with the cheapest paper, its distance from what its seniority has recovered,
+the runway and the nearest maturity — read off the one page's own rows rather than
+recomputed, so the cards and the table cannot disagree — then the reading notes in a fold
+and *The one page · The situation · Business and industry · The tape*. An unscreened name
+is untouched. `VAL` opens with what the market implies, your field, where the market sits
+in it and how many comps you kept, folds the step and the two method notes, and tabs
+*Football field · Comparables · Asset values*. `COV` opens with what is tested, the
+headroom now, the first breach in view and what the cap takes, and tabs *The test ·
+Incurrence · How the EBITDA was built*; it has no fold, because its notes describe the
+company rather than the method.
+
+The guarantee for these three is stronger than for `DOCS`: `tests/density_snapshot.py`
+froze every string the old screens showed — 2,682 of them across thirty states, all six
+authored cases, with an EBITDA called and a comp thrown out — into
+`tests/fixtures/density_before.json`, and the rebuilt screens must still carry every one.
+Dropping the tape tab fails it and names the headlines that went. Regenerate the fixture
+only when a screen's content changes on purpose.
 
 ### 1.1c-septies-bis The window: the time of day, and the market as weather
 
@@ -1021,7 +1086,7 @@ economy/      macro_model.py — the OLD macro, for the companies/ universe only
               confused with situations/macro.py, which is the one the game uses. See §9.
 _attic/       code removed from the application but not thrown away, because this project
               is not under version control. Holds the retired Streamlit interface.
-tests/        1,567 tests
+tests/        1,586 tests
 ```
 
 Stack: Python 3.9+, pandas, numpy, pyyaml, openpyxl, pytest. Streamlit and Plotly were
@@ -1138,7 +1203,7 @@ Figures used in the cases and in the Library. Do not change these without a sour
 
 ## 8. Verification standard
 
-1,567 tests. New work is not done until they pass. They enforce:
+1,586 tests. New work is not done until they pass. They enforce:
 
 - Income statement, cash flow and balance sheet identities, to within a billionth.
 - Working capital agreeing with itself, which for a long time it did not: on all 54 names
@@ -1275,6 +1340,14 @@ Figures used in the cases and in the Library. Do not change these without a sour
 - The LME picture on DOCS: its "before" equal to the WF waterfall on all 54 names, nothing
   drawn that the document blocks, value conserved, a holdout never ahead of the group on
   the same paper, and no trace of the resolution in its code or on the screen.
+- One game per save: booting takes the lock, a second game refuses and names the first,
+  nothing writes the save while another live game holds it, and a dead game's lock is
+  taken over rather than locking the player out.
+- A save that cannot be read is never replaced: it raises, is left as it was and is
+  copied aside; the game will not boot over it; a torn read is retried; and saving is
+  atomic, so no reader ever sees half a file.
+- DES, VAL and COV carrying every string they showed before the redesign, against a
+  fixture frozen from the old code across six cases and thirty states.
 - The suite never touching the player's own files: every file in `data/` and `models/`
   is fingerprinted at session start and the run fails if one changed.
 - Every printed price being the mark, not merely the mark appearing somewhere: CAP's
