@@ -1044,6 +1044,14 @@ split into (a), (b) and (c) as it is in the book.
 | 6 | Structuring and Documentation | Covenant and basket sheet; which LME structures are available |
 | 7 | Investment Recommendation and Credit Committee Memo | Thesis, risks, exit trigger, recommendation |
 
+**The book is on disk.** `reference/credit-investors-handbook.pdf`, split by its own
+bookmarks into one file per chapter under `reference/gatto/` (git-ignored, copyrighted).
+Before writing a step screen, a case, a drill or a teaching note that leans on the
+framework, pull the chapter rather than working from the titles above:
+`.venv/bin/python tools/gatto.py step 6`, `chapter 16`, `section 12 covenants`, or
+`search "credit bid"`. Cite the chapter and page; never copy the prose.
+`tests/test_reference.py` holds `analysis/steps.py`'s chapter numbers to the book's.
+
 Gatto's eight business risks, used verbatim in Step 2: secular decline, competitive dynamic,
 cyclicality, regulation, customer concentration, product concentration, fad or fashion,
 commodity exposure.
@@ -1084,9 +1092,11 @@ companies/    the older procedural universe, headless since the dashboard went: 
 core/         simulation runner, event log, seeded random streams
 economy/      macro_model.py — the OLD macro, for the companies/ universe only. Not to be
               confused with situations/macro.py, which is the one the game uses. See §9.
+tools/        gatto.py — the handbook pulled by step, chapter, section or search
+reference/    source texts, git-ignored: the handbook PDF and its per-chapter text
 _attic/       code removed from the application but not thrown away, because this project
               is not under version control. Holds the retired Streamlit interface.
-tests/        1,586 tests
+tests/        1,591 tests
 ```
 
 Stack: Python 3.9+, pandas, numpy, pyyaml, openpyxl, pytest. Streamlit and Plotly were
@@ -1203,7 +1213,7 @@ Figures used in the cases and in the Library. Do not change these without a sour
 
 ## 8. Verification standard
 
-1,586 tests. New work is not done until they pass. They enforce:
+1,591 tests. New work is not done until they pass. They enforce:
 
 - Income statement, cash flow and balance sheet identities, to within a billionth.
 - Working capital agreeing with itself, which for a long time it did not: on all 54 names
