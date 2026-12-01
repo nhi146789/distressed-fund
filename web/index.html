@@ -1702,6 +1702,7 @@ function termPaint(){
 
 async function termGo(fn, id){
   TE.fb = null;
+  if(TE.actBuf){ clearTimeout(TE.actBuf.t); TE.actBuf = null; }
   const q = new URLSearchParams({fn: fn || TE.fn});
   if(id) q.set('id', id);
   TE.data = await (await jfetch('/api/term?'+q)).json();
@@ -1728,6 +1729,8 @@ async function termCommand(raw){
   const parts = String(raw).toUpperCase().trim().split(/\s+/).filter(w => w && w !== 'GO');
   if(!parts.length) return;
   if(parts[0]==='OFF' || parts[0]==='EXIT' || parts[0]==='QUIT'){ termClose(); return; }
+  // On ACT a row number typed and entered does that row, the same as pressing it.
+  if(TE.fn === 'ACT' && parts.length === 1 && /^[0-9]{1,2}$/.test(parts[0])){ await actDo(+parts[0]); return; }
 
   // B 1 5 / S 1 5 — buy or sell line 1 in $5M. Only meaningful on the order ticket.
   if((parts[0]==='B' || parts[0]==='BUY' || parts[0]==='S' || parts[0]==='SELL')
@@ -2014,27 +2017,57 @@ addEventListener('keydown', async (e) => {
     e.preventDefault(); setTab(ts.id, +k - 1); return;
   }
   // On ACT, a number does the thing. Everywhere else it is just typing.
-  if(TE.fn === 'ACT' && /^[1-9]$/.test(k) && !$inp.value){
-    const key = TE.acts[+k-1];
+  // ACT has more than nine rows on every case, so a digit that could begin a two-digit
+  // row (1 when there are ten or more) waits a moment for the second digit: 1 then 2 is
+  // row 12, 1 alone is row 1. Rows 10+ (the model, the memo, the calls) were otherwise
+  // unreachable, and without the memo there is no committee and no trade.
+  if(TE.fn === 'ACT' && /^[0-9]$/.test(k) && !$inp.value){
     e.preventDefault();
-    if(!key){
-      TE.msg = 'That one is not ready. The STATUS column says what it is waiting for.';
-      termPaint(); return;
-    }
-    const r = await (await jfetch('/api/do', {method:'POST',
-        headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({id: TE.data.current, key})})).json();
-    S = r.state;
-    if(key === 'ic') r.ok ? SND.approve() : SND.reject();
-    else r.ok ? SND.fill() : SND.bump();
-    TE.msg = r.headline + (r.detail ? ' — ' + r.detail : '') +
-             (r.notes && r.notes.length ? '   [' + r.notes.join('  ') + ']' : '');
-    await termGo('ACT');
-    TE.msg = r.headline + (r.detail ? ' — ' + r.detail : '') +
-             (r.notes && r.notes.length ? '   [' + r.notes.join('  ') + ']' : '');
-    termPaint();
+    const n = actDigit(k);
+    if(n) await actDo(n);
+    return;
   }
 }, true);
+
+/* The digit buffer for ACT. Returns the row to do now, or 0 while waiting for a second
+   digit (the timer then does the single-digit row on its own). */
+const ACT_WAIT_MS = 450;
+function actDigit(k){
+  const d = +k, rows = TE.acts.length;
+  if(TE.actBuf){
+    const first = TE.actBuf.d; clearTimeout(TE.actBuf.t); TE.actBuf = null;
+    const two = first * 10 + d;
+    return two <= rows ? two : first;   // not a row: the first digit alone was meant
+  }
+  if(d === 0) return 0;
+  if(d * 10 <= rows){
+    TE.actBuf = {d, t: setTimeout(() => { TE.actBuf = null; actDo(d); }, ACT_WAIT_MS)};
+    TE.msg = `${d}\u2026`; termPaint();
+    return 0;
+  }
+  return d;
+}
+
+async function actDo(n){
+  if(TE.fn !== 'ACT') return;
+  const key = TE.acts[n-1];
+  if(!key){
+    TE.msg = 'That one is not ready. The STATUS column says what it is waiting for.';
+    termPaint(); return;
+  }
+  const r = await (await jfetch('/api/do', {method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({id: TE.data.current, key})})).json();
+  S = r.state;
+  if(key === 'ic') r.ok ? SND.approve() : SND.reject();
+  else r.ok ? SND.fill() : SND.bump();
+  TE.msg = r.headline + (r.detail ? ' — ' + r.detail : '') +
+           (r.notes && r.notes.length ? '   [' + r.notes.join('  ') + ']' : '');
+  await termGo('ACT');
+  TE.msg = r.headline + (r.detail ? ' — ' + r.detail : '') +
+           (r.notes && r.notes.length ? '   [' + r.notes.join('  ') + ']' : '');
+  termPaint();
+}
 
 
 /* ============================================================== sound
@@ -2318,6 +2351,8 @@ const SND = {
       yes ? 0.018 : 0.055, this.ctx.currentTime + 0.4);
     if(this.wx) this.wx.gain.linearRampToValueAtTime(
       this.wxLevel * (yes ? 0.35 : 1), this.ctx.currentTime + 0.6);
+    if(this.talk) this.talk.gain.linearRampToValueAtTime(
+      yes ? 0.3 : 1, this.ctx.currentTime + 0.6);
     // Quieter at the desk than on the floor, but not gone: the terminal is where the
     // long sessions happen and silence there is worse than a pad you stop noticing.
     if(this.musicGain) this.musicGain.gain.linearRampToValueAtTime(
@@ -2442,11 +2477,77 @@ const SND = {
     }
   },
 
+  /* ------------------------------------------------------------- the murmur
+     Colleagues talking among themselves at the other desks: not words, a low warm
+     walla. Each syllable is a buzzy voice at that person's pitch shaped by two vowel
+     formants, and the whole bus is muffled as if heard across the room. Phrases come
+     in turns from different desks and overlap a little, the way a floor sounds when
+     nobody is shouting. Calmer markets talk more; a panic goes quiet and the phones
+     take over. Quieter again at the terminal. */
+  talk: null, nextPhrase: 0,
+  VOWELS: [[730,1090],[530,1840],[270,2290],[570,840],[300,870],[500,1500],[640,1190]],
+  talkBus(){
+    if(this.talk) return this.talk;
+    const c = this.ctx;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1100; lp.Q.value = 0.5;
+    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 140;
+    this.talk = c.createGain(); this.talk.gain.value = this.isIn ? 0.3 : 1;
+    this.talk.connect(hp).connect(lp).connect(this.master);
+    return this.talk;
+  },
+  syllable(f0, t0, dur, vol, pan){
+    const c = this.ctx, [f1, f2] = this.VOWELS[Math.floor(Math.random() * this.VOWELS.length)];
+    const o = c.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f0, t0);
+    o.frequency.linearRampToValueAtTime(f0 * (0.9 + Math.random() * 0.2), t0 + dur);
+    const a = c.createBiquadFilter(); a.type = 'bandpass'; a.frequency.value = f1; a.Q.value = 6;
+    const b = c.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f2; b.Q.value = 9;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.035);
+    g.gain.setValueAtTime(vol, t0 + dur * 0.6);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    let dest = this.talkBus();
+    if(pan && c.createStereoPanner){
+      const p = c.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan));
+      p.connect(dest); dest = p;
+    }
+    o.connect(a).connect(g); o.connect(b).connect(g); g.connect(dest);
+    o.start(t0); o.stop(t0 + dur + 0.03);
+  },
+  /* One person saying one thing: a run of syllables with the pitch drifting down
+     towards the end, as sentences do. Returns how long it lasts. */
+  phrase(who, pan, at){
+    const base = 95 + (this.pitch(who) - 150) * 0.8;   // speaking pitch, 95–223 Hz
+    const n = 4 + Math.floor(Math.random() * 9);
+    let t = at;
+    for(let i=0;i<n;i++){
+      const dur = 0.09 + Math.random() * 0.13;
+      const fall = 1 - 0.12 * (i / n);
+      this.syllable(base * fall * (0.94 + Math.random() * 0.14), t, dur,
+                    0.016 + Math.random() * 0.01, pan);
+      t += dur + (Math.random() < 0.18 ? 0.12 + Math.random() * 0.2 : 0.01);
+    }
+    if(Math.random() < 0.08){                      // now and then, a soft laugh
+      for(let i=0;i<4;i++) this.syllable(base * 1.25, t + 0.1 + i * 0.13, 0.08, 0.012, pan);
+      t += 0.65;
+    }
+    return t - at;
+  },
+
   /* Called every frame from the office loop; decides for itself when anything happens. */
   floor(mood, pans, phonePan){
     this.mood = mood;               // the music follows the floor
     if(!this.ctx || !this.on) return;
     const now = this.ctx.currentTime;
+    if(now > this.nextPhrase && pans.length){
+      const i = Math.floor(Math.random() * pans.length);
+      const len = this.phrase('desk' + i, pans[i] * 0.8, now + 0.05);
+      const chatty = {easy: 0.6, steady: 1, tense: 1.8, panic: 3}[mood] || 1;
+      // Usually the next voice comes in as this one tails off; sometimes a pause.
+      this.nextPhrase = now + len * (0.55 + Math.random() * 0.5)
+                      + (Math.random() < 0.3 ? (1 + Math.random() * 3) * chatty : 0.2 * chatty);
+    }
     if(now > this.nextAmb && pans.length){
       this.clatter(pans[Math.floor(Math.random() * pans.length)]);
       const busy = {easy: 1.5, steady: 1, tense: 0.7, panic: 0.5}[mood] || 1;

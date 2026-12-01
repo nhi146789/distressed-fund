@@ -499,7 +499,7 @@ function walls(g, phase, weather){
   }
   onX(g, 0, 0, GY + EY, TRANSOM - 1.5, TRANSOM + 1.5, fr);
   // the back wall: the same bays over the bank, the offices and the floor beyond
-  for(const [a, b] of [[5.4, 11.2], [13.4, 16.4], [16.8, 19.8], [20.4, GX + EX]]){
+  for(const [a, b] of BACK_RUNS){
     for(let x = a; x + 1.6 <= b + 0.01; x += 2.2){
       onY(g, 0.01, x, x + 1.6, 14, HEAD, sky(P(x, 0, HEAD)[1], P(x, 0, 14)[1]));
       if(night) for(let k = 0; k < 4; k++) city(P(x + 0.2 + k * 0.33, 0, 30 + (k * 17 + x * 7) % 55));
@@ -522,6 +522,55 @@ function walls(g, phase, weather){
   const hr = skyHour(), ah = (hr % 12) / 12 * Math.PI * 2, am = (hr % 1) * Math.PI * 2;
   line(g, [cx, cy], [cx + Math.sin(ah) * 1.5, cy - Math.cos(ah) * 1.5], '#3a3a44', 0.5);
   line(g, [cx, cy], [cx + Math.sin(am) * 2.2, cy - Math.cos(am) * 2.2], '#3a3a44', 0.4);
+}
+/* The back wall's runs of glass: over the bank, the two offices and the floor beyond. */
+const BACK_RUNS = [[5.4, 11.2], [13.4, 16.4], [16.8, 19.8], [20.4, GX + EX]];
+function backBays(){
+  const out = [];
+  for(const [a, b] of BACK_RUNS) for(let x = a; x + 1.6 <= b + 0.01; x += 2.2) out.push([x, x + 1.6]);
+  return out;
+}
+
+/* Rain on the glass when the market's sky says rain, heavier in a storm, and in a storm
+   the odd flash of lightning with the thunder a beat behind it, as the old office had.
+   Drawn every frame over the window bays only. */
+let FLASH = 0, NEXT_FLASH = 0;
+function rainOnGlass(g, weather){
+  if(weather !== 'rain' && weather !== 'storm') return;
+  const heavy = weather === 'storm', per = heavy ? 9 : 5, fall = heavy ? 46 : 30;
+  g.save(); g.globalAlpha = heavy ? 0.55 : 0.4;
+  const streak = (a, b) => line(g, a, b, '#dce6f6', 0.35);
+  let seed = 1;
+  for(const p of panes()){
+    const span = p.z1 - p.z0;
+    for(let i = 0; i < per; i++){
+      seed = (seed * 9301 + 49297) % 233280;
+      const u = p.y0 + 0.08 + (seed / 233280) * (p.y1 - p.y0 - 0.16);
+      const z = CALM ? p.z0 + ((i * 37 + seed) % span) : p.z1 - ((seed % 97) + t * fall) % span;
+      streak(P(0, u, z), P(0, u + 0.04, Math.max(p.z0, z - (heavy ? 5 : 3.5))));
+    }
+  }
+  for(const [x0, x1] of backBays()){
+    for(let i = 0; i < per + 2; i++){
+      seed = (seed * 9301 + 49297) % 233280;
+      const u = x0 + 0.08 + (seed / 233280) * (x1 - x0 - 0.16), span = HEAD - 14;
+      const z = CALM ? 14 + ((i * 37 + seed) % span) : HEAD - ((seed % 97) + t * fall) % span;
+      streak(P(u, 0.02, z), P(u - 0.04, 0.02, Math.max(14, z - (heavy ? 5 : 3.5))));
+    }
+  }
+  g.restore();
+  if(!heavy || CALM) return;
+  if(t > NEXT_FLASH){
+    if(NEXT_FLASH) SND.thunder();
+    FLASH = 0.14; NEXT_FLASH = t + 9 + (Math.sin(t * 7.3) + 1) * 6;
+  }
+  if(FLASH > 0){
+    g.save(); g.globalAlpha = Math.min(0.6, FLASH * 4.5); g.fillStyle = '#eef2ff';
+    for(const p of panes()) onX(g, 0, p.y0, p.y1, p.z0, p.z1, '#eef2ff');
+    for(const [x0, x1] of backBays()) onY(g, 0.02, x0, x1, 14, HEAD, '#eef2ff');
+    g.restore();
+    FLASH -= 1 / 60;
+  }
 }
 /* The live part of the board: bars that move, coloured by the floor's mood. */
 function boardBars(g){
@@ -880,7 +929,8 @@ window.isoDraw = function(){
   { const [pgx0, pgy0] = G(player.x, player.y); follow(P(pgx0, pgy0, 12)); }
   ctx.fillStyle = '#1b1722'; ctx.fillRect(0, 0, W, H);
   const world = (fn) => { ctx.save(); ctx.scale(CAM.z, CAM.z); ctx.translate(-CAM.x, -CAM.y); fn(); ctx.restore(); };
-  world(() => ctx.drawImage(BASE, WR.x, WR.y, WR.w, WR.h));
+  world(() => { ctx.drawImage(BASE, WR.x, WR.y, WR.w, WR.h); rainOnGlass(ctx, weather); });
+  SND.weather(weather);                  // the rain you can hear, when the sky says rain
 
   const [pgx, pgy] = G(player.x, player.y);
   const dyn = [item(pgx + pgy, [], g => {
@@ -928,6 +978,7 @@ window.isoDraw = function(){
   tint(f, phase, weather);
   ctx.drawImage(ITEMS, 0, 0, W, H);
   world(() => { ctx.globalCompositeOperation = 'screen'; ctx.drawImage(GLOW, WR.x, WR.y, WR.w, WR.h); });
+  if(FLASH > 0){ ctx.save(); ctx.globalAlpha = Math.min(0.18, FLASH); ctx.fillStyle = '#e8eeff'; ctx.fillRect(0, 0, W, H); ctx.restore(); }   // the room lights up with it
 
   // Only what is right next to you is named; the prompt names the one you would use.
   const near = nearest(), who = nearestPerson(), me = [pgx, pgy];

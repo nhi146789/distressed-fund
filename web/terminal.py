@@ -674,8 +674,9 @@ def scr_act(g, s):
                      col("WHERE", "l", 13), col("STATUS", "l", 41, wrap=True)], rows)]
     if approved:
         blocks.append(note(f"The committee has approved ${approved:,.1f}M of risk here."))
-    blocks.append(note("Press the number of anything marked READY. The hours come out of "
-                       "today whichever way you reach the work."))
+    blocks.append(note("Press the number of anything marked READY; for 10 and above, press "
+                       "both digits (1 then 2 for 12). The hours come out of today whichever "
+                       "way you reach the work."))
     blocks += _act_drills(g, s)
     return {"title": f"{s.id} ACT \u00b7 WHAT YOU CAN DO", "sub": s.name,
             "blocks": blocks, "act_keys": keys}
