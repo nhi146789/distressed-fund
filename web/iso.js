@@ -18,8 +18,8 @@
    are replaced here by versions that measure in tiles. Walking, E, the dialogs, the
    terminal, chatter and the top bar are index.html's own.
 
-   Loaded only with `?iso` in the URL. To remove it, delete this file and every line in
-   index.html that mentions ISO.
+   This is the office the game opens on. The front-view room in index.html remains as a
+   fallback at `?classic`; every line there that serves this file mentions ISO.
 
    The light follows the live window's inputs: the hour where the player sits (`skyHour`,
    `?hour=`) and the credit cycle as a sky (`skyWeather`, `Macro.sky`, `?sky=`). Low warm
@@ -937,6 +937,12 @@ window.isoDraw = function(){
     const isBoss = S.boss && p.n.key === S.boss.key;
     const [hx, hy] = onScreen(p.head);
     nameplate({...p.n, x: hx, y: hy + 28, name: isBoss ? 'E. VASQUEZ' : p.n.name});
+  }
+  // Pulled back with Z, every station is named, so the floor reads as a map of the work.
+  if(CAM.z < 1.3 && !dialog) for(const s of S.stations){
+    const sp = SPOT[s.key]; if(!sp) continue;
+    const [lx, ly] = onScreen(P(sp[0], sp[1], 30));
+    stationLabel({...s, x: lx, y: ly - (LABEL_TOP[s.kind] || -50)}, near && near.key === s.key);
   }
   if(CHAT.who && !dialog){
     const w = CHAT.who, plate = PLATES.find(p => p.n.key === w.key);

@@ -278,10 +278,14 @@ const MD_X = 362;                       // where the corner office partition sta
    market it is before a screen does. No price, no name, no answer is in it. */
 let SKY = null, SKY_KEY = '';
 const SKY_OVERRIDE = new URLSearchParams(location.search);   // ?sky=storm&hour=22, for checking
-/* The isometric office prototype (?iso): drawn by iso.js instead of the room. To remove
-   it, delete web/iso.js and every line here that mentions ISO. */
-const ISO = SKY_OVERRIDE.has('iso');
-if(ISO){ const el = document.createElement('script'); el.src = 'iso.js'; document.head.appendChild(el); }
+/* ISO: the office is the isometric floor drawn by iso.js (docs/roadmap.md, "Isometric
+   office"). The front-view room below is kept as a fallback at ?classic; it is what
+   drawRoom, deskPod and the rest still draw. Every line that serves the isometric floor
+   mentions ISO. */
+const ISO = !SKY_OVERRIDE.has('classic');
+if(ISO){ const el = document.createElement('script'); el.src = 'iso.js'; document.head.appendChild(el);
+         addEventListener('DOMContentLoaded', () => { const h = document.getElementById('hint');   // ISO
+           if(h) h.innerHTML = h.innerHTML.replace('F FULL SCREEN', 'Z ZOOM &nbsp;\u00b7&nbsp; F FULL SCREEN'); }); }
 // ISO: the demo draws smooth, not pixel art, so it gets three canvas pixels per game
 // pixel (ISO); the top bar and dialogs are drawn through the same transform (ISO).
 const ISO_K = Math.min(6, Math.max(3, Math.ceil(innerHeight * (devicePixelRatio || 1) / H)));  // ISO
@@ -778,8 +782,9 @@ function drawTopBar(){
   text(S.date.toUpperCase(), 6+CW*7, 4, C.mute);
 
   // hours as pips: the day is the budget, so show it as one
-  const pips = Math.round(S.hours_max), px0 = 236;
-  if(S.hours >= 0.5) text('HRS', px0-CW*4, 4, C.dim);
+  // ISO: on a canvas narrower than 480 the pips move left and lose their label
+  const pips = Math.round(S.hours_max), px0 = W >= 480 ? 236 : 188;
+  if(S.hours >= 0.5 && W >= 480) text('HRS', px0-CW*4, 4, C.dim);
   for(let i=0;S.hours >= 0.5 && i<pips;i++){
     const full = S.hours >= i+1, part = !full && S.hours > i;
     px(px0+i*7, 5, 5, 7, '#202942');
@@ -788,8 +793,8 @@ function drawTopBar(){
   }
   if(S.hours < 0.5){
     const msg = 'DAY DONE \u2014 GO HOME';
-    setFont(); px(236, 4, ctx.measureText(msg).width+4, 9, C.panel2);
-    text(msg, 238, 4, C.amber);
+    setFont(); px(px0, 4, ctx.measureText(msg).width+4, 9, C.panel2);
+    text(msg, px0+2, 4, C.amber);
   }
   let r = W-6;
   if(S.unread){ textR('MAIL '+S.unread, r, 4, C.blue); r -= CW*(('MAIL '+S.unread).length+2); }
@@ -2495,7 +2500,8 @@ function fit(){
   // a fraction of a pixel. The hint line sits over the bottom edge rather than below it.
   if(ISO){
     // ISO demo: the canvas takes the window's shape, so no monitor shows bars beside it
-    const w = clamp(Math.round(H * innerWidth / innerHeight), 360, 1200);
+    // no narrower than 16:10, the narrowest shape the top bar's layout fits
+    const w = clamp(Math.round(H * innerWidth / innerHeight), 432, 1200);
     if(w !== W || cv.width !== w * ISO_K){
       W = w; cv.width = W * ISO_K; cv.height = H * ISO_K; ctx.setTransform(ISO_K, 0, 0, ISO_K, 0, 0);
     }

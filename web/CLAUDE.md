@@ -4,13 +4,18 @@ Go here to change what the player sees: a screen, a command, the office canvas, 
 the palette. Read `docs/history.md` §1.1 onward before a structural change.
 
 Files: `server.py` (stdlib HTTP over the engine), `terminal.py` (screens as blocks),
-`index.html` (pixel office, terminal renderer, sound and music).
+`index.html` (terminal renderer, top bar, dialogs, sound and music, and the old front-view
+office), `iso.js` (the isometric office the game opens on).
+
+## The office
+
+The game opens on the isometric floor in `iso.js`: the whole Howe & Partners floor (committee room, analyst bank, two PM offices, research, the group room, lounge, reception) drawn in code, low-poly, at up to six canvas pixels per game pixel, with a camera that follows you and `Z` for the whole floor. The front-view room in `index.html` is a fallback at `?classic`. `iso.js` adds no behaviour: every station and person keeps its server.py key, is given a place in the rooms (`SPOT`, `SEAT`), and `nearest`/`nearestPerson` are replaced by tile-distance versions; walking, `E`, dialogs, the terminal, chatter and sound are `index.html`'s own. Every line in `index.html` that serves it mentions ISO. The light follows `skyHour` and `Macro.sky` like the old window, and carries no price, name or answer. `?hour=` and `?sky=` override both for checking.
 
 ## How a screen is built
 
 The office is a canvas and the terminal is DOM text; sitting at your desk hands over from one to the other. Screens are *blocks* in `terminal.py` (head, rule, text, note, kv, table, bars, tabs, fold, readout, chips, spark, calcurve, guide, and drawn ones `fulcrum`, `flow`, `lmeview`), so a screen is a function plus a line in `SCREENS`, with no front-end work. 36 screens exist; `HELP` lists them grouped by process step.
 
-The command line takes a ticker, a function, or both (`CALD CAP`), plus `B 1 5`, `S 1 5`, `COMMIT`, `ADV n`, `XL n`/`GRADE n`, `CALL FULCRUM|EBITDA|EV|LME|VIEW` (`CALL EV 900 1150 80` carries a stated confidence), `SIGN`/`DECLINE`, `EX n`, `ASK n n n`, `LATE`, `RESET` / `RESET CONFIRM`, `PRACTICE` / `PRACTICE EXIT` / `PRACTICE RESTART`. Back is the BACK button, OFF or the backtick, never Escape (it exits full screen on a Mac); `F` toggles full screen, `M` mutes, `N` toggles music.
+The command line takes a ticker, a function, or both (`CALD CAP`), plus `B 1 5`, `S 1 5`, `COMMIT`, `ADV n`, `XL n`/`GRADE n`, `CALL FULCRUM|EBITDA|EV|LME|VIEW` (`CALL EV 900 1150 80` carries a stated confidence), `SIGN`/`DECLINE`, `EX n`, `ASK n n n`, `LATE`, `RESET` / `RESET CONFIRM`, `PRACTICE` / `PRACTICE EXIT` / `PRACTICE RESTART`. Back is the BACK button, OFF or the backtick, never Escape (it exits full screen on a Mac); `F` toggles full screen, `M` mutes, `N` toggles music, `Z` zooms the office out and in.
 
 Density (`docs/history.md` §1.1c-quinquies-bis): the answer first, teaching in a `fold`, content in `tabs`. Number keys switch tabs when the command line is empty.
 
