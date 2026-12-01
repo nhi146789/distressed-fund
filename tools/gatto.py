@@ -31,7 +31,7 @@ PDF = ROOT / "reference" / "credit-investors-handbook.pdf"
 OUT = ROOT / "reference" / "gatto"
 INDEX = OUT / "index.json"
 
-# The game's steps, in CLAUDE.md §3, against the book's Part Two chapters.
+# The game's steps, in analysis/CLAUDE.md, against the book's Part Two chapters.
 STEPS = {"1": 5, "2": 6, "3a": 7, "3b": 8, "3c": 9, "4": 10, "5": 11, "6": 12, "7": 13}
 
 

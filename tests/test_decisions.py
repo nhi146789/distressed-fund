@@ -143,7 +143,7 @@ def test_the_fee_decays_on_the_calendar_not_on_desk_days(held):
 
 
 def test_the_ladder_is_the_market_convention():
-    """Unsourced, the ladder was 200bp, 100bp, nothing. Cited in CLAUDE.md §7: the early
+    """Unsourced, the ladder was 200bp, 100bp, nothing. Cited in situations/CLAUDE.md, Calibration: the early
     tender or consent payment in a bond tender is $30 per $1,000 (300bp), paid to holders
     who answer by an early deadline ten business days after launch — fourteen calendar
     days — and nothing after it. Rain Carbon 2023: offer dated 26 July, early tender

@@ -78,7 +78,7 @@ def test_a_short_held_longer_costs_more():
 
 
 def test_the_borrow_cost_is_modest():
-    """Cited in CLAUDE.md §7: Asquith, Au, Covert and Pathak (2013) find a mean of 33bp
+    """Cited in situations/CLAUDE.md, Calibration: Asquith, Au, Covert and Pathak (2013) find a mean of 33bp
     across ratings, higher for lower-rated bonds. Anything over a couple of hundred basis
     points would be an invention."""
     assert 25 <= BORROW_BP <= 200

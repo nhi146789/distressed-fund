@@ -8,7 +8,7 @@ they do not belong in version control.
 ## What belongs here
 
 - Michael Gatto, *The Credit Investor's Handbook* (Wiley, 2024) — the seven-step
-  process in §3 of CLAUDE.md comes from Part Two. The PDF lives here as
+  process in `analysis/CLAUDE.md` comes from Part Two. The PDF lives here as
   `credit-investors-handbook.pdf` (copied from the Restructuring Resources folder in
   Drive), and `gatto/` holds it split into one text file per chapter.
 - Anything else a case or a calibration figure is built from.
@@ -40,7 +40,7 @@ sections land where the book puts them. `[p. N]` in the text is the PDF page.
 
 ## How it is used
 
-Read, searched and cited — never copied. §10 of CLAUDE.md: every case, number and
+Read, searched and cited — never copied. CLAUDE.md, Working conventions: every case, number and
 claim in the interface is either computed or cited. The game's prose is its own.
 A step title or a named framework is a citation; a paragraph of somebody else's
 writing inside the application is not.

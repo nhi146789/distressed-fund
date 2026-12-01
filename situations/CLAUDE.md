@@ -1,0 +1,97 @@
+# situations/ — the companies, their filings and the market
+
+Go here to add or change a case, the generated universe, quarters and segments, the 10-K and
+10-Qs, or the macro layer (curve, cycle, spread grid, rating). The calibration figures every
+case is built from are below.
+
+Files: `model.py` (dataclasses), `cases_a.py`, `cases_b.py` (the six authored cases),
+`procedural.py` (generated universe), `library.py` (registry), `reporting.py` (quarters,
+segments, run-rate, working capital), `filing.py` (10-K + three 10-Qs per name), `macro.py`.
+
+Imports nothing from `career/` or `web/`. Generated situations reach the rest through
+`library.register`. Not to be confused with `economy/macro_model.py`, the old Market Map
+universe (see `docs/roadmap.md`).
+
+## The case library
+
+| id | Company | Stage | Resolution | Core lesson |
+|---|---|---|---|---|
+| CALD | Calderon Stores | Early stress | Drop-down, then non-pro-rata exchange | Documents override credit analysis |
+| PINE | Pinewell Health Partners | Deteriorating | Consensual prepack | Sum-of-the-parts changes the fulcrum |
+| MERI | Meridian Freight Systems | In Chapter 11 | Contested, settled at mediation | DIP roll-ups; admin costs compound |
+| NRTH | Northwind Chemicals | Cyclical trough | Recovers, no restructuring | Distressed is not defaulted |
+| HALC | Halcyon Software Group | Pre-LME | Uptier, then Fifth Circuit litigation | The pool is fixed; the LME only divides it |
+| TAMA | Tamarind Energy | Post-LME | Chapter 11 fourteen months later | Double dips; LMEs mostly delay |
+
+**Every case must carry:** industry, business and management write-ups of 300+ words each; three
+years of statements built from drivers so they reconcile; a capital structure with bid/ask;
+credit agreement terms as the Step 6 flags; 10+ dated news items including at least one
+single-source red herring; a hidden resolution with per-tranche prices, plan flows and a lesson.
+
+**Deliberate analytical traps,** at least one per case: perpetual "transformation" costs,
+unrealised run-rate savings, capitalised development, off balance sheet receivables factoring,
+operating leases needing capitalisation at 8x rent, aggressive total-proved reserve figures.
+A real trap is findable: disclosed in a footnote, named here, and held by a test.
+
+**To add a case:** copy the shape of one in `cases_a.py`, register it in `library.py`, run the
+tests; they flag recoveries that do not reconcile, a plan distributing more than the estate, a
+junior out-recovering a senior, or a path the documents forbid.
+
+## The generated universe
+
+`procedural.py` builds complete `Situation` objects from a seed: ten sectors, seven stress archetypes, three years of statements from drivers (real interest expense), correlated document weaknesses, eleven dated news items with a red herring, and a resolution. Two tested rules: **the resolution is computed, never asserted** (final prices come from the same waterfall at the stated enterprise value); **the path must be permitted by its own document** (`_permits` delegates to `credit.lme.available_structures`). Market EV differs from true EV by up to 30% either way, which is a generated name's edge; in authored cases the mispricing is a specific findable thing. One seed drives it; each company has its own random stream, so C017 is identical whether the universe holds 20 firms or 200.
+
+## Reporting, filings and macro rules
+
+- Quarters sum exactly to annual lines; Q4 is derived, never filed; run-rate is like for like, not Q4 x 4. Segments reconcile after unallocated cost. Every rendered filing figure ties to the engine (§1.1a-bis).
+- Working capital agrees with itself and with the balance sheet; the drawn revolver is on the balance sheet (§1.1c-octies-ter to -quinquies).
+- Macro (§1.1c-sexies): adjustments are multiplicative around zero; cycle zero reproduces the author's prices to the cent. Shut markets mark down, bid-ask widens, debt never above par. The module computes no fulcrum, recovery or waterfall.
+
+## Calibration
+
+Figures used in the cases and in the Library. Do not change these without a source.
+
+- **Recovery by seniority, long run:** revolvers 83%, first lien term loans 75%, second lien 52%,
+  senior unsecured 49%, subordinated 32% (S&P LossStats, discounted ultimate).
+- **Recent first lien:** 55–61%, down from the high 70s. Causes: covenant-lite, loan-only
+  structures with thin cushions, LME layering (S&P; Moody's, September 2025).
+- **Post-LME bankruptcy hazard:** 40% within one year, 58% within two, 71% within three; mean
+  17.5 months from transaction to filing (Roe and Rotaru, Harvard/ECGI, 2026, 89 transactions).
+- **Share of defaults resolved out of court:** roughly 55–65% in the current regime.
+- **Chapter 11 duration:** prepack about 2 months, prearranged 4, traditional 11 (Fitch).
+- **DIP terms:** roll-up 1:1 typical and 2:1 to 3:1 aggressive, SOFR+7–10%, often PIK, all-in
+  above 20% for stressed situations.
+- **Administrative costs:** 5–8% of enterprise value in a contested case, ahead of every creditor.
+- **Spreads by rating, long run:** AAA 65bp, AA 75, A 100, BBB 150, BB 290, B 450, and below
+  investment grade's floor B- 600, CCC+ 800, CCC 950, CCC- 1250, CC 1800, C 2600. Approximate
+  medians of the ICE BofA US corporate and high yield OAS indices over the modern period; medians
+  rather than any point in time, because they are the anchor a cycle moves around.
+- **Cost of carry:** coupons accrue on a 360-day year. Borrow on a short is 50bp a year on
+  market value: Asquith, Au, Covert and Pathak, "The market for borrowing corporate bonds",
+  *Journal of Financial Economics* 107 (2013), find a mean of 33bp and a median of 18bp across
+  ratings, higher for lower-rated bonds; 50bp is a modest allowance for a universe rated B and
+  below. Carry as a line in a long/short: Gatto ch. 19, pp. 534 and 558. IRR and MOIC: Gatto
+  ch. 3, pp. 109 and 111.
+- **In-group / out-group gap in a non-pro-rata exchange:** 11-15 points (Pari Passu estimates).
+  Empire Today (Pari Passu Ed. 176): the ad hoc group exchanged at 93 against 82 for the
+  out-group, and 2024 LMEs typically gave non-group lenders a 10-15 point worse exchange. Quest
+  Software (Pari Passu Ed. 145): 92 against 77. Halcyon resolves at 45 against 32.
+- **Early consent / early tender payment:** $30 per $1,000 face (300bp) to holders who answer
+  by the early deadline, nothing after it. The deadline is ten business days after launch: Rain
+  Carbon's 2023 tender for its 7.25% senior secured notes, offer dated 26 July, early tender
+  deadline 9 August, $30.00 early tender payment (company press release, PR Newswire, Aug.
+  2023); the same $30 appears in Glencore's 2016 and United Technologies' 2020 tenders. This
+  is the bond-tender convention applied to a loan consent; no loan-specific source was found.
+- **This universe's own distribution,** measured across all 54 and the reason the rating scale is
+  the distressed one: median reported net leverage 9.3x, median interest cover 1.1x, minimum
+  leverage 5.7x. Nothing here is investment grade and the screen should not pretend otherwise.
+
+## Tests that hold it
+
+`test_situations.py`, `test_procedural.py`, `test_reproducibility.py`, `test_accounting.py`,
+`test_reporting.py`, `test_macro.py`, `test_distress.py`, `test_lme_gap.py`.
+
+- Statement identities to within a billionth; DSO and days payable in survivable bands; workbook debt equal to 10-K debt; instrument balances summing to reported debt.
+- Stated recoveries within 20 points of a mechanical waterfall; plan flows tie to recoveries and never exceed the estate; the path permitted by the case's own flags; all 48 generated names held to the authored six's standard; the universe not uniformly distressed (six names below 70, six above 85, four stages, four resolution paths, six sectors).
+- Macro: flat cycle quotes every tranche at the author's price to the cent; screen and fill agree at non-zero cycles; rating discriminates, no investment grade.
+- Halcyon's gap inside 11-15 points and the split conserves the 39-cent pool; the consent ladder is the cited 300bp convention.

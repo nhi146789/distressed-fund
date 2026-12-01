@@ -2,7 +2,7 @@
 
 Halcyon resolved its participants at 41 and its excluded lenders at 37: four points,
 on a case whose lesson is that the group decides who gets the pool. Real non-pro-rata
-exchanges separate the two by far more (Pari Passu estimates, cited in CLAUDE.md §7):
+exchanges separate the two by far more (Pari Passu estimates, cited in situations/CLAUDE.md, Calibration):
 Empire Today's ad hoc group exchanged at 93 against 82 for the out-group, with 2024 LMEs
 typically giving non-group lenders a 10-15 point worse exchange; Quest Software, 92
 against 77. A four-point gap taught that joining the group barely matters, which is the
