@@ -137,6 +137,9 @@
              text-align:left;padding:2px 14px 5px 0;border-bottom:1px solid #322714;
              white-space:nowrap}
   table.t td{padding:3px 14px 3px 0;white-space:nowrap}
+  /* The gap belongs between columns, not after the last: a wrapping column stretches the
+     table to the full width, and that trailing 14px was what scrolled the page sideways. */
+  table.t td:last-child,table.t th:last-child{padding-right:0}
   table.t tr.sel td{background:#1d1708}
   table.t tr.pick{cursor:pointer}
   table.t tr.pick:hover td{background:#14171f}
@@ -1037,11 +1040,13 @@ function renderBlocks(blocks){
     else if(b.type==='lmeview'){ out.push(lmeSvg(b)); }
   else if(b.type==='covpath'){ out.push(covpathSvg(b)); }
     else if(b.type==='table'){
+      // A wrapping column is prose: no minimum width, and its cells may break lines.
       const th = b.cols.map(c=>`<th style="text-align:${c.align==='r'?'right':'left'}`+
-                               `${c.w?';min-width:'+c.w+'ch':''}">${esc(c.label)}</th>`).join('');
+                               `${c.w && !c.wrap?';min-width:'+c.w+'ch':''}">${esc(c.label)}</th>`).join('');
       const tr = b.rows.map((row,i)=>{
         const tds = row.map((cv,j)=>{ const v = cell(cv), a = (b.cols[j]||{}).align;
-          return `<td class="c-${v.c}" style="text-align:${a==='r'?'right':'left'}">`+
+          const w = (b.cols[j]||{}).wrap ? ';white-space:normal' : '';
+          return `<td class="c-${v.c}" style="text-align:${a==='r'?'right':'left'}${w}">`+
                  `${esc(v.t)}</td>`; }).join('');
         const pick = TE.data && TE.data.select ? ' pick'+(i===TE.sel?' sel':'') : '';
         return `<tr class="r${pick}" data-i="${i}">${tds}</tr>`; }).join('');
@@ -1459,8 +1464,10 @@ async function termGo(fn, id){
   const q = new URLSearchParams({fn: fn || TE.fn});
   if(id) q.set('id', id);
   TE.data = await (await jfetch('/api/term?'+q)).json();
+  // A new screen starts with no message. Every command sets its reply after termGo
+  // returns; left in place, the last reply was painted again on the next screen opened.
+  TE.msg = (!TE.data.error && TE.data.guide_msg) || '';
   if(!TE.data.error){
-    if(TE.data.guide_msg) TE.msg = TE.data.guide_msg;
     TE.fn = TE.data.fn; TE.tickers = TE.data.tickers || [];
     TE.acts = TE.data.act_keys || []; TE.sel = 0;
     // A fold is open the first time its screen is opened and closed on every visit after.

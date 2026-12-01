@@ -991,6 +991,17 @@ EBITDA call outside the band (red, and the strip's line) and then inside it (gre
 line gone), the walk to the debrief, `PRACTICE EXIT`, and the copy's real save
 byte-identical throughout.
 
+*Two glitches the demo showed, fixed the same day.* A command's reply stayed in `TE.msg`
+after it was shown, so the next screen opened painted it again; `termGo` now starts every
+screen with no message but the guide's. And tables ran past the window: every column
+carried a fixed minimum width and no cell wraps, so MEMO's committee table (136
+characters), STEPS, NEWS, EDU, ACT and the GUIDE invitation scrolled sideways at 1,024px or
+900px. `col(..., wrap=True)` marks a prose column: it wraps and its width stops being a
+minimum. Numbers never wrap. The last cell of a row also loses its trailing 14px gap. ACT's
+status now shows the whole reason instead of the first forty characters. Checked by
+sweeping every screen, on the desk and in practice, for sideways overflow at both widths:
+none.
+
 ### 1.1c-ter The covenant over time
 
 A compliance table says the company passed on five dates. It cannot show the quarter the

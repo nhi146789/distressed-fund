@@ -30,7 +30,14 @@ def rule():             return {"type": "rule"}
 def text(lines):        return {"type": "text", "lines": lines if isinstance(lines, list) else [lines]}
 def kv(rows, cols=2):   return {"type": "kv", "rows": rows, "cols": cols}
 def table(cols, rows):  return {"type": "table", "cols": cols, "rows": rows}
-def col(label, align="l", w=None): return {"label": label, "align": align, "w": w}
+def col(label, align="l", w=None, wrap=False):
+    """A table column. Cells never wrap, because numbers are columns and have to align.
+    `wrap=True` is for prose only: the cell wraps and `w` stops being a minimum, so a
+    sentence gives way before the table runs past the screen."""
+    c = {"label": label, "align": align, "w": w}
+    if wrap:
+        c["wrap"] = True
+    return c
 def note(t):            return {"type": "note", "text": t}
 def bars(rows, mx=5):   return {"type": "bars", "rows": rows, "max": mx}
 
@@ -662,9 +669,9 @@ def scr_act(g, s):
             rows.append([[str(n), "k" if k else "m"],
                          [a.label[:36], "w" if k else "m"],
                          [f"{a.hours:g}h", "" if k else "m"],
-                         [st["name"], "m"], [status[:40], cl]])
+                         [st["name"], "m"], [status, cl]])
     blocks = [table([col("#", "l", 4), col("ACTION", "l", 37), col("HRS", "r", 6),
-                     col("WHERE", "l", 13), col("STATUS", "l", 41)], rows)]
+                     col("WHERE", "l", 13), col("STATUS", "l", 41, wrap=True)], rows)]
     if approved:
         blocks.append(note(f"The committee has approved ${approved:,.1f}M of risk here."))
     blocks.append(note("Press the number of anything marked READY. The hours come out of "
@@ -911,7 +918,7 @@ def scr_steps(g, s):
             f"{done} of 9 open \u00b7 {s.name} \u00b7 Gatto, The Credit Investor's Handbook",
             "blocks": [
         table([col("FN", "l", 6), col("#", "l", 4), col("STEP", "l", 43),
-               col("ALSO", "l", 12), col("", "l", 8), col("DELIVERABLE", "l", 49)], rows),
+               col("ALSO", "l", 12), col("", "l", 8), col("DELIVERABLE", "l", 49, wrap=True)], rows),
         note("The ALSO column is the screens that go deeper on a step: the quarters and "
              "the segments behind profitability, the maturity ladder and the covenant "
              "schedule behind the capital structure, the waterfall behind valuation, and "
@@ -1476,12 +1483,18 @@ def scr_memo(g, s):
         head("WHAT A COMMITTEE CAN SEE  \u2014  " +
              (f"{quality:.0%} coherent on {len(scored)} of {len(findings)} checks"
               if scored else "nothing to check yet")),
-        table([col("", "l", 6), col("CHECK", "l", 44), col("", "l", 86)],
+        # Cells do not wrap, and fixed widths of 136 characters ran past the screen. The
+        # table keeps the verdict and a short detail; an objection is written out below.
+        table([col("", "l", 6), col("CHECK", "l", 44), col("", "l")],
               [[["OK" if f.ok else ("\u2014" if f.ok is None else "NO"),
                  "g" if f.ok else ("m" if f.ok is None else "r")],
                 [f.label, "w" if f.ok is not False else "a"],
-                [f.detail[:85], "m"]] for f in findings]),
+                ["see below" if f.ok is False else f.detail[:44], "m"]]
+               for f in findings]),
     ]
+    why = [f"{f.label}: {f.detail}." for f in findings if f.ok is False]
+    if why:
+        blocks.append(text(why))
     if missing:
         blocks.append(note("Still to call: " + ", ".join(missing) + ". The committee will "
                            "not price a view you have not written down \u2014 but the "
@@ -2007,7 +2020,7 @@ def scr_news(g, s):
               ("r" if n.impact == "bearish" else "m")],
              ["" if n.signal else "single source", "a"]] for n in s.news]
     return {"title": f"{s.id} NEWS \u00b7 THE TAPE", "sub": s.name, "blocks": [
-        table([col("DAY", "l", 6), col("SOURCE", "l", 17), col("HEADLINE", "l", 75),
+        table([col("DAY", "l", 6), col("SOURCE", "l", 17), col("HEADLINE", "l", 75, wrap=True),
                col("TONE", "l", 9), col("", "l", 14)], rows),
         note("At least one item in every tape is a single-source claim with nothing behind "
              "it. Finding which is part of the work."),
@@ -2041,8 +2054,8 @@ def scr_edu(g, s=None):
              "ahead of every creditor. Roughly 55\u201365% of defaults are now resolved "
              "out of court entirely."),
         rule(), head("THE FOUR LIABILITY MANAGEMENT STRUCTURES"),
-        table([col("STRUCTURE", "l", 26), col("ENABLED BY", "l", 46),
-               col("VOTE", "l", 10), col("DEFENCE", "l", 40)],
+        table([col("STRUCTURE", "l", 26), col("ENABLED BY", "l", 46, wrap=True),
+               col("VOTE", "l", 10), col("DEFENCE", "l", 40, wrap=True)],
               [[["Uptier / priming", "w"], ["Subordination not sacred + incremental capacity", "m"],
                 ["majority", "a"], ["Blocking position or co-op", "m"]],
                [["Drop-down", "w"], ["Trapdoor + unrestricted subsidiary basket", "m"],
@@ -2632,13 +2645,14 @@ def _guide_intro(g):
               "you through Gatto's seven steps in order. At each step she says which screen "
               "to open, what to look for, and what a good answer looks like. You do the "
               "work and make the calls; the committee and the resolution mark them exactly "
-              "as they would on the desk.",
+              "as they would on the desk. The one difference: the committee tells you what "
+              "it makes of each call the moment you type it, instead of at the meeting.",
               "It is a separate campaign on a separate save. No other names arrive and the "
               "hours are always enough for the next piece of work. Your own campaign, its "
               "save and its workbooks are not read, written, renamed or archived by "
               "anything in practice."]),
-        table([col("#", "l", 6), col("STEP", "l", 52), col("SOURCE", "l", 60)],
-              [[[st.number or "\u00b7", "k"], [st.title, "w"], [st.gatto[:60], "m"]]
+        table([col("#", "l", 6), col("STEP", "l", 52), col("SOURCE", "l", 60, wrap=True)],
+              [[[st.number or "\u00b7", "k"], [st.title, "w"], [st.gatto, "m"]]
                for st in guided.SCRIPT]),
         note("Type PRACTICE to start or resume it. PRACTICE EXIT brings you back here."),
     ]}
