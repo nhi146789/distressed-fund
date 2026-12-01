@@ -2055,18 +2055,52 @@ const SND = {
      synthesised: no asset file ships, and a loop you can recognise becomes
      unbearable by the fourth hour. This runs beside real work.
 
-     One slow pad chord and a sparse bell line over it, both drawn from a fixed
-     scale so nothing can ever clash, with the next note chosen at a random
-     interval between four and eleven seconds. It is closer to weather than to
-     music, which is the intention: you should be able to stop hearing it.
+     A slow progression of pad chords, a soft bass note under each change, and a
+     sparse bell line over the top that sometimes turns into a short phrase. Every
+     pitch is in A minor, so nothing can ever clash. The progression follows the
+     floor's mood: brighter when credit is easy, darker and with a faint pulse under
+     it when the market panics. Late at night the bells thin out. It is closer to
+     weather than to music, which is the intention: you should be able to stop
+     hearing it.
 
      The whole thing hangs off `musicGain`, which sits under the master, so the
      existing mute covers it and the balance against the room tone is one number. */
-  musicGain: null, musicTimer: null, musicVoice: 0,
+  musicGain: null, musicTimer: null, musicVoice: 0, mood: 'steady',
+  banks: null, bankOn: 0, chordAt: 0, chordTimer: null, pulseTimer: null,
 
-  /* A minor ninth, voiced wide and low. Pitches in Hz, A minor. */
-  PAD: [110.00, 164.81, 220.00, 261.63, 329.63],
-  BELLS: [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50],
+  /* Five voices per chord, voiced wide and low. Pitches in Hz, all in A minor. */
+  CHORDS: {
+    Am9:   [110.00, 164.81, 246.94, 261.63, 329.63],
+    Fmaj7: [ 87.31, 130.81, 220.00, 261.63, 329.63],
+    Cmaj9: [130.81, 196.00, 246.94, 293.66, 329.63],
+    G6:    [ 98.00, 146.83, 246.94, 293.66, 329.63],
+    Dm9:   [146.83, 174.61, 220.00, 261.63, 329.63],
+    Em7:   [ 82.41, 123.47, 196.00, 293.66, 329.63],
+  },
+  PROGRESSIONS: {
+    easy:   ['Cmaj9', 'Fmaj7', 'Am9', 'G6'],
+    steady: ['Am9', 'Fmaj7', 'Cmaj9', 'G6'],
+    tense:  ['Am9', 'Dm9', 'Am9', 'Em7'],
+    panic:  ['Am9', 'Em7', 'Dm9', 'Em7'],
+  },
+  chord(){
+    const p = this.PROGRESSIONS[this.mood] || this.PROGRESSIONS.steady;
+    return this.CHORDS[p[this.chordAt % p.length]];
+  },
+  /* The bells take the current chord's tones, lifted into the bell register, plus the
+     two pentatonic notes that sit over any chord in the key. */
+  /* Snapped to this table so an octave-doubled tone and a pentatonic one cannot land
+     a few hundredths of a hertz apart and beat against each other. */
+  SCALE: [523.25, 587.33, 659.25, 698.46, 783.99, 880.00, 987.77, 1046.50, 1174.66, 1318.51],
+  bells(){
+    const out = new Set([587.33, 659.25]);
+    for(let f of this.chord()){
+      while(f < 520) f *= 2;
+      if(f > 1400) continue;
+      out.add(this.SCALE.reduce((a, b) => Math.abs(b - f) < Math.abs(a - f) ? b : a));
+    }
+    return [...out].sort((a, b) => a - b);
+  },
 
   music(on){
     if(!this.ctx) return;
@@ -2075,8 +2109,10 @@ const SND = {
       this.musicGain = c.createGain();
       this.musicGain.gain.value = 0.0;
       this.musicGain.connect(this.master);
-      // The pad: five detuned sines through a slow filter sweep. Started once and
-      // left running, because an oscillator that stops and starts clicks.
+      // The pad: two banks of five detuned sines through a slow filter sweep. One bank
+      // sounds while the other is retuned in silence, then they cross over, so a chord
+      // change is a slow dissolve. Oscillators are started once and left running,
+      // because one that stops and starts clicks.
       const lp = c.createBiquadFilter();
       lp.type = 'lowpass'; lp.frequency.value = 500; lp.Q.value = 0.6;
       lp.connect(this.musicGain);
@@ -2085,17 +2121,26 @@ const SND = {
       lfoG.gain.value = 240;
       lfo.connect(lfoG).connect(lp.frequency);
       lfo.start();
-      for(const f of this.PAD){
-        for(const detune of [-4, 4]){
-          const o = c.createOscillator(), g = c.createGain();
-          o.type = 'sine'; o.frequency.value = f; o.detune.value = detune;
-          g.gain.value = 0.045 / this.PAD.length;
-          o.connect(g).connect(lp);
-          o.start();
+      this.banks = [0, 1].map(b => {
+        const g = c.createGain(); g.gain.value = b === 0 ? 1 : 0; g.connect(lp);
+        const oscs = [];
+        for(const f of this.chord()){
+          for(const detune of [-4, 4]){
+            const o = c.createOscillator(), og = c.createGain();
+            o.type = 'sine'; o.frequency.value = f; o.detune.value = detune;
+            og.gain.value = 0.045 / 5;
+            o.connect(og).connect(g);
+            o.start();
+            oscs.push(o);
+          }
         }
-      }
+        return {g, oscs};
+      });
       this.musicGain.gain.linearRampToValueAtTime(0.5, c.currentTime + 6);
+      this.bass(3);
       this.bell();
+      this.chordTimer = setTimeout(() => this.nextChord(), 30000 + Math.random() * 20000);
+      this.pulse();
     } else if(this.musicGain){
       this.musicGain.gain.linearRampToValueAtTime(on ? 0.5 : 0.0,
                                                   this.ctx.currentTime + (on ? 4 : 2.5));
@@ -2103,25 +2148,100 @@ const SND = {
     }
   },
 
-  /* One note, then a pause of its own choosing. Never two the same in a row. */
-  bell(){
+  /* Retune the silent bank to the next chord, then cross over to it over eight seconds. */
+  nextChord(){
+    if(!this.ctx || !this.banks) return;
+    const c = this.ctx, now = c.currentTime;
+    this.chordAt++;
+    const next = this.banks[1 - this.bankOn], cur = this.banks[this.bankOn];
+    this.chord().forEach((f, i) => {
+      next.oscs[i*2].frequency.setValueAtTime(f, now);
+      next.oscs[i*2+1].frequency.setValueAtTime(f, now);
+    });
+    next.g.gain.cancelScheduledValues(now); cur.g.gain.cancelScheduledValues(now);
+    next.g.gain.setValueAtTime(next.g.gain.value, now);
+    cur.g.gain.setValueAtTime(cur.g.gain.value, now);
+    next.g.gain.linearRampToValueAtTime(1, now + 8);
+    cur.g.gain.linearRampToValueAtTime(0, now + 8);
+    this.bankOn = 1 - this.bankOn;
+    this.bass(2);
+    this.chordTimer = setTimeout(() => this.nextChord(), 30000 + Math.random() * 20000);
+  },
+
+  /* The root of the chord, low and soft, swelling in under the change. */
+  bass(delay = 0){
     if(!this.ctx || !this.musicGain) return;
-    const c = this.ctx, t0 = c.currentTime;
-    let i = Math.floor(Math.random() * this.BELLS.length);
-    if(i === this.musicVoice) i = (i + 1) % this.BELLS.length;
-    this.musicVoice = i;
-    const f = this.BELLS[i];
-    // A struck sine with a long tail, plus its fifth underneath at a third the level.
+    const c = this.ctx, t0 = c.currentTime + delay;
+    let f = this.chord()[0];
+    while(f > 100) f /= 2;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = 'triangle'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.05, t0 + 1.5);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 9);
+    o.connect(g).connect(this.musicGain);
+    o.start(t0); o.stop(t0 + 9.1);
+  },
+
+  /* One struck note: a sine with a long tail, its fifth underneath at a third the level. */
+  strike(f, delay = 0, level = 1){
+    const c = this.ctx, t0 = c.currentTime + delay;
     for(const [mult, vol, dur] of [[1, 0.055, 7.5], [1.5, 0.018, 5.5]]){
       const o = c.createOscillator(), g = c.createGain();
       o.type = 'sine'; o.frequency.value = f * mult;
       g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(vol, t0 + 0.9);
+      g.gain.exponentialRampToValueAtTime(vol * level, t0 + 0.9);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
       o.connect(g).connect(this.musicGain);
       o.start(t0); o.stop(t0 + dur + 0.1);
     }
-    this.musicTimer = setTimeout(() => this.bell(), 4000 + Math.random() * 7000);
+  },
+
+  /* A note, or now and then a short phrase of three or four stepping through the
+     chord, then a pause of its own choosing. Never the same note twice in a row. */
+  bell(){
+    if(!this.ctx || !this.musicGain) return;
+    const pool = this.bells();
+    let i = Math.floor(Math.random() * pool.length);
+    if(pool[i] === this.musicVoice) i = (i + 1) % pool.length;
+    if(Math.random() < 0.25){
+      const n = 3 + Math.floor(Math.random() * 2), dir = Math.random() < 0.5 ? 1 : -1;
+      for(let k=0;k<n;k++){
+        const j = Math.max(0, Math.min(pool.length - 1, i + k*dir));
+        this.strike(pool[j], k * 0.42, k === n-1 ? 1 : 0.75);
+        this.musicVoice = pool[j];
+      }
+    } else {
+      this.strike(pool[i]);
+      this.musicVoice = pool[i];
+    }
+    const h = typeof skyHour === 'function' ? skyHour() : 12;
+    const late = (h >= 23 || h < 6) ? 1.6 : 1;
+    const pace = {easy: 1.15, steady: 1, tense: 0.85, panic: 0.75}[this.mood] || 1;
+    this.musicTimer = setTimeout(() => this.bell(),
+                                 (4000 + Math.random() * 7000) * late * pace);
+  },
+
+  /* When the market panics, a faint pulse under the music, in runs of eight beats with
+     a rest between, so it reads as pressure and never as a metronome. */
+  pulse(){
+    if(!this.ctx || !this.musicGain) return;
+    if(this.mood === 'panic'){
+      const c = this.ctx;
+      for(let k=0;k<8;k++){
+        const t0 = c.currentTime + k * 0.85;
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(70, t0);
+        o.frequency.exponentialRampToValueAtTime(42, t0 + 0.18);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.03, t0 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
+        o.connect(g).connect(this.musicGain);
+        o.start(t0); o.stop(t0 + 0.25);
+      }
+    }
+    this.pulseTimer = setTimeout(() => this.pulse(), 20000 + Math.random() * 15000);
   },
 
   /* A floor you can hear: filtered noise under a low hum, both almost inaudible. */
@@ -2284,6 +2404,7 @@ const SND = {
 
   /* Called every frame from the office loop; decides for itself when anything happens. */
   floor(mood, pans, phonePan){
+    this.mood = mood;               // the music follows the floor
     if(!this.ctx || !this.on) return;
     const now = this.ctx.currentTime;
     if(now > this.nextAmb && pans.length){
