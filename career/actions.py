@@ -21,6 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable
 
+from career import floor
 from career.model import Career
 
 
@@ -129,11 +130,13 @@ class Offer:
     action: Action
     available: bool
     reason: str = ""          # why not, if not
+    hours: float = 0.0        # what it costs you today, after any help from the floor
 
 
 def offers(c: Career, case_id: str, stage: str) -> list[Offer]:
     out = []
     for a in ACTIONS:
+        cost = floor.hours(c, a.key, a.hours)
         if a.stages and stage not in a.stages:
             continue
         if a.unlocks and not a.repeatable and c.knowledge.has(case_id, a.unlocks):
@@ -146,24 +149,25 @@ def offers(c: Career, case_id: str, stage: str) -> list[Offer]:
             gone = Calls.from_dict(c.calls.get(case_id)).missing()
             if gone:
                 out.append(Offer(a, False, "Make the calls on MEMO first: "
-                                           + ", ".join(gone)))
+                                           + ", ".join(gone), cost))
                 continue
         missing = [n for n in a.needs if not c.knowledge.has(case_id, n)]
         if missing:
             labels = {"screened": "screening the name", "filings": "the filings",
                       "capstruct": "the capital structure", "docs": "the credit agreement",
                       "memo": "a memo"}
-            out.append(Offer(a, False, f"Needs {labels.get(missing[0], missing[0])} first"))
+            out.append(Offer(a, False, f"Needs {labels.get(missing[0], missing[0])} first",
+                             cost))
             continue
-        if c.clock.hours_left < a.hours:
+        if c.clock.hours_left < cost:
             out.append(Offer(a, False,
-                             f"Needs {a.hours:g}h; {c.clock.hours_left:g}h left today"))
+                             f"Needs {cost:g}h; {c.clock.hours_left:g}h left today", cost))
             continue
         if a.stat and getattr(c.character, a.stat) < a.stat_min:
             out.append(Offer(a, False, f"{a.stat.title()} {a.stat_min} required "
-                                       f"(you have {getattr(c.character, a.stat)})"))
+                                       f"(you have {getattr(c.character, a.stat)})", cost))
             continue
-        out.append(Offer(a, True))
+        out.append(Offer(a, True, "", cost))
     return out
 
 
@@ -264,18 +268,19 @@ def do(c: Career, case_id: str, case_name: str, key: str, stage: str = "") -> Re
     if a.unlocks and not a.repeatable and c.knowledge.has(case_id, a.unlocks):
         return Result(False, "Already done",
                       f"You have already done {a.label.lower()} on {case_name}.")
-    if c.clock.hours_left < a.hours:
+    cost = floor.hours(c, a.key, a.hours)
+    if c.clock.hours_left < cost:
         return Result(False, "Not enough hours left today",
-                      f"{a.label} takes {a.hours:g} hours and you have "
+                      f"{a.label} takes {cost:g} hours and you have "
                       f"{c.clock.hours_left:g} left. End the day, or do something shorter.")
     if a.stat and getattr(c.character, a.stat) < a.stat_min:
-        c.clock.hours_left -= a.hours * 0.4              # a refused call still costs you time
-        c.week.spend(a.hours * 0.4)
+        c.clock.hours_left -= cost * 0.4                 # a refused call still costs you time
+        c.week.spend(cost * 0.4)
         c.log.append(f"d{c.clock.world_day}: {case_id} — {a.label} refused")
         return Result(False, "Refused", a.refusal)
 
-    c.clock.hours_left = round(c.clock.hours_left - a.hours, 2)
-    c.week.spend(a.hours)
+    c.clock.hours_left = round(c.clock.hours_left - cost, 2)
+    c.week.spend(cost)
     if a.unlocks:
         c.knowledge.unlock(case_id, a.unlocks)
     if case_id not in c.covered:
@@ -325,3 +330,98 @@ def do(c: Career, case_id: str, case_name: str, key: str, stage: str = "") -> Re
                    "questions told you more than either report.",
     }.get(key, "")
     return Result(True, a.label, detail, notes)
+
+
+# --------------------------------------------------------------------------- the floor
+def talk(c: Career, who: str, choice: int) -> Result:
+    """A conversation with somebody on the floor. A quarter of an hour, once a day each.
+
+    What you say moves rapport, and rapport only ever buys time on the piece of work that
+    person knows best (`floor.HELPS`). It is the three stats' rule with a face on it: a
+    colleague who likes you opens a door, and what you find behind it is still yours.
+    """
+    if who not in floor.COLLEAGUES:
+        return Result(False, "Nobody by that name", f"{who!r} does not sit on this floor.")
+    p = floor.COLLEAGUES[who]
+    if not floor.present(c, who):
+        return Result(False, "Not in today",
+                      "The intern seats are empty until the next class starts.")
+    if floor.talked_today(c, who):
+        return Result(False, "Already spoke today",
+                      f"{p.name} has work to do. Try again tomorrow.")
+    if c.clock.hours_left < floor.TALK_HOURS:
+        return Result(False, "Not enough hours left today",
+                      f"A conversation takes {floor.TALK_HOURS * 60:.0f} minutes and you "
+                      f"have {c.clock.hours_left * 60:.0f} left.")
+    b = floor.beat(c, who)
+    if not 0 <= choice < len(b.choices):
+        return Result(False, "Say something", "Pick one of the answers.")
+    ch = b.choices[choice]
+    c.clock.hours_left = round(c.clock.hours_left - floor.TALK_HOURS, 2)
+    c.week.spend(floor.TALK_HOURS)
+    f = floor.state(c)
+    f["talked"][who] = c.clock.world_day
+    notes = []
+    if who in floor.MATES and ch.rapport:
+        before = f["rapport"][who]
+        after = max(0, min(floor.RAPPORT_MAX, before + ch.rapport))
+        f["rapport"][who] = after
+        if after != before:
+            notes.append(f"{p.name} {'+' if after > before else '-'}1 rapport ({after}/"
+                         f"{floor.RAPPORT_MAX})")
+            if who in floor.HELPS and after == floor.RAPPORT_MAX > before:
+                notes.append(f"{p.name} now {floor.HELPS[who][2]}")
+    if ch.right is not None:
+        from career import intern
+        rec = intern.record(c)
+        rec["asked"] += 1
+        if ch.right:
+            rec["right"] += 1
+            rec["learnt"].append(intern.question(c).key)
+            notes += c.character.award(xp=intern.XP_RIGHT)
+            notes.append(f"{p.name} learnt it ({rec['right']} of {rec['asked']})")
+        else:
+            notes.append(f"{p.name} learnt the wrong thing ({rec['right']} of "
+                         f"{rec['asked']})")
+    c.log.append(f"d{c.clock.world_day}: talked to {p.name}")
+    return Result(True, p.name, "\n".join(ch.reply), notes)
+
+
+def call_management(c: Career, case_id: str, picks: list[int]) -> Result:
+    """An hour on the phone with the company: three questions out of six, once per name.
+
+    Gated on having read the filings, because a call you cannot check is a call you
+    cannot learn anything from. What comes back is the company's framing beside the
+    company's own numbers (`career/mgmt.py`); nothing is decided and nothing is graded.
+    """
+    from career import mgmt
+    from situations.library import get_case
+    try:
+        s = get_case(case_id)
+    except KeyError:
+        return Result(False, "No such name", f"{case_id!r} is not on the screen.")
+    if not c.knowledge.has(case_id, "filings"):
+        return Result(False, "Read the filings first",
+                      "The CFO will take the call, but you need the numbers in front of "
+                      "you to know what to ask and to check what you are told.")
+    if mgmt.done(c, case_id):
+        return Result(False, "Already spoke to management",
+                      f"One call per name. The transcript is in MGMT for {case_id}.")
+    if c.clock.hours_left < mgmt.CALL_HOURS:
+        return Result(False, "Not enough hours left today",
+                      f"The call takes an hour and you have "
+                      f"{c.clock.hours_left * 60:.0f} minutes.")
+    n = len(mgmt.BUILDERS)
+    if len(set(picks)) != mgmt.PICKS or not all(1 <= p <= n for p in picks):
+        return Result(False, f"Pick {mgmt.PICKS} questions",
+                      f"Three different numbers from 1 to {n}, as in ASK 1 3 5.")
+    qs = mgmt.answers(s)
+    keys = [qs[p - 1].key for p in picks]
+    c.clock.hours_left = round(c.clock.hours_left - mgmt.CALL_HOURS, 2)
+    c.week.spend(mgmt.CALL_HOURS)
+    c.floor.setdefault("mgmt", {})[case_id] = {"day": c.clock.world_day, "asked": keys}
+    body = mgmt.transcript(s, keys)
+    c.post("desk", "Management call", f"{s.name}: call with the CFO", body, case_id=case_id)
+    notes = c.character.award(xp=mgmt.XP)
+    c.log.append(f"d{c.clock.world_day}: management call on {case_id}")
+    return Result(True, f"{s.name}: an hour with the CFO", body, notes)

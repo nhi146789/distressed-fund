@@ -24,7 +24,8 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent))
 
 try:                                                             # noqa: E402
-    from career.actions import ACTIONS, RESEARCH, do, offers
+    from career.actions import call_management, ACTIONS, RESEARCH, do, offers, talk
+    from career import floor
     from career.model import Career
     from career.world import World
     from situations.library import register
@@ -78,21 +79,27 @@ STATION_OF = {k: s["key"] for s in STATIONS for k in s["actions"]}
 # `seat` is which way the desk faces — 'n' means the monitor is at the back of the desk
 # and the person sits in front of it, facing you.
 NPCS = [
-    {"x": 146, "y": 172, "shirt": "#3f6cc0", "hair": "#2b1d14",
-     "name": "Marcus", "role": "trading"},
-    {"x": 228, "y": 172, "shirt": "#4c9e74", "hair": "#4a3a28",
-     "name": "Hana", "role": "legal"},
-    {"x": 146, "y": 236, "shirt": "#8a5fc0", "hair": "#1d1510",
-     "name": "Tom", "role": "analyst"},
-    {"x": 228, "y": 236, "shirt": "#c08a3f", "hair": "#5a3b1e",
-     "name": "Ade", "role": "research"},
+    {"key": "marcus", "x": 146, "y": 172, "shirt": "#3f6cc0", "hair": "#2b1d14",
+     "skin": "#a8744a", "name": "Marcus", "role": "trading"},
+    {"key": "hana", "x": 228, "y": 172, "shirt": "#4c9e74", "hair": "#4a3a28",
+     "skin": "#e6c3a0", "name": "Hana", "role": "legal"},
+    {"key": "tom", "x": 146, "y": 236, "shirt": "#8a5fc0", "hair": "#1d1510",
+     "skin": "#d8a579", "name": "Tom", "role": "analyst"},
+    {"key": "ade", "x": 228, "y": 236, "shirt": "#c08a3f", "hair": "#9aa0ad",
+     "skin": "#7a4e30", "name": "Ade", "role": "research"},
 ]
 
 # The corner office, and the person in it. You do not interact with her yet; she is here
 # because a floor without somebody who outranks everyone on it reads as a co-working
 # space, and because the committee she chairs is already a door on this floor.
-BOSS = {"x": 412, "y": 182, "shirt": "#1f2f52", "hair": "#2b2118",
+BOSS = {"key": "elena", "x": 412, "y": 182, "shirt": "#1f2f52", "hair": "#2b2118", "skin": "#d9b08c",
         "name": guided.MENTOR, "role": guided.MENTOR_ROLE}
+
+
+# The intern perches on the corner of your desk in the two intern seasons. No desk of
+# their own, which is accurate.
+INTERN = {"key": "intern", "x": 98, "y": 214, "shirt": "#5a8fd0", "hair": "#1a1210",
+          "skin": "#b9835a", "name": "Priya", "role": "intern"}
 
 
 class Game:
@@ -291,6 +298,8 @@ class Game:
             "caught_up": self.caught_up, "screen": screen, "current": self.current,
             "market": self._market(),
             "ticker": self.ticker(), "stations": STATIONS, "npcs": NPCS, "boss": BOSS,
+            "floor": floor.view(c), "room": floor.room(c),
+            "intern": INTERN if floor.present(c, "intern") else None,
             "practice": self.practice,
             "guide": guided.strip(c) if self.practice else None,
         }
@@ -325,7 +334,7 @@ class Game:
             if o is None:
                 continue
             by_station[STATION_OF[a.key]].append({
-                "key": a.key, "label": a.label, "hours": a.hours, "blurb": a.blurb,
+                "key": a.key, "label": a.label, "hours": o.hours, "blurb": a.blurb,
                 "available": o.available, "reason": o.reason})
         return {
             "id": s.id, "name": s.name, "sector": s.sector, "stage": s.stage,
@@ -351,6 +360,38 @@ class Game:
         return {"ok": r.ok, "headline": r.headline,
                 "detail": r.detail + (f"\n\n{said}" if said else ""),
                 "notes": r.notes, "approved": r.approved}
+
+    # ---- the floor
+    def conversation(self, who: str) -> dict:
+        """Today's conversation with one person, before you answer. Costs nothing to hear."""
+        if who not in floor.COLLEAGUES or not floor.present(self.career, who):
+            return {"error": f"nobody called {who!r} on this floor today"}
+        p, b = floor.COLLEAGUES[who], floor.beat(self.career, who)
+        role = floor.view(self.career)[who]["role"]
+        return {"who": who, "name": p.name, "role": role, "look": p.look,
+                "talked": floor.talked_today(self.career, who),
+                "minutes": round(floor.TALK_HOURS * 60),
+                "lines": list(b.lines), "choices": [ch.text for ch in b.choices]}
+
+    def management(self, case_id: str | None, picks: list) -> dict:
+        try:
+            picks = [int(p) for p in picks]
+        except (TypeError, ValueError):
+            picks = []
+        r = call_management(self.career, case_id or self.current or "", picks)
+        if r.ok:
+            self.career.save()
+        msg = r.headline if r.ok else f"{r.headline}. {r.detail}"
+        if r.notes:
+            msg += "   [" + "  ".join(r.notes) + "]"
+        return {"ok": r.ok, "msg": msg, "state": self.state()}
+
+    def talk(self, who: str, choice: int) -> dict:
+        r = talk(self.career, who, choice)
+        if r.ok:
+            self.career.save()
+        return {"ok": r.ok, "headline": r.headline, "reply": r.detail.split("\n"),
+                "notes": r.notes}
 
     def advance(self, days: int) -> dict:
         before = self._guide_before()
@@ -684,6 +725,8 @@ class Handler(SimpleHTTPRequestHandler):
                 out["name"] = GAME.career.character.name
                 out["tickers"] = [r["id"] for r in GAME.state()["screen"]]
                 return self._json(out)
+            if u.path == "/api/talk":
+                return self._json(GAME.conversation(q.get("who", [""])[0]))
             if u.path == "/api/case":
                 cid = q.get("id", [GAME.current])[0]
                 if not cid:
@@ -732,8 +775,14 @@ class Handler(SimpleHTTPRequestHandler):
             if u.path == "/api/decide":
                 return self._json(GAME.decide(data.get("choice", ""),
                                               data.get("key", "")))
+            if u.path == "/api/talk":
+                out = GAME.talk(data.get("who", ""), int(data.get("choice", -1)))
+                out["state"] = GAME.state()
+                return self._json(out)
             if u.path == "/api/excomp":
                 return self._json(GAME.exclude_comp(data["id"], int(data["n"])))
+            if u.path == "/api/mgmt":
+                return self._json(GAME.management(data.get("id"), data.get("picks") or []))
             if u.path == "/api/late":
                 return self._json(GAME.work_late())
             if u.path == "/api/practice":

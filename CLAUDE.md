@@ -47,6 +47,7 @@ Stated requirements, in his words, consolidated:
 | 26 | Music | Built: generative, synthesised, no asset files, `N` to turn it off |
 | 27 | Deadline pressure that survives a week away from the desk | Built: two clocks — the world on the calendar, a decision's countdown in days you work |
 | 28 | A first case that teaches the process before the desk tests it | Built: the guided case — Calderon alone on a separate save, the MD coaching each of the seven steps (`PRACTICE`, `GUIDE`); offered at first log-on, with the committee's read of each call given at once |
+| 29 | A game with soul: people with personality, and a sim layer around the analyst | Building. Built: the floor — four colleagues and the MD with voices, portraits and rapport (`career/floor.py`); deal toys on your desk; the floor's mood following the credit cycle; Tom taking the other side of your commitments; an intern in season (`career/intern.py`); the management call (`career/mgmt.py`, `MGMT`). Next: the career shown in the room, set-piece moments, the day's rhythm (§9) |
 
 **The design tension to hold.** Reference screens he admires (Bloomberg YAS, institutional
 dashboards) are *monitoring and calculation surfaces* for people who already know the process.
@@ -57,7 +58,7 @@ more professional and teach less.
 
 ### 1.1 The terminal in brief (full account: `docs/history.md` §1.1 onward)
 
-The office is a canvas and the terminal is DOM text; sitting at your desk hands over from one to the other. Screens are *blocks* in `web/terminal.py` (head, rule, text, note, kv, table, bars, tabs, fold, readout, chips, spark, calcurve, guide, and drawn ones `fulcrum`, `flow`, `lmeview`), so a screen is a function plus a line in `SCREENS`, with no front-end work. 35 screens exist; `HELP` lists them grouped by process step. The command line takes a ticker, a function, or both (`CALD CAP`), plus `B 1 5`, `S 1 5`, `COMMIT`, `ADV n`, `XL n`/`GRADE n`, `CALL FULCRUM|EBITDA|EV|LME|VIEW` (`CALL EV 900 1150 80` carries a stated confidence), `SIGN`/`DECLINE`, `EX n`, `LATE`, `RESET` / `RESET CONFIRM`, `PRACTICE` / `PRACTICE EXIT` / `PRACTICE RESTART`. Back is the BACK button, OFF or the backtick, never Escape (it exits full screen on a Mac); `F` toggles full screen, `M` mutes, `N` toggles music.
+The office is a canvas and the terminal is DOM text; sitting at your desk hands over from one to the other. Screens are *blocks* in `web/terminal.py` (head, rule, text, note, kv, table, bars, tabs, fold, readout, chips, spark, calcurve, guide, and drawn ones `fulcrum`, `flow`, `lmeview`), so a screen is a function plus a line in `SCREENS`, with no front-end work. 36 screens exist; `HELP` lists them grouped by process step. The command line takes a ticker, a function, or both (`CALD CAP`), plus `B 1 5`, `S 1 5`, `COMMIT`, `ADV n`, `XL n`/`GRADE n`, `CALL FULCRUM|EBITDA|EV|LME|VIEW` (`CALL EV 900 1150 80` carries a stated confidence), `SIGN`/`DECLINE`, `EX n`, `ASK n n n`, `LATE`, `RESET` / `RESET CONFIRM`, `PRACTICE` / `PRACTICE EXIT` / `PRACTICE RESTART`. Back is the BACK button, OFF or the backtick, never Escape (it exits full screen on a Mac); `F` toggles full screen, `M` mutes, `N` toggles music.
 
 Rules that hold across the screens:
 - Reset never deletes: `RESET CONFIRM` renames the save with a datestamp and moves the graded workbooks to `models/archive-<stamp>`; renaming back restores the campaign.
@@ -70,6 +71,10 @@ Rules that hold across the screens:
 - Drills: a model with every number right and no formulas fails the gate. `fin`, `debt`, `wf`, `ltm`, `cov`, `val` unlock `filings`, `model`, `capstruct`, `comps` and charge no hours. A drill may decline a name (`Drill.applies`). Cash flow cells are handed over as cash effects (a build is negative).
 - Week: ten half-days, forty hours, two late nights; burnout signs you off for a week, never ends the career (`career/week.py`).
 - The book carries (`docs/history.md` §1.1c-decies): longs earn the cash coupon by days held, shorts pay it plus 50bp borrow, defaulted or in-court paper pays nothing (only the DIP pays in Chapter 11), PIK accretes to face. Callers pass `Clock.world_day` in; no day means the old book exactly. `DBRF` and `PORT` show carry, IRR and MOIC (Gatto ch. 3). Resolution prices never change.
+- The floor (`career/floor.py`, verb `actions.talk`): Marcus, Hana, Tom and Ade, plus Elena, talk about what is on your tape. Hearing them is free; answering costs 15 minutes, once per person per day. Rapport (0 to 3, starts at 1) is access only: at 3 a colleague takes time off one piece of work (`floor.HELPS`), never anything else. Lines are built from public news, the mark and counts of your own work; `tests/test_floor.py` probes every line on all 54 names for the resolution.
+- The room (`tests/test_room.py`): the floor's mood is `Macro.weather` mapped to easy, steady, tense or panic (chatter, ringing phones, red on the monitors), never a price. Every resolved case leaves a deal toy on your desk, cracked for a loss (`floor.shelf`). When you commit with a position, Tom takes a side from the mark alone (long below 60, a fixed contrarian streak on a third of names); `World._settle_floor` writes in who was right on resolution day, because `floor.py` never reads an outcome.
+- The intern (`career/intern.py`): in January–February and June–August a winter or summer analyst asks one concept question a day (15 minutes, like any talk). The questions are general credit knowledge with figures from §7, never a live name; a right answer is learnt and earns 5 XP, a wrong one is repeated back and Ade corrects it.
+- The management call (`career/mgmt.py`, `actions.call_management`, `MGMT`, `ASK 1 3 5`): once per name, after the filings, one hour, three of six questions. The CFO's spin and the filings' figures side by side, every figure tied to the statements; the add-backs' legitimacy weights and the resolution are never read.
 - Prose in a system sans, numbers in mono; music and sound synthesised in the browser, no asset files.
 
 ### 1.2 The three decisions behind the career layer
@@ -146,7 +151,9 @@ commodity exposure.
 career/       model.py (character, clock, inbox, save), actions.py (the verbs),
               world.py (deal flow, catch-up, roll_day), week.py, judgement.py (the calls,
               marked twice), calibration.py, decisions.py (offers on a desk-day clock),
-              guided.py (the guided case: practice save, a CALD-only world, the MD's script)
+              guided.py (the guided case: practice save, a CALD-only world, the MD's script),
+              floor.py (colleagues: what they say, rapport, the time they save you, the mood,
+              the deal toys, Tom's bets), intern.py (concept questions), mgmt.py (the CFO call)
 situations/   model.py (dataclasses), cases_a.py, cases_b.py (the six cases),
               procedural.py (generated universe), library.py, reporting.py (quarters,
               segments, run-rate, working capital), filing.py (10-K + three 10-Qs per name),
@@ -166,7 +173,7 @@ companies/, core/, economy/   the OLD headless Market Map universe; economy/macr
               NOT situations/macro.py, which the game uses. See §9.
 tools/        gatto.py     reference/  source texts, git-ignored
 _attic/       retired Streamlit interface (project is not under version control)
-tests/        1,658 tests
+tests/        1,706 tests
 ```
 
 Stack: Python 3.9+, pandas, numpy, pyyaml, openpyxl, pytest (Streamlit and Plotly dropped 18 Nov 2026). No database required; SQLite export exists for the procedural universe. `play.command` is the only launcher (activates `.venv`, passes `--reload`). One game per save (`data/career.lock`); saves are atomic and a save that fails to read is never replaced.
@@ -266,7 +273,7 @@ Figures used in the cases and in the Library. Do not change these without a sour
 
 ## 8. Verification standard
 
-1,658 tests; new work is not done until they pass. The full itemised list, with the reason each exists, is in `docs/history.md` §8. In brief they enforce:
+1,706 tests; new work is not done until they pass. The full itemised list, with the reason each exists, is in `docs/history.md` §8. In brief they enforce:
 
 - Statement identities to within a billionth; working capital agreeing with itself and with the balance sheet (DSO and days payable held to survivable bands); a drawn revolver on the balance sheet, and workbook debt equal to 10-K debt; instrument balances summing to reported debt.
 - Waterfall priority and value conservation; stated recoveries within 20 points of a mechanical waterfall; plan flows tying to recoveries and not exceeding the estate; the resolution path permitted by the case's own flags; all 48 generated names held to the authored six's standard; the universe not uniformly distressed (six names below 70, six above 85, four stages, four resolution paths, six sectors).
@@ -307,6 +314,7 @@ Interface changes are verified by rendering every page in a browser and reading 
 | Alternate endings per authored case | Next priority. Each of the six is hardwired to one resolution, so replay is memorised. The 48 generated names cover for this in the meantime: they are not memorised because there are too many. |
 | ~~Deadlines that park~~ | **Done, 19 Nov 2026.** One offer, deliberately: the Halcyon consent solicitation, on the two-clock design in §1.1c-octies-bis. The mechanism is general — `career/decisions.py` takes an `Offer` with a tranche, a desk-day deadline and a decay ladder — so the remaining five cases are content rather than engine: PINE a restructuring support agreement, TAMA the exchange offer, MERI a plan vote or a DIP objection, CALD the non-pro-rata exchange, NRTH a refinancing tender where declining is probably right. Each needs terms that are genuinely two-sided; an offer always worth taking is a button with a countdown on it. |
 | Pari passu between secured claims of one rank | `waterfall` pays them in list order. Only TAMA is affected and its double-dip lesson currently rests on that ordering, so the waterfall drill cannot be scored in full there. Needs a decision on how a double dip is modelled — a guarantee claim alongside the direct one is the faithful version — and then TAMA's outcome re-reconciled. |
+| The rest of the sim layer | Agreed in design, 1 Dec 2026: the player stays an analyst, no fund-building, no 3D. Step 1 (people) is built, and from the suggestions list of the same day: deal toys, the floor's mood with the cycle, the intern, Tom as a rival, the management call. Not yet: sell-side dinners that spend a late night for Street and open the axe sheet; a headhunter call once the record is good; colleagues' own threads on the calendar; a broker chat carrying the red herring. Still to do, in order: (2) the career shown in the room — desk moves toward the window with rank, filings and post-its pile up, late nights and burnout visible on the sprite; (3) set-piece moments — committee as a walk into Elena's office, resolution day, first trade, first loss, a year-end review with a bonus from P&L and memo coherence; (4) the day's rhythm — morning chatter, the 4pm tape, the floor emptying on a late night. Each keeps the rules: access never correctness, nothing decided while away, no line carries an answer. |
 | The axe sheet | A Street-gated action revealing who holds each tranche. The data is already in `Tranche.note`; the action is not written. |
 
 | More drills | Five exist. An LBO returns model and a basket-capacity model are the obvious next two; each is one file in `drills/` following the same shape. |

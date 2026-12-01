@@ -337,6 +337,9 @@ class Career:
     # Decisions that arrived at you rather than being taken by you: a consent
     # solicitation, a tender, a plan vote. Keyed by offer key. See career/decisions.py.
     decisions: dict[str, Any] = field(default_factory=dict)
+    # The people on the floor: rapport with each colleague, and who you have already
+    # spoken to today. See career/floor.py. Access only, like the three stats.
+    floor: dict[str, Any] = field(default_factory=dict)
     week: "Week" = field(default_factory=lambda: __import__(
         "career.week", fromlist=["Week"]).Week())
     log: list[str] = field(default_factory=list)
@@ -388,7 +391,8 @@ class Career:
                 "book_data": self.book_data, "commitments": self.commitments,
                 "drills": self.drills, "calls": self.calls,
                 "excluded": self.excluded, "decisions": self.decisions,
-                "verdicts": self.verdicts, "week": asdict(self.week)}
+                "verdicts": self.verdicts, "week": asdict(self.week),
+                "floor": self.floor}
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "Career":
@@ -410,6 +414,8 @@ class Career:
         c.excluded = {k: list(v) for k, v in d.get("excluded", {}).items()}
         c.decisions = {k: dict(v) for k, v in d.get("decisions", {}).items()}
         c.verdicts = {k: dict(v) for k, v in d.get("verdicts", {}).items()}
+        c.floor = {k: (dict(v) if isinstance(v, dict) else v)
+                   for k, v in d.get("floor", {}).items()}
         from career.week import Week
         c.week = Week(**d.get("week", {})) if d.get("week") else Week(
             index=c.clock.week_index)

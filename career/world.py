@@ -235,6 +235,19 @@ class World:
                f"{c.commitments[case_id]}. Nothing more is required from you.",
                case_id=case_id)
         c.character.award(xp=30)
+        # Tom takes a side, from the price alone, and says so. A rival with a view and no
+        # inside knowledge: the resolution settles it, and `resolve_due` writes in who won.
+        from career import floor
+        r = floor.on_commit(c, case_id)
+        if r:
+            agree = r["tom"] == r["you"]
+            c.post("desk", "Tom", f"{s.name}: " + ("for once we agree" if agree
+                                                   else f"I'd be {r['tom']}"),
+                   ("You're " + r["you"] + ". So am I, for what it's worth. "
+                    if agree else f"You're {r['you']}. I'd be {r['tom']}. ")
+                   + floor.TOM_REASON[r["tom"]]
+                   + ("" if agree else " We'll find out who's right when it resolves."),
+                   case_id=case_id)
         return {"ok": True, "msg": f"Committed. Resolves around day {c.commitments[case_id]}.",
                 "resolves": c.commitments[case_id]}
 
@@ -247,6 +260,7 @@ class World:
             s = self.case(cid)
             rec = c.book.resolve(cid, day=c.clock.world_day)
             out.append(rec)
+            self._settle_floor(c, s, cid, rec)
 
             # Now the answer is known, so the calls in the memo can be marked. This is
             # the feedback the whole loop exists to deliver, and until it existed the
@@ -274,6 +288,22 @@ class World:
         for cid in [k for k in c.commitments if k in c.book.closed]:
             c.commitments.pop(cid, None)
         return out
+
+    @staticmethod
+    def _settle_floor(c: Career, s, cid: str, rec: dict) -> None:
+        """Tell the floor a case has come in: the shelf gets its date, and Tom's bet is
+        settled. This is the world's job and not the floor's, because only the world may
+        look at how a case ended, and only once it has."""
+        from career import floor
+        f = floor.state(c)
+        f.setdefault("resolved_on", {})[cid] = c.clock.world_day
+        r = f.get("rivals", {}).get(cid)
+        if r and r.get("tom_right") is None and s.tranches:
+            final = s.hidden.final_prices.get(s.tranches[0].id, 0.0)
+            went_up = final > r["mark"]
+            r["tom_right"] = (r["tom"] == "long") == went_up
+            r["you_right"] = rec["pnl"] > 0
+            r["settled"] = c.clock.world_day
 
     def advance(self, c: Career, days: int) -> list[str]:
         """Move the world forward by `days`, resolving whatever comes due on the way.

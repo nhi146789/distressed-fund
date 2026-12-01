@@ -668,7 +668,7 @@ def scr_act(g, s):
             keys.append(k)
             rows.append([[str(n), "k" if k else "m"],
                          [a.label[:36], "w" if k else "m"],
-                         [f"{a.hours:g}h", "" if k else "m"],
+                         [f"{(o.hours if o is not None else a.hours):g}h", "" if k else "m"],
                          [st["name"], "m"], [status, cl]])
     blocks = [table([col("#", "l", 4), col("ACTION", "l", 37), col("HRS", "r", 6),
                      col("WHERE", "l", 13), col("STATUS", "l", 41, wrap=True)], rows)]
@@ -817,7 +817,7 @@ HELP_GROUPS = [
     ("THE SEVEN STEPS", ["STEPS", "DES", "SU", "QA", "FA", "CF", "CAP", "FCST", "VAL",
                          "DOCS", "MEMO"]),
     ("THE DOCUMENTS", ["FIL", "10K", "10Q3", "10Q2", "10Q1"]),
-    ("DIGGING IN", ["QTR", "SEG", "COV", "MAT", "WF", "XL"]),
+    ("DIGGING IN", ["QTR", "SEG", "COV", "MAT", "MGMT", "WF", "XL"]),
     ("ACTING", ["ACT", "TRAD", "PORT"]),
     ("HOW YOU ARE DOING", ["PERF", "CAL", "DBRF", "EDU"]),
     ("PRACTICE", ["GUIDE"]),
@@ -2029,6 +2029,38 @@ def scr_news(g, s):
     ]}
 
 
+def scr_mgmt(g, s):
+    """An hour with the CFO: the company's framing next to the company's numbers."""
+    from career import mgmt
+    c = g.career
+    title, sub = f"{s.id} MGMT \u00b7 MANAGEMENT CALL", s.name
+    rec = mgmt.done(c, s.id)
+    if rec:
+        by = {a.key: a for a in mgmt.answers(s)}
+        blocks = [note(f"You spoke to {mgmt.CFO} on day {rec['day']}. One call per name.")]
+        for k in rec["asked"]:
+            a = by[k]
+            blocks += [rule(), head(a.ask.upper()[:80]),
+                       table([col("", "l", 12), col("", "l", 90, wrap=True)],
+                             [[["CFO", "m"], [a.says, "a"]],
+                              [["FILINGS", "m"], [a.filings, "w"]]])]
+        return {"title": title, "sub": sub, "blocks": blocks}
+    if not c.knowledge.has(s.id, "filings"):
+        return {"title": title, "sub": sub, "blocks": [
+            note("Read the filings first. The CFO will take the call, but without the "
+                 "numbers in front of you there is nothing to check the answers against."),
+            text(["Type ACT to see what reading the filings costs."])]}
+    rows = [[[str(i), "k"], [a.ask, "w"]] for i, a in enumerate(mgmt.answers(s), 1)]
+    return {"title": title, "sub": sub, "blocks": [
+        text(["An hour on the phone with the company. You get three questions, and one "
+              "call per name, so choose the three you most want to check against the "
+              "filings. The CFO will answer every one of them well."]),
+        table([col("#", "l", 3), col("QUESTION", "l", 90, wrap=True)], rows),
+        note(f"Type ASK and three numbers, as in ASK 1 3 5. One hour of today; "
+             f"{c.clock.hours_left:.2f} hours left."),
+    ]}
+
+
 def scr_edu(g, s=None):
     return {"title": "EDU \u00b7 REFERENCE", "sub": "nothing here is hidden from you",
             "blocks": [
@@ -2571,8 +2603,8 @@ def scr_week(g, s=None):
                 in_flight.append([
                     [cid, "k"], [row["name"][:24], "w"],
                     [o.action.label[:30], "w"],
-                    [f"{o.action.hours:g}h", "a" if o.action.hours > w.hours_left else ""],
-                    [f'{o.action.hours / HALF_DAY:.1f}', "m"],
+                    [f"{o.hours:g}h", "a" if o.hours > w.hours_left else ""],
+                    [f'{o.hours / HALF_DAY:.1f}', "m"],
                     ["█" * row["done"] + "░" * (6 - row["done"]), "k"],
                     [f'{row["px"]:.1f}', "r" if row["px"] < 55 else "a"]])
         else:
@@ -2790,6 +2822,7 @@ SCREENS = {
     "CAP":  (scr_cap,  "Capital structure, analytics and ratios", True),
     "FA":   (scr_fa,   "Income statement, margins and free cash flow", True),
     "MAT":  (scr_mat,  "Maturity ladder", True),
+    "MGMT": (scr_mgmt, "An hour with the CFO: three questions, and the filings beside them", True),
     "ACT":  (scr_act,  "What you can do on this name, and what it costs", True),
     "MSG":  (scr_msg,  "Messages and decisions waiting on you", False),
     "DEC":  (scr_dec,  "A decision that arrived at you: the terms, the ladder, the clock", False),
