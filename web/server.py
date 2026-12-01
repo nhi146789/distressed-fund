@@ -189,6 +189,9 @@ class Game:
             days = c.clock.catch_up(date.today())
             if days:
                 world.catch_up(c, days)
+            # The same analyst in both. A practice run left over from before a reset
+            # would otherwise resume under the old campaign's name.
+            c.character.name = self.career.character.name
         world.mark_book(c)
         guided.top_up(c)
         c.save()
@@ -585,7 +588,11 @@ class Game:
         said = self._guide_after(before)
         c.save()
         left = calls.missing()
-        return {"ok": True, "msg": f"{f.upper()} noted." +
+        # In practice the committee's read of this call comes back at once, from
+        # `judgement.review` via the guide. On the desk you find out at the committee.
+        heard, verdict = guided.call_feedback(c, f) if self.practice else ("", None)
+        return {"ok": True, "feedback": heard, "feedback_ok": verdict,
+                "msg": f"{f.upper()} noted." +
                 (f" Still to call: {', '.join(left)}." if left else
                  " The memo is complete \u2014 take it to the committee.")
                 + (f"  {said}" if said else "")}
@@ -596,10 +603,18 @@ class Game:
     def stations_in_order(self):
         return STATIONS
 
-    def login(self, name: str) -> dict:
+    def login(self, name: str, start: str | None = None) -> dict:
+        """Sign on. A first log-on chooses where to begin: the guided case or the desk.
+
+        `start="guided"` goes through `enter_practice`, the same door `PRACTICE` uses, after
+        the name is on the real campaign, so the practice save carries it too. Nothing new
+        happens to the real campaign: it is named, saved, and set aside in memory.
+        """
         name = (name or "").strip()[:28] or "New analyst"
         self.career.character.name = name
         self.career.save()
+        if (start or "").lower() == "guided" and not self.practice:
+            self.enter_practice()
         return self.state()
 
 
@@ -731,7 +746,7 @@ class Handler(SimpleHTTPRequestHandler):
             if u.path == "/api/reset":
                 return self._json(GAME.reset(bool(data.get("confirmed"))))
             if u.path == "/api/login":
-                return self._json(GAME.login(data.get("name", "")))
+                return self._json(GAME.login(data.get("name", ""), data.get("start")))
             if u.path == "/api/select":
                 GAME.select(data["id"])
                 return self._json(GAME.state())

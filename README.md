@@ -317,13 +317,25 @@ that work the harder way, in the tool the job uses.
 
 ## The guided case
 
-New to the process, or to the game? Type **`PRACTICE`**. It opens a separate campaign: Calderon
+The first time you log on, the box asks where to start: **the guided case** (the default) or
+**the desk**. Either way you can switch later. From the desk, type **`PRACTICE`**. It opens a separate campaign: Calderon
 Stores on its own, with Elena Vasquez, the MD, walking you through Gatto's seven steps in order.
 At each step she tells you which screen to open, what to look for and what a good answer looks
 like; her prompt sits at the top of every screen, and **`GUIDE`** has the full brief. You do the
 work and make the calls yourself, and the committee and the resolution mark them exactly as they
 would on the desk. She will not tell you the answer before you commit. Once the case resolves,
 `GUIDE` goes through what each step should have found.
+
+What you do get, in practice only, is the committee's read of each call the moment you type it:
+whether your EBITDA sits inside the range a careful analyst could defend, whether your valuation
+range is as tight as the confidence you put on it, whether your own midpoint breaks at the
+fulcrum you named, whether you have read the document behind your LME view, and whether your
+conviction outruns your work. Green means it holds, red means the committee would argue. While
+anything is red, a line in Elena's prompt says so on every screen. Nothing stops you moving on,
+and any call can be made again. On the desk you find out at the committee.
+
+`GUIDE` shows one question to read with at a time; the rest of the step's list, and every
+command it uses, sit folded underneath.
 
 No other names arrive and the hours are always enough. **`PRACTICE EXIT`** returns you to your
 own campaign exactly as you left it: practice saves to `data/practice.json` and its workbooks to

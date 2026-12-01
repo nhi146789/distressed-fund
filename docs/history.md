@@ -945,6 +945,52 @@ In the browser, on a spare port against a copy: the full walk through the comman
 `PRACTICE EXIT`, `PRACTICE` resuming, `RESET CONFIRM` inside practice, and the copy's real
 save byte-identical throughout.
 
+*Revised 1 Dec 2026: offered at the door, and the committee answers each call.* Vinh found
+it still too much for a first contact, and reading the code agreed. Three things were
+wrong. A new player never reached it: the first log-on went straight to the desk, whose
+welcome did not mention `PRACTICE`, so the on-ramp sat behind the thing it ramps onto.
+Feedback came twelve steps late: the rule that nothing before `COMMIT` carries the answer
+had also kept back the committee's coherence checks, which carry no answer at all. And each
+step put its whole list on screen at once.
+
+- **The first log-on offers the guided case, as the default.** The log-on box has two
+  choices under the name, the guided case first; arrow keys move between them.
+  `Game.login(name, "guided")` names the real campaign, saves it, and then goes through
+  `enter_practice` — the same door `PRACTICE` uses, so nothing new touches the real save.
+  The desk's welcome now ends with a paragraph pointing to `PRACTICE`.
+- **A resumed practice takes the analyst's name.** Found while testing the above: a
+  practice run left from before a reset resumed under the old campaign's name.
+  `enter_practice` now copies the name across on every entry.
+- **Each call is answered at once, in practice only.** The reply carries
+  `judgement.review`'s finding for that call, word for word, coloured green, red or grey.
+  `view` is answered by the conviction check, because the direction itself is not
+  something a committee can mark before the outcome. No second grader, and no answer:
+  `review` does not know the resolution, and the leak test reads these sentences at every
+  state of the walk all the same (they are in `coaching_text`).
+- **A red line on the strip while anything argues, and it does not block.** A failing call
+  still ticks its step. Blocking would turn the EBITDA band into a guessing game played
+  until it went green. The line drops at commit, when the committee has spoken.
+- **The trade-off, chosen.** Showing the EBITDA band before the commit makes that part of
+  the mark (15 of 100) free in practice. A practice record never reaches the real one, and
+  the lesson is worth more than the score. LME correctness, the resolution EV and the
+  fulcrum against the outcome stay hidden until the debrief.
+- **`GUIDE` is shorter.** The committee's read sits above the brief once there is a call.
+  Its table carries the verdict and a short detail; an objection is written out underneath,
+  because terminal cells do not wrap and the full sentence ran off the screen. The step
+  shows its first question; the rest of the list and every command fold underneath,
+  closed even on first sight (`fold(..., closed=True)`).
+
+*Verified.* Seven new tests in `tests/test_guided.py` (30 in all; 1,658 in the suite). Ten
+mutations, each caught in a throwaway copy, with the unmutated copy passing as the control:
+feedback on the desk; a stand-in grader; the flag not drawn; the log-on ignoring the
+choice; practice entered before the name is saved; a resumed practice keeping the old name;
+the committee read below the brief; the rest of the list starting open; the whole list
+back on screen; the welcome forgetting `PRACTICE`. In the browser, on a spare port against
+a copy with no save: the log-on's two choices and arrow keys, straight into `GUIDE`, an
+EBITDA call outside the band (red, and the strip's line) and then inside it (green, the
+line gone), the walk to the debrief, `PRACTICE EXIT`, and the copy's real save
+byte-identical throughout.
+
 ### 1.1c-ter The covenant over time
 
 A compliance table says the company passed on five dates. It cannot show the quarter the
@@ -1336,6 +1382,9 @@ or if the resolution path is not permitted by the documents you wrote.
 - The guided case never touching the real campaign: a full practice walk, a drill export, a
   restart and a reset inside practice leave the real save and `models/` byte for byte as
   they were; coaching before the commit never carries the resolution (§1.1c-undecies).
+- The guided case as the first log-on: choosing it names the real campaign and changes
+  nothing else; each call in practice is answered with `review`'s own finding, and on the
+  desk with nothing; the strip's red line is up exactly while a finding argues.
 - The suite never touching the player's own files: every file in `data/` and `models/`
   is fingerprinted at session start and the run fails if one changed.
 - Every printed price being the mark, not merely the mark appearing somewhere: CAP's

@@ -46,7 +46,7 @@ Stated requirements, in his words, consolidated:
 | 25 | An office that reads as an office, with colleagues and a boss | Built: a window wall, a desk bank, nameplates, a corner office; the sky follows the time of day and the credit cycle |
 | 26 | Music | Built: generative, synthesised, no asset files, `N` to turn it off |
 | 27 | Deadline pressure that survives a week away from the desk | Built: two clocks — the world on the calendar, a decision's countdown in days you work |
-| 28 | A first case that teaches the process before the desk tests it | Built: the guided case — Calderon alone on a separate save, the MD coaching each of the seven steps (`PRACTICE`, `GUIDE`) |
+| 28 | A first case that teaches the process before the desk tests it | Built: the guided case — Calderon alone on a separate save, the MD coaching each of the seven steps (`PRACTICE`, `GUIDE`); offered at first log-on, with the committee's read of each call given at once |
 
 **The design tension to hold.** Reference screens he admires (Bloomberg YAS, institutional
 dashboards) are *monitoring and calculation surfaces* for people who already know the process.
@@ -61,7 +61,7 @@ The office is a canvas and the terminal is DOM text; sitting at your desk hands 
 
 Rules that hold across the screens:
 - Reset never deletes: `RESET CONFIRM` renames the save with a datestamp and moves the graded workbooks to `models/archive-<stamp>`; renaming back restores the campaign.
-- The guided case (`docs/history.md` §1.1c-undecies) is a second campaign on `data/practice.json` with its own lock and workbooks in `data/practice-models/`; it never reads, writes, renames or archives `career.json` or `models/`, and `RESET` inside it restarts only the practice. Calderon alone, hours topped up, every gate intact. The script is data in `career/guided.py`; progress is read from the save; nothing the MD says before `COMMIT` carries the resolution, and the debrief opens only after it.
+- The guided case (`docs/history.md` §1.1c-undecies) is a second campaign on `data/practice.json` with its own lock and workbooks in `data/practice-models/`; it never reads, writes, renames or archives `career.json` or `models/`, and `RESET` inside it restarts only the practice. Calderon alone, hours topped up, every gate intact. The script is data in `career/guided.py`; progress is read from the save; nothing the MD says before `COMMIT` carries the resolution, and the debrief opens only after it. The first log-on offers it as the default start (`login(name, "guided")` goes through `enter_practice`). In practice each `CALL` is answered at once with `judgement.review`'s finding for that call, and a red line stays on the strip while any finding argues; it never blocks a step (`docs/history.md` §1.1c-undecies, 1 Dec 2026).
 - Gated screens charge hours; filings are public and free, the processed analysis is gated. Screening (`DES`) shows public figures only and never a fulcrum, LME structure or recovery.
 - Every printed price is the mark (`_px(g, s, tranche_id)` / `Book.quote`), never `tranche.bid`. Macro adjustments are multiplicative around zero; cycle zero reproduces the author's prices to the cent.
 - Quarters sum exactly to annual lines; Q4 is derived, never filed; run-rate is like for like, not Q4 x 4. Covenant EBITDA solves the circular add-back cap (base / (1 - cap)).
@@ -166,7 +166,7 @@ companies/, core/, economy/   the OLD headless Market Map universe; economy/macr
               NOT situations/macro.py, which the game uses. See §9.
 tools/        gatto.py     reference/  source texts, git-ignored
 _attic/       retired Streamlit interface (project is not under version control)
-tests/        1,651 tests
+tests/        1,658 tests
 ```
 
 Stack: Python 3.9+, pandas, numpy, pyyaml, openpyxl, pytest (Streamlit and Plotly dropped 18 Nov 2026). No database required; SQLite export exists for the procedural universe. `play.command` is the only launcher (activates `.venv`, passes `--reload`). One game per save (`data/career.lock`); saves are atomic and a save that fails to read is never replaced.
@@ -266,7 +266,7 @@ Figures used in the cases and in the Library. Do not change these without a sour
 
 ## 8. Verification standard
 
-1,651 tests; new work is not done until they pass. The full itemised list, with the reason each exists, is in `docs/history.md` §8. In brief they enforce:
+1,658 tests; new work is not done until they pass. The full itemised list, with the reason each exists, is in `docs/history.md` §8. In brief they enforce:
 
 - Statement identities to within a billionth; working capital agreeing with itself and with the balance sheet (DSO and days payable held to survivable bands); a drawn revolver on the balance sheet, and workbook debt equal to 10-K debt; instrument balances summing to reported debt.
 - Waterfall priority and value conservation; stated recoveries within 20 points of a mechanical waterfall; plan flows tying to recoveries and not exceeding the estate; the resolution path permitted by the case's own flags; all 48 generated names held to the authored six's standard; the universe not uniformly distressed (six names below 70, six above 85, four stages, four resolution paths, six sectors).
@@ -282,7 +282,7 @@ Figures used in the cases and in the Library. Do not change these without a sour
 - Two clocks: desk days accrue only in `roll_day`; a 30-day absence spends no working day; every rung of the ladder is on the offer; fee floors at zero; signing sets the one flag resolution reads and restricts the name; elections cannot be withdrawn; six mutations, six failures.
 - LME picture: "before" equals `WF` on all 54; nothing drawn that the document blocks; value conserved; a holdout never ahead of the group; no trace of the resolution in code or screen.
 - Screens: every screen in `SCREENS` renders against the real `Game`, unlocked and locked, on four cases; `DES`/`VAL`/`COV` still carry every string in `tests/fixtures/density_before.json`; `DOCS` carries every source quote.
-- The guided case: a full walk, a drill export, a restart and a `RESET CONFIRM` inside practice leave the real save and `models/` byte for byte unchanged; a practice career refuses the real path; every script step is reached in order through `actions.do`; no coaching before commit carries the path, a resolution price, the resolution EV, or a six-word run of the narrative, lesson or debrief, and the same probe must find them after resolution; feedback is `judgement.review` exactly; every screen renders in practice with the MD's strip on top. Twelve mutations, twelve failures.
+- The guided case: starting it from the first log-on names the real campaign and otherwise leaves it byte for byte unchanged; a full walk, a drill export, a restart and a `RESET CONFIRM` inside practice leave the real save and `models/` byte for byte unchanged; each call's reply in practice is `review`'s finding exactly, and nothing on the desk; the strip's flag is up exactly while a finding argues; a practice career refuses the real path; every script step is reached in order through `actions.do`; no coaching before commit carries the path, a resolution price, the resolution EV, or a six-word run of the narrative, lesson or debrief, and the same probe must find them after resolution; feedback is `judgement.review` exactly; every screen renders in practice with the MD's strip on top. Twenty-two mutations, twenty-two failures.
 - Safety: reset archives and cannot grade the prior campaign's workbook; one game per save; a save that cannot be read is never replaced and saves are atomic; the suite never touches `data/` or `models/` (fingerprinted per session).
 - Career rules as rules: absence capped, decisions park, one day cannot cover one name, gates refuse without blocking, the action layer never references a price, recovery, waterfall or fulcrum; the week as rules and the week layer never computes with a price or EBITDA.
 

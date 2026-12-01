@@ -50,6 +50,7 @@
   .t-guide .gw{color:#ff9e2c;letter-spacing:.08em;font-size:calc(var(--tfs,13px) * .82)}
   .t-guide .gw b{color:#e8e9ee;font-weight:600;letter-spacing:.04em}
   .t-guide .gl{color:#d6d8de;margin-top:3px;font:var(--pfs)/1.55 var(--prose)}
+  .t-guide .gf{color:#ff5b4d;margin-top:4px;font:var(--pfs)/1.5 var(--prose)}
   .t-guide .gn{color:#8d8f99;font-size:calc(var(--tfs,13px) * .85);margin-top:4px}
   .t-guide .gn span{color:#ff9e2c}
   .t-note{border-left:2px solid #4a3410;padding:7px 13px;margin:11px 0;
@@ -164,6 +165,13 @@
                  font:inherit;padding:7px 9px;outline:0;letter-spacing:.06em}
   .t-login input:focus{border-color:#ff9e2c}
   .t-login .hint{color:#4e515c;font-size:calc(var(--tfs,13px) * .85);margin-top:1.4em}
+  .t-login input,.t-login .opt{box-sizing:border-box}
+  .t-login .opt{display:block;width:100%;text-align:left;background:#000;border:1px solid #322714;
+                color:#8d8f99;font:inherit;padding:8px 10px;margin:0 0 6px;cursor:pointer}
+  .t-login .opt b{color:#c9cbd2;font-weight:600;letter-spacing:.06em}
+  .t-login .opt span{display:block;margin-top:3px;font:calc(var(--pfs,13px) * .95)/1.45 var(--prose)}
+  .t-login .opt.on{border-color:#ff9e2c;background:#17130c}
+  .t-login .opt.on b{color:#ff9e2c}
   .t-err{color:#ff5b4d;padding:4px 0}
   body.term #hint{display:none}
   #hint{position:fixed;bottom:6px;left:0;right:0;text-align:center;color:#4a5570;
@@ -978,6 +986,7 @@ function renderBlocks(blocks){
     else if(b.type==='guide') out.push(`<div class="t-guide">`+
         `<div class="gw">${esc((b.who||'').toUpperCase())} \u00b7 ${esc(b.step||'')} \u00b7 <b>${esc(b.title||'')}</b></div>`+
         `<div class="gl">${esc(b.line||'')}</div>`+
+        (b.flag ? `<div class="gf">${esc(b.flag)}</div>` : '')+
         `<div class="gn">Next: <span>${esc(b.next||'')}</span>  \u00b7  GUIDE for the full brief</div></div>`);
     else if(b.type==='text')
       out.push('<div class="t-text">'+b.lines.map(l=>`<p>${esc(l)}</p>`).join('')+'</div>');
@@ -1420,6 +1429,8 @@ function termPaint(){
   $body.innerHTML =
     `<div class="t-title">${esc(d.title)}</div><div class="t-sub">${esc(d.sub||'')}</div>` +
     (TE.msg ? `<div class="t-note" style="border-left-color:#2ee07a">${esc(TE.msg)}</div>` : '') +
+    (TE.fb ? `<div class="t-note" style="border-left-color:${TE.fb.ok === false ? '#ff5b4d'
+              : (TE.fb.ok ? '#2ee07a' : '#7d808c')}">${esc(TE.fb.t)}</div>` : '') +
     renderBlocks(d.blocks);
   $tbCase.textContent = d.current ? '· ' + d.current : '';
   // A decision with a clock on it is the one thing allowed to interrupt the status bar.
@@ -1444,6 +1455,7 @@ function termPaint(){
 }
 
 async function termGo(fn, id){
+  TE.fb = null;
   const q = new URLSearchParams({fn: fn || TE.fn});
   if(id) q.set('id', id);
   TE.data = await (await jfetch('/api/term?'+q)).json();
@@ -1456,7 +1468,7 @@ async function termGo(fn, id){
     // while it is being read.
     const seen = MEM.get('seen', {});
     TE.folds = {};
-    foldsIn(TE.data.blocks).forEach(f => { TE.folds[f.id] = !seen[f.id]; seen[f.id] = 1; });
+    foldsIn(TE.data.blocks).forEach(f => { TE.folds[f.id] = f.closed ? false : !seen[f.id]; seen[f.id] = 1; });
     MEM.set('seen', seen);
   }
   S = await (await jfetch('/api/state')).json();
@@ -1510,7 +1522,10 @@ async function termCommand(raw){
         body: JSON.stringify({id: TE.data.current, field: parts[1],
                               args: parts.slice(2)})})).json();
     S = r.state; r.ok ? SND.screen() : SND.bump();
-    await termGo('MEMO'); TE.msg = r.msg; termPaint(); return;
+    await termGo('MEMO'); TE.msg = r.msg;
+    // Practice only: the committee's read of this call, coloured by what it means.
+    TE.fb = r.feedback ? {t: r.feedback, ok: r.feedback_ok} : null;
+    termPaint(); return;
   }
 
   // ADV moves the world. Without it the resolutions are months of pressing a key away.
@@ -1664,19 +1679,38 @@ function termLogin(){
       <h1>EMPLOYEE LOGON</h1><div class="co">HOWE &amp; PARTNERS · CREDIT OPPORTUNITIES</div>
       <label>NAME</label><input id="lg-name" autocomplete="off" spellcheck="false">
       <label>DESK</label><input value="DISTRESSED / SPECIAL SITUATIONS" disabled>
-      <div class="hint">ENTER to log on. Your name goes on every memo you write.</div>
+      <label>START WITH</label>
+      <button class="opt on" data-start="guided"><b>THE GUIDED CASE</b> · recommended the first time
+        <span>One name, Calderon Stores. Elena Vasquez walks you through each of the seven steps
+        and tells you what the committee thinks of each call as you make it. A separate save.</span></button>
+      <button class="opt" data-start="desk"><b>THE DESK</b>
+        <span>Fifty names, eight hours a day, and nobody says which step comes next.
+        PRACTICE opens the guided case from there at any time.</span></button>
+      <div class="hint">↑ ↓ to choose, ENTER to log on. Your name goes on every memo you write.</div>
       ${TE.msg ? `<div class="hint" style="color:#ff9e2c">${TE.msg}</div>` : ''}
     </div></div>`;
   const f = document.getElementById('lg-name');
+  const opts = [...$body.querySelectorAll('.t-login .opt')];
+  let start = 'guided';
+  const pick = (v) => { start = v; opts.forEach(o => o.classList.toggle('on', o.dataset.start === v)); };
+  opts.forEach(o => o.onclick = (e) => { e.preventDefault(); pick(o.dataset.start); f.focus(); });
   setTimeout(()=>f.focus(), 40);
   f.onkeydown = async (e) => {
+    if(e.key === 'ArrowUp' || e.key === 'ArrowDown'){
+      e.preventDefault(); pick(start === 'guided' ? 'desk' : 'guided'); return;
+    }
     if(e.key !== 'Enter') return;
     e.preventDefault();
     S = await (await jfetch('/api/login', {method:'POST',
           headers:{'Content-Type':'application/json'},
-          body: JSON.stringify({name: f.value})})).json();
+          body: JSON.stringify({name: f.value, start})})).json();
     SND.logon();
-    TE.msg = ''; TE.phase = 'on'; termShell(); await termGo('SCRN');
+    TE.msg = ''; TE.phase = 'on'; termShell();
+    if(S && S.practice){
+      await termGo('GUIDE', 'CALD');
+      TE.msg = 'Practice. One name, with Elena Vasquez walking you through it. PRACTICE EXIT takes you to the desk.';
+      termPaint();
+    } else await termGo('SCRN');
   };
 }
 

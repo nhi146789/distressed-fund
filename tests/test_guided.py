@@ -504,3 +504,133 @@ def test_the_guide_does_not_import_the_web_layer():
     import inspect
     src = inspect.getsource(guided)
     assert "from web" not in src and "import web" not in src
+
+
+# ------------------------------------------------------------------ the first log-on
+def _fresh_game():
+    """A game on a campaign nobody has logged on to: the state the offer is made in."""
+    g = _game()
+    assert g.reset(True)["ok"]
+    assert g.career.character.name == "New analyst"
+    return g
+
+
+def test_the_first_logon_can_start_in_the_guided_case_without_touching_the_campaign():
+    from career import model
+    g = _fresh_game()
+    st = g.login("Ana Test", "guided")
+    assert g.practice and st["practice"], "choosing the guided case did not open it"
+    assert isinstance(g.career, guided.PracticeCareer)
+    assert g.career.character.name == "Ana Test", "the practice save lost the name"
+    real = model.SAVE_PATH.read_bytes()
+    saved = json.loads(real)
+    assert saved["character"]["name"] == "Ana Test", "the real campaign was not named"
+    assert "practice" not in saved and "guide" not in saved
+
+    g.restart_practice()
+    g.act(guided.CASE_ID, "screen")
+    g.call(guided.CASE_ID, "ebitda", ["150"])
+    g.exit_practice()
+    assert model.SAVE_PATH.read_bytes() == real, "the guided start wrote the real save"
+    assert not g.practice and g.career.character.name == "Ana Test"
+
+
+def test_choosing_the_desk_or_choosing_nothing_opens_the_desk():
+    for start in ("desk", None, ""):
+        g = _fresh_game()
+        st = g.login("Ana Test", start)
+        assert not g.practice and not st["practice"], start
+        assert g.career.character.name == "Ana Test"
+
+
+def test_the_desk_tells_a_new_analyst_the_guided_case_exists():
+    g = _fresh_game()
+    assert "Type PRACTICE" in json.dumps(g.career.to_dict()), \
+        "the welcome never mentions the guided case"
+
+
+# ------------------------------------------------------------------ feedback on each call
+def _practice_game():
+    g = _game()
+    g.enter_practice(); g.restart_practice()
+    for k in ("screen", "filings", "capstruct", "comps", "docs"):
+        assert g.act(guided.CASE_ID, k)["ok"], k
+    return g
+
+
+def _finding(g, key):
+    calls = Calls.from_dict(g.career.calls.get(guided.CASE_ID))
+    found = review(get_case(guided.CASE_ID), calls, g.career.knowledge.has)[0]
+    return next(f for f in found if f.key == key)
+
+
+def test_every_call_in_practice_is_answered_with_the_committees_own_finding():
+    s = get_case(guided.CASE_ID)
+    lo, hi = __import__("analysis.scorecard", fromlist=["x"]).ebitda_band(guided.CASE_ID)
+    g = _practice_game()
+    moves = [("ebitda", [str(hi * 1.5)], "ebitda", False),
+             ("ebitda", [str((lo + hi) / 2)], "ebitda", True),
+             ("ev", ["400", "1600", "50"], "ev", False),
+             ("ev", ["700", "800", "80"], "ev", True),
+             ("fulcrum", [str(_line_of(s, _fulcrum_at(s, 750.0)))], "fulcrum", True),
+             ("lme", ["NONE"], "lme", True),
+             ("view", ["long", "5"], "conv", False),
+             ("view", ["long", "2"], "conv", True)]
+    for field, args, key, ok in moves:
+        r = g.call(guided.CASE_ID, field, args)
+        assert r["ok"], (field, r)
+        f = _finding(g, key)
+        assert f.ok is ok, (field, args, f)
+        assert r["feedback"] == guided.say(f), (field, r["feedback"])
+        assert r["feedback_ok"] is ok
+        assert f.detail in r["feedback"]
+    g.exit_practice()
+
+
+def test_on_the_desk_a_call_is_only_noted():
+    g = _game()
+    assert not g.practice
+    r = g.call(guided.CASE_ID, "ebitda", ["1"])
+    assert r["ok"] and r["feedback"] == "" and r["feedback_ok"] is None
+    assert "Committee" not in r["msg"]
+
+
+def test_the_flag_is_up_exactly_while_the_committee_would_argue():
+    from analysis.scorecard import ebitda_band
+    from web.terminal import render
+    lo, hi = ebitda_band(guided.CASE_ID)
+    g = _practice_game()
+    assert guided.strip(g.career)["flag"] == ""
+    g.call(guided.CASE_ID, "ebitda", [str(hi * 1.5)])
+    flag = guided.strip(g.career)["flag"]
+    assert "defensible EBITDA" in flag
+    strip_on_screen = render(g, "CAP", guided.CASE_ID)["blocks"][0]
+    assert strip_on_screen["type"] == "guide" and strip_on_screen["flag"] == flag
+    # It does not hold the guide back: the step moved on regardless.
+    assert guided.met(g.career, "call:ebitda")
+    g.call(guided.CASE_ID, "ebitda", [str((lo + hi) / 2)])
+    assert guided.strip(g.career)["flag"] == "", "the flag outlived the fix"
+    assert [f.key for f in guided.arguing(g.career)] == [
+        f.key for f in guided.committee_view(g.career)[0] if f.ok is False]
+    g.exit_practice()
+
+
+def test_guide_puts_the_committee_first_and_one_question_at_a_time():
+    from web.terminal import render
+    g = _game()
+    g.enter_practice(); g.restart_practice()
+    blocks = render(g, "GUIDE", None)["blocks"]
+    page = next(b for b in blocks if b["type"] == "tabs")["tabs"][0]["blocks"]
+    st = guided.current(g.career)
+    shown = json.dumps([b for b in page if b["type"] != "fold"])
+    assert st.look_for[0] in shown
+    assert not any(x in shown for x in st.look_for[1:]), "the whole list is back on screen"
+    folds = [b for b in page if b["type"] == "fold"]
+    assert folds and all(b.get("closed") for b in folds)
+    assert all(x in json.dumps(folds) for x in [*st.look_for[1:], *st.commands])
+
+    g.call(guided.CASE_ID, "ebitda", ["150"])
+    types = [b["type"] for b in render(g, "GUIDE", None)["blocks"]]
+    assert types[0] == "guide" and types.index("table") < types.index("tabs"), \
+        "the committee's read is not above the brief"
+    g.exit_practice()

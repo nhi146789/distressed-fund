@@ -313,7 +313,10 @@ class World:
                "unresearched name gets a small ticket. Lender groups admit accounts with a "
                "record, so the first few situations you will be watching from outside. And "
                "nothing moves while you are away from the desk: the world's news accrues, but "
-               "no decision gets taken without you.")
+               "no decision gets taken without you.\n\n"
+               "First time on a credit desk? Type PRACTICE. Elena Vasquez will walk you "
+               "through one name, Calderon Stores, a step at a time, on a separate save. "
+               "Your campaign waits here exactly as it is.")
         for l in self.live(0):
             s = self.case(l.case_id)
             c.post("desk", "Trading desk", f"{s.name} — paper being shown",

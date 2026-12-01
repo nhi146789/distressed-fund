@@ -62,13 +62,18 @@ def tabs(tab_id, pages):
             "tabs": [{"name": n, "blocks": b} for n, b in pages]}
 
 
-def fold(fold_id, title, blocks):
+def fold(fold_id, title, blocks, closed=False):
     """Teaching that is open the first time it is seen and one line after that.
 
     Beginner-first stays true without re-reading the same paragraph on every visit.
     Whether it has been seen is remembered in the browser, per fold, never in the save.
+    `closed=True` starts it shut even the first time: for the rest of a list whose first
+    item is already shown, where opening it would put the whole list back on screen.
     """
-    return {"type": "fold", "id": fold_id, "title": title, "blocks": blocks}
+    b = {"type": "fold", "id": fold_id, "title": title, "blocks": blocks}
+    if closed:
+        b["closed"] = True
+    return b
 
 
 def chips(items, title=""):
@@ -2654,8 +2659,12 @@ def scr_guide(g, s=None):
         rows.append([[x.number or "\u00b7", "k" if x is st else "m"],
                      [x.title[:50], "w" if x is st else ("" if state else "m")],
                      [state, cl], [x.gatto[:58], "m"]])
-    blocks = [guide_block(g),
-              tabs("GUIDE", [("This step", _guide_step(g, st)),
+    # Once there is a call on the memo, the committee's read comes first: it is the one
+    # part of this screen that changes with what you type.
+    blocks = [guide_block(g)]
+    if not guided.resolved(c):
+        blocks += _guide_committee(g)
+    blocks += [tabs("GUIDE", [("This step", _guide_step(g, st)),
                              ("The whole case", [
                                  table([col("#", "l", 6), col("STEP", "l", 51),
                                         col("", "l", 6), col("SOURCE", "l", 59)], rows),
@@ -2666,8 +2675,6 @@ def scr_guide(g, s=None):
     # Before the outcome, the committee's coherence read; after it, the marking replaces it.
     if guided.resolved(c):
         blocks += _guide_debrief(g)
-    else:
-        blocks += _guide_committee(g)
     sub = (f"step {pos + 1} of {len(guided.SCRIPT)} \u00b7 Calderon Stores \u00b7 practice"
            if st else "the case is walked \u00b7 practice")
     return {"title": f"GUIDE \u00b7 {guided.MENTOR.upper()}", "sub": sub, "blocks": blocks}
@@ -2688,9 +2695,17 @@ def _guide_step(g, st):
         out += [head("OPEN"), chips([chip(fn, "k" if f"seen:{fn}" in todo else
                                           ("g" if f"seen:{fn}" in st.needs else "b"),
                                           strong=f"seen:{fn}" in todo) for fn in st.opens])]
-    out += [head("DO"), text(["\u00b7 " + x for x in st.commands]),
-            head("LOOK FOR"), text(["\u00b7 " + x for x in st.look_for]),
-            head("A GOOD ANSWER"), text([st.good]),
+    # One thing at a time: the first question to read with, and the rest a line away.
+    # The strip on top already says the one command to type next.
+    out += [head("LOOK FOR"), text(["\u00b7 " + st.look_for[0]])]
+    rest = st.look_for[1:]
+    if rest:
+        out.append(fold(f"guide-look-{st.key}",
+                        f"{len(rest)} more thing{'s' if len(rest) != 1 else ''} to look for",
+                        [text(["\u00b7 " + x for x in rest])], closed=True))
+    out += [head("A GOOD ANSWER"), text([st.good]),
+            fold(f"guide-do-{st.key}", "Every command this step uses",
+                 [text(["\u00b7 " + x for x in st.commands])], closed=True),
             note(f"Gatto, The Credit Investor's Handbook, {st.gatto}.")]
     return out
 
@@ -2701,14 +2716,21 @@ def _guide_committee(g):
     findings, quality = guided.committee_view(g.career)
     if not findings:
         return []
+    # Cells do not wrap, so the table carries the verdict and a short detail, and an
+    # objection is written out in full underneath, where it can run to a sentence.
     rows = [[["HOLDS" if f.ok else ("\u2014" if f.ok is None else "ARGUES"),
               "g" if f.ok else ("m" if f.ok is None else "r")],
-             [f.label, "w"], [f.detail[:90], "m"]] for f in findings]
-    return [rule(), head(f"THE COMMITTEE'S READ SO FAR  \u2014  {quality:.0%} coherent"),
-            table([col("", "l", 8), col("CHECK", "l", 42), col("", "l", 90)], rows),
+             [f.label, "w"],
+             ["see below" if f.ok is False else f.detail[:44], "m"]] for f in findings]
+    why = [f"{f.label}: {f.detail}." for f in findings if f.ok is False]
+    return [head(f"THE COMMITTEE'S READ SO FAR  \u2014  {quality:.0%} coherent"),
+            table([col("", "l", 8), col("CHECK", "l", 40), col("", "l")], rows),
+            *([text(why)] if why else []),
             note("This is the committee's own check, not hers: whether your calls agree with "
                  "each other and with the work you have done. It cannot know the answer "
-                 "yet, and neither can she. Below 40% they send the memo back.")]
+                 "yet, and neither can she. Below 40% they send the memo back. A call can "
+                 "be made again at any time before the committee."),
+            rule()]
 
 
 def _guide_debrief(g):

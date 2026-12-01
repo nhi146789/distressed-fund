@@ -591,7 +591,21 @@ def strip(c: Career) -> dict:
             "step": (f"STEP {st.number}" if st.number
                      else f"{SCRIPT.index(st) + 1} OF {len(SCRIPT)}"),
             "title": st.title, "line": _next_line(st, todo),
-            "next": next_command(c, st)}
+            "next": next_command(c, st), "flag": flag(c)}
+
+
+def flag(c: Career) -> str:
+    """Kept up on every screen while the committee would argue with a call; '' when not.
+
+    It does not hold the guide back: a call that fails a check still moves the step on.
+    Blocking would turn the EBITDA band into a guessing game played until it goes green.
+    """
+    bad = arguing(c)
+    if not bad:
+        return ""
+    names = [_lower_first(f.label) for f in bad]
+    return ("The committee would argue with: " + "; ".join(names)
+            + ". GUIDE says why; a call can be made again.")
 
 
 def _next_line(st: Step, todo: list[str]) -> str:
@@ -640,7 +654,11 @@ def coaching_text(c: Career) -> list[str]:
     """
     out: list[str] = []
     s = strip(c)
-    out += [s["title"], s["line"], s["next"]]
+    out += [s["title"], s["line"], s["next"], s.get("flag", "")]
+    # What a CALL reply would say now, for every call: the same sentences `call_feedback`
+    # returns, so the leak test reads them at every state of the walk.
+    if committee_view(c)[1] is not None:
+        out += [say(f) for f in committee_view(c)[0]]
     for st in SCRIPT:
         out += [st.title, st.gatto, st.brief, st.good, st.done, *st.opens, *st.commands,
                 *st.look_for]
@@ -659,6 +677,55 @@ def committee_view(c: Career):
                 calls.fulcrum is not None, calls.direction is not None]):
         return [], None
     return review(get_case(CASE_ID), calls, c.knowledge.has)
+
+
+# The call a player types, and the committee finding that reads it. `view` is read by the
+# conviction check: the direction itself is not something a committee can mark yet.
+FINDING_FOR = {"ebitda": "ebitda", "ev": "ev", "fulcrum": "fulcrum", "lme": "lme",
+               "view": "conv"}
+
+
+def _findings(c: Career):
+    from career.judgement import review
+    from situations.library import get_case
+    return review(get_case(CASE_ID), _calls(c), c.knowledge.has)[0]
+
+
+def _lower_first(label: str) -> str:
+    """'A defensible EBITDA' -> 'a defensible EBITDA'. Lowering the whole label would
+    make 'ebitda' of the one word that has to stay as it is."""
+    return label[:1].lower() + label[1:]
+
+
+def say(f) -> str:
+    """One committee finding, as a sentence. Words only around `review`'s own detail."""
+    label = _lower_first(f.label)
+    if f.ok is True:
+        return f"Committee check, {label}: it holds ({f.detail})."
+    if f.ok is False:
+        return f"Committee check, {label}: they would argue — {f.detail}."
+    return f"Committee check, {label}: {f.detail}."
+
+
+def call_feedback(c: Career, field_: str) -> tuple[str, bool | None]:
+    """What the committee would make of the call just typed, said at once, and whether it
+    holds (True), would be argued (False) or cannot be judged yet (None).
+
+    Practice only, and never a second grader: the sentence is `judgement.review`'s finding
+    for that call, word for word. It cannot carry the answer because `review` does not
+    know it (see its docstring); the leak test reads it at every state all the same.
+    """
+    key = FINDING_FOR.get((field_ or "").lower())
+    f = next((x for x in _findings(c) if x.key == key), None) if key else None
+    return (say(f), f.ok) if f else ("", None)
+
+
+def arguing(c: Career) -> list:
+    """The committee's objections to the memo as it stands. Empty once committed: by then
+    the committee has spoken and the memo is closed."""
+    if committed(c):
+        return []
+    return [f for f in committee_view(c)[0] if f.ok is False]
 
 
 def debrief_facts(c: Career) -> list[tuple[str, str]]:
