@@ -200,7 +200,8 @@
 </div>
 <div id="hint">WASD / ARROWS MOVE &nbsp;·&nbsp; E INTERACT &nbsp;·&nbsp; 1-9 CHOOSE &nbsp;·&nbsp; TAB THE SCREEN &nbsp;·&nbsp; ` BACK &nbsp;·&nbsp; M MUTE &nbsp;·&nbsp; N MUSIC &nbsp;·&nbsp; F FULL SCREEN</div>
 <script>
-const W = 480, H = 270;
+let W = 480;              // ISO: the demo widens this to the window's shape (fit)
+const H = 270;
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 cv.width = W; cv.height = H;
 
@@ -277,6 +278,15 @@ const MD_X = 362;                       // where the corner office partition sta
    market it is before a screen does. No price, no name, no answer is in it. */
 let SKY = null, SKY_KEY = '';
 const SKY_OVERRIDE = new URLSearchParams(location.search);   // ?sky=storm&hour=22, for checking
+/* The isometric office prototype (?iso): drawn by iso.js instead of the room. To remove
+   it, delete web/iso.js and every line here that mentions ISO. */
+const ISO = SKY_OVERRIDE.has('iso');
+if(ISO){ const el = document.createElement('script'); el.src = 'iso.js'; document.head.appendChild(el); }
+// ISO: the demo draws smooth, not pixel art, so it gets three canvas pixels per game
+// pixel (ISO); the top bar and dialogs are drawn through the same transform (ISO).
+const ISO_K = Math.min(6, Math.max(3, Math.ceil(innerHeight * (devicePixelRatio || 1) / H)));  // ISO
+if(ISO){ cv.width = W * ISO_K; cv.height = H * ISO_K; ctx.setTransform(ISO_K, 0, 0, ISO_K, 0, 0);
+         cv.style.imageRendering = 'auto'; }
 const CALM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function skyHour(){
@@ -890,9 +900,20 @@ function move(dt){
   if(keys['arrowdown']||keys['s']) dy += 1;
   player.moving = !!(dx||dy);
   if(!player.moving) { player.bob = 0; return; }
-  const n = Math.hypot(dx,dy) || 1, sp = 68*dt;
-  player.x = Math.max(X_MIN, Math.min(X_MAX, player.x + dx/n*sp));
-  player.y = Math.max(FLOOR_TOP+6, Math.min(FLOOR_BOT-18, player.y + dy/n*sp));
+  if(ISO){
+    // ISO demo: a key moves you that way on screen. Screen right is one tile along x
+    // and one back along y; iso.js says how many front-view pixels a tile is (ISO_TILE).
+    const gx = dx + dy, gy = dy - dx, k = window.ISO_TILE || [24, 14];
+    dx = gx * k[0]; dy = gy * k[1];
+  }
+  // ISO demo: a slower walk, since the whole floor is on screen and small steps read fast
+  const n = Math.hypot(dx,dy) || 1, sp = (ISO ? 40 : 68)*dt;
+  const nx = Math.max(X_MIN, Math.min(X_MAX, player.x + dx/n*sp));
+  const ny = Math.max(FLOOR_TOP+6, Math.min(FLOOR_BOT-18, player.y + dy/n*sp));
+  if(ISO && window.isoBlocked){            // ISO demo: walls and furniture are solid
+    if(!isoBlocked(nx, player.y)) player.x = nx;
+    if(!isoBlocked(player.x, ny)) player.y = ny;
+  } else { player.x = nx; player.y = ny; }
   player.bob = (Math.floor(t*9) % 2);
   if(t - (player.lastStep || 0) > 0.34){ player.lastStep = t; SND.step(); }
 }
@@ -901,6 +922,20 @@ function move(dt){
 let last = performance.now();
 function loop(now){
   const dt = Math.min(0.05, (now-last)/1000); last = now; t += dt;
+  if(ISO){                                   // the isometric demo draws the floor itself
+    move(dt);
+    if(S){
+      chatter();
+      if(!TE.open){
+        const ph = S.stations.find(s => s.kind === 'phones');
+        SND.floor(mood(), S.npcs.map(n => panX(n.x)), ph ? panX(ph.x) : -0.5);
+      }
+    }
+    if(window.isoDraw) isoDraw();
+    drawTopBar();
+    if(dialog) drawDialog();
+    requestAnimationFrame(loop); return;
+  }
   move(dt);
   drawRoom();
   const near = nearest();
@@ -2458,6 +2493,13 @@ function fit(){
   // Fill the window. Whole-number scaling kept the pixels perfectly even but left a wide
   // border on most monitors; a fractional scale fills the screen and the unevenness is
   // a fraction of a pixel. The hint line sits over the bottom edge rather than below it.
+  if(ISO){
+    // ISO demo: the canvas takes the window's shape, so no monitor shows bars beside it
+    const w = clamp(Math.round(H * innerWidth / innerHeight), 360, 1200);
+    if(w !== W || cv.width !== w * ISO_K){
+      W = w; cv.width = W * ISO_K; cv.height = H * ISO_K; ctx.setTransform(ISO_K, 0, 0, ISO_K, 0, 0);
+    }
+  }
   const s = Math.max(1, Math.min(innerWidth / W, innerHeight / H));
   cv.style.width = Math.floor(W*s)+'px'; cv.style.height = Math.floor(H*s)+'px';
   // Both surfaces size themselves to the display. The office follows the canvas scale so

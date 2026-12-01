@@ -1,0 +1,961 @@
+/* Isometric office: demo of step 2 (docs/roadmap.md, "Isometric office").
+
+   The whole floor of Howe & Partners, a distressed-debt fund, seen from one fixed
+   elevated corner in the style of the reference Vinh chose: a soft low-poly room at
+   three times the game's resolution, an orange hexagon carpet, dusty pink walls, lilac
+   chairs, beige CRTs, yellow lamps, glass partitions, and long sun stripes through a
+   wall of windows with violet shade wherever the sun does not reach.
+
+   The rooms: the investment committee room, the analyst bank (dual screens), two
+   portfolio manager offices (Vasquez in one), the research area with the shelves, the
+   files and a shared table, the restricted group room, the lounge with sofas and coffee
+   machines, and reception with the fund's name by the lifts. Unnamed staff fill the
+   rooms as scenery; nobody new can be talked to, so the game is unchanged.
+
+   The game's own logic does the work. Each station and each person from server.py
+   (STATIONS, NPCS, BOSS, INTERN) is given a place in these rooms; `isoPlace` writes
+   that place back as a front-view position every frame, and `nearest`/`nearestPerson`
+   are replaced here by versions that measure in tiles. Walking, E, the dialogs, the
+   terminal, chatter and the top bar are index.html's own.
+
+   Loaded only with `?iso` in the URL. To remove it, delete this file and every line in
+   index.html that mentions ISO.
+
+   The light follows the live window's inputs: the hour where the player sits (`skyHour`,
+   `?hour=`) and the credit cycle as a sky (`skyWeather`, `Macro.sky`, `?sky=`). Low warm
+   stripes in the morning and evening, short ones at midday, none at night, duller as
+   the market shuts. Like the window, it carries no price, name or answer. */
+(function(){
+'use strict';
+
+const K = ISO_K;                 // canvas pixels per game pixel
+const GX = 20, GY = 11;          // the floor in tiles; x runs down-right, y down-left
+const TX = 14, TY = 7;           // half a tile across and down, in game pixels
+const ZS = 0.66;                 // game pixels per unit of height
+const ZU = 24;                   // units of height per tile, for shadows
+const WALL = 110, GLASS = 52;    // full height: walls and pillars run out of the top of frame
+/* The floor carries on past where you can walk: EX tiles more to the right, EY more
+   towards you, with more of the firm out there. You never see the edge of the world. */
+const EX = 12, EY = 12;
+const OX = 177, OY = 45;         // where the back corner of the floor sits on screen
+const P = (x, y, z = 0) => [OX + (x - y) * TX, OY + (x + y) * TY - z * ZS];
+
+/* Front-view positions <-> tiles. The front view's walkable rectangle (X_MIN..X_MAX,
+   FLOOR_TOP+6..FLOOR_BOT-18) is the whole floor, so its clamps are the room's edges. */
+const FX0 = X_MIN, FXK = (X_MAX - X_MIN) / GX;
+const FY0 = FLOOR_TOP + 6, FYK = ((FLOOR_BOT - 18) - (FLOOR_TOP + 6)) / GY;
+window.ISO_TILE = [FXK, FYK];
+const F = (gx, gy) => [FX0 + gx * FXK, FY0 + gy * FYK];
+const G = (fx, fy) => [(fx - FX0) / FXK, (fy - FY0) / FYK];
+
+function canvas(w, h, k = K){
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(w * k); c.height = Math.ceil(h * k);
+  c.getContext('2d').setTransform(k, 0, 0, k, 0, 0);
+  return c;
+}
+/* The world: everything the camera can ever show, in game pixels. */
+const WR = (() => {
+  const xs = [P(0, GY + EY)[0], P(GX + EX, 0)[0]], ys = [P(0, 0, WALL)[1], P(GX + EX, GY + EY)[1]];
+  return {x: Math.floor(xs[0]) - 8, y: Math.floor(ys[0]) - 8, w: Math.ceil(xs[1] - xs[0]) + 16, h: Math.ceil(ys[1] - ys[0]) + 16};
+})();
+function worldCanvas(k){
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(WR.w * k); c.height = Math.ceil(WR.h * k);
+  c.getContext('2d').setTransform(k, 0, 0, k, -WR.x * k, -WR.y * k);
+  return c;
+}
+/* The camera. Close in and following you, so the office fills the screen; Z pulls
+   back to the whole floor and in again. The floor layers are drawn once at a
+   resolution good for the close view, so zooming in does not soften the carpet. */
+const ZOOM = 2.1, KB = K > 3 ? 5 : 4;
+const CAM = {x: 0, y: 0, z: ZOOM, tz: ZOOM, ready: false};
+addEventListener('keydown', e => {
+  if(typeof TE !== 'undefined' && TE.open) return;
+  if(e.key === 'z' || e.key === 'Z') CAM.tz = CAM.tz > 1.01 ? 1 : ZOOM;
+});
+const onScreen = p => [(p[0] - CAM.x) * CAM.z, (p[1] - CAM.y) * CAM.z];
+function follow(target){
+  const first = !CAM.ready;
+  CAM.z = first ? CAM.tz : CAM.z + (CAM.tz - CAM.z) * 0.12;
+  const vw = W / CAM.z, vh = H / CAM.z, bar = 28 / CAM.z;     // the top bar covers 28px
+  let tx, ty;
+  if(CAM.tz <= 1.01){
+    // the overview: the whole office, as it was framed before
+    tx = Math.max(0, Math.min(W - vw, target[0] - vw / 2));
+    ty = Math.max(-bar, Math.min(H - vh, target[1] - vh / 2 - 6));
+  } else {
+    // close in: anywhere on the floor, which runs on past the frame, but never so high
+    // that the view looks over the top of the walls
+    tx = Math.max(WR.x, Math.min(WR.x + WR.w - vw, target[0] - vw / 2));
+    const wallTop = sx => OY + Math.abs(sx - OX) / TX * TY - WALL * ZS;
+    const floorTop = Math.max(wallTop(tx), wallTop(tx + vw)) - bar;
+    ty = Math.max(floorTop, Math.min(WR.y + WR.h - vh, target[1] - vh / 2 - 6));
+  }
+  if(first){ CAM.x = tx; CAM.y = ty; CAM.ready = true; return; }
+  CAM.x += (tx - CAM.x) * 0.1; CAM.y += (ty - CAM.y) * 0.1;
+}
+
+/* ------------------------------------------------------------ primitives */
+function poly(g, pts, col){
+  if(pts.length < 3) return;
+  g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
+  for(let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+  g.closePath();
+  g.fillStyle = col; g.fill();
+  g.strokeStyle = col; g.lineWidth = 0.3; g.stroke();      // no seams between faces
+}
+function line(g, a, b, col, w = 0.45){
+  g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]);
+  g.strokeStyle = col; g.lineWidth = w; g.stroke();
+}
+function hull(pts){
+  const s = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0]-o[0])*(b[1]-o[1]) - (a[1]-o[1])*(b[0]-o[0]);
+  const lo = [], up = [];
+  for(const p of s){ while(lo.length >= 2 && cr(lo[lo.length-2], lo[lo.length-1], p) <= 0) lo.pop(); lo.push(p); }
+  for(const p of s.reverse()){ while(up.length >= 2 && cr(up[up.length-2], up[up.length-1], p) <= 0) up.pop(); up.push(p); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+function clipFloor(pts){
+  const cut = (a, b, k, v) => { const t = (v - a[k]) / (b[k] - a[k]);
+                                return [a[0] + t*(b[0]-a[0]), a[1] + t*(b[1]-a[1])]; };
+  const edges = [[p => p[0] >= 0, (a, b) => cut(a, b, 0, 0)], [p => p[0] <= GX + EX, (a, b) => cut(a, b, 0, GX + EX)],
+                 [p => p[1] >= 0, (a, b) => cut(a, b, 1, 0)], [p => p[1] <= GY + EY, (a, b) => cut(a, b, 1, GY + EY)]];
+  let out = pts;
+  for(const [inside, at] of edges){
+    const inp = out; out = [];
+    for(let i = 0; i < inp.length; i++){
+      const a = inp[i], b = inp[(i + 1) % inp.length];
+      if(inside(b)){ if(!inside(a)) out.push(at(a, b)); out.push(b); }
+      else if(inside(a)) out.push(at(a, b));
+    }
+    if(!out.length) break;
+  }
+  return out;
+}
+/* Faces turned from the light go towards a dusky violet, not towards black. */
+const SHADE = '#4b3566';
+const face = (col, k) => mix(col, SHADE, k);
+function box(g, x, y, w, d, z0, h, col){
+  const z1 = z0 + h;
+  poly(g, [P(x, y+d, z0), P(x+w, y+d, z0), P(x+w, y+d, z1), P(x, y+d, z1)], face(col, 0.3));
+  poly(g, [P(x+w, y, z0), P(x+w, y+d, z0), P(x+w, y+d, z1), P(x+w, y, z1)], face(col, 0.14));
+  poly(g, [P(x, y, z1), P(x+w, y, z1), P(x+w, y+d, z1), P(x, y+d, z1)], col);
+}
+/* A quad on a plane of constant y (faces the viewer's left) or constant x (right). */
+const onY = (g, y, x0, x1, z0, z1, col) => poly(g, [P(x0, y, z0), P(x1, y, z0), P(x1, y, z1), P(x0, y, z1)], col);
+const onX = (g, x, y0, y1, z0, z1, col) => poly(g, [P(x, y0, z0), P(x, y1, z0), P(x, y1, z1), P(x, y0, z1)], col);
+/* Text painted on a plane of constant y, running along x. */
+function textOnY(g, str, x, y, z, size, col, bold){
+  const [sx, sy] = P(x, y, z);
+  g.save(); g.translate(sx, sy); g.transform(1, TY / TX, 0, 1, 0, 0);
+  g.font = (bold ? 'bold ' : '') + size + 'px "Press Start 2P", ui-monospace, monospace';
+  g.textBaseline = 'bottom'; g.fillStyle = col; g.fillText(str, 0, 0);
+  g.restore();
+}
+
+/* --------------------------------------------------------------- the rooms
+   Every rectangle is [x0, y0, x1, y1] in tiles. */
+const ROOM = {
+  ic:     [0, 0, 5, 5],          // investment committee
+  pmA:    [13.2, 0, 16.6, 4.4],  // Vasquez
+  pmB:    [16.6, 0, 20, 4.4],
+  group:  [10.4, 7.4, 13.6, 11], // restricted: the ad hoc group's room
+  lounge: [0, 5, 5.2, 11],
+  recep:  [13.6, 4.4, 20, 11],
+};
+const inR = (r, x, y) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
+/* Glass partitions: [axis, at, from, to, gaps]. 'x' is a wall at constant x. */
+const WALLS = [
+  ['x', 5, 0, 5, []],                  ['y', 5, 0, 5, [[3.2, 4.8]]],
+  ['x', 13.2, 0, 4.4, []],             ['y', 4.4, 13.2, 16.6, [[14.3, 15.7]]],
+  ['x', 16.6, 0, 4.4, []],             ['y', 4.4, 16.6, 20, [[17.5, 18.9]]],
+  ['x', 10.4, 7.4, 11, []],            ['y', 7.4, 10.4, 13.6, [[11.25, 12.65]]],
+  ['x', 13.6, 7.4, 11, []],           ['y', 11, 10.4, 13.6, []],
+  ['x', 20, 0, 4.4, []],
+];
+const PILLARS = [[5, 5], [13.2, 4.4], [10.4, 7.4], [13.6, 7.4], [23.5, 4.0], [27.5, 9.5], [24.0, 14.5]];
+const CORE = [16.2, 6.0, 20, 8.2];     // the lifts
+
+/* Where each game station sits, and where you stand to use it. */
+const SPOT = {
+  board:     [12.25, 1.3],   // the screen on the back wall by the bank
+  phones:    [12.3, 3.95],   // the dealers' phone desk
+  desk:      [6.68, 4.5],    // your seat in the bank
+  research:  [6.8, 7.0],     // the shelves
+  legal:     [9.15, 7.0],    // the files
+  boardroom: [4.0, 5.55],    // the committee room's door
+  group:     [11.95, 6.9],   // the group room's door
+  exit:      [19.1, 8.75],   // the lifts
+};
+/* Where each named person sits, and which way they face ('n' = their back to you). */
+const SEAT = {
+  marcus: [6.68, 1.95, 'n'], hana: [8.58, 1.95, 'n'],
+  tom:    [8.58, 4.45, 'n'], ade:  [10.48, 4.45, 'n'],
+  elena:  [15.0, 0.75, 's'],
+  intern: [5.42, 3.3, 's'],
+};
+const BANK = {xs: [5.8, 7.7, 9.6], w: 1.75, rows: [[0.4, 1.1], [2.9, 1.1]]};
+
+/* Scenery staff: [x, y, facing, pose, shirt, hair, skin]. */
+const STAFF = [
+  [10.48, 1.95, 'n', 'sit', '#7fa7d9', '#2a1d16', '#c99470'],    // the third analyst
+  [2.0, 1.05, 's', 'sit', '#9a7fc0', '#3a2a20', '#e2b896'],      // committee
+  [3.4, 1.05, 's', 'sit', '#5fa88a', '#1d1510', '#8a5a3a'],
+  [2.7, 3.45, 'n', 'sit', '#e58a7a', '#b8b0a8', '#e8c4a4'],
+  [2.6, 6.95, 's', 'sit', '#e0b45a', '#24180f', '#a8744a'],      // lounge
+  [1.25, 6.9, 'e', 'stand', '#8a8fa0', '#5a3a24', '#e6c3a0'],
+  [7.0, 8.05, 's', 'sit', '#d97a8c', '#2b1d14', '#d8a579'],      // research table
+  [8.6, 10.0, 'n', 'sit', '#6f9bd6', '#4a3a28', '#7a4e30'],
+  [17.4, 8.6, 's', 'sit', '#c46a7a', '#1a1210', '#e0b78f'],      // reception
+  [18.4, 0.75, 's', 'sit', '#4a5a8a', '#9aa0ad', '#d9b08c'],     // the other PM
+];
+
+/* --------------------------------------------------------------- the floor
+   Hexagon outlines, orange on orange, worked out pixel by pixel once and kept;
+   lavender in the private rooms, peach in the lounge, pale stone at reception. */
+function zoneOf(x, y){
+  if(inR(ROOM.recep, x, y)) return 'stone';
+  if(inR(ROOM.ic, x, y) || inR(ROOM.pmA, x, y) || inR(ROOM.pmB, x, y) || inR(ROOM.group, x, y)) return 'lav';
+  if(inR(ROOM.lounge, x, y)) return 'peach';
+  return 'warm';
+}
+const PAL = {
+  warm:  {base: '#e47038', line: '#f4965c', deep: '#d86430'},
+  peach: {base: '#ee9670', line: '#f8b692', deep: '#e68a64'},
+  lav:   {base: '#9676aa', line: '#b092c2', deep: '#8a6a9e'},
+};
+/* The carpet, drawn as shapes: every hexagon is four nested hexagons, an outline, a
+   ring and a darker heart, so it stays sharp at any zoom. Each zone is clipped to its
+   own rooms. */
+function hexes(g, pal, x0, y0, x1, y1){
+  const R = 0.3, S3 = Math.sqrt(3);
+  const hex = (cx, cy, r, col) => {
+    const pts = [];
+    for(let i = 0; i < 6; i++){ const a = i * Math.PI / 3; pts.push(P(cx + Math.cos(a) * r, cy + Math.sin(a) * r)); }
+    poly(g, pts, col);
+  };
+  const q0 = Math.floor(x0 / (1.5 * R)) - 1, q1 = Math.ceil(x1 / (1.5 * R)) + 1;
+  for(let q = q0; q <= q1; q++){
+    const cx = 1.5 * R * q, off = (q & 1) ? S3 / 2 * R : 0;
+    for(let cy = Math.floor(y0 / (S3 * R)) * S3 * R - S3 * R + off; cy <= y1 + S3 * R; cy += S3 * R){
+      hex(cx, cy, R * 0.93, pal.line);
+      hex(cx, cy, R * 0.84, pal.base);
+      hex(cx, cy, R * 0.56, pal.line);
+      hex(cx, cy, R * 0.43, pal.deep);
+    }
+  }
+}
+function drawCarpet(g){
+  poly(g, floorPoly(), PAL.warm.line);
+  hexes(g, PAL.warm, 0, 0, GX + EX, GY + EY);
+  const zone = (r, fn) => { g.save(); g.beginPath();
+    const pts = [P(r[0], r[1]), P(r[2], r[1]), P(r[2], r[3]), P(r[0], r[3])];
+    g.moveTo(...pts[0]); for(const p of pts.slice(1)) g.lineTo(...p); g.closePath(); g.clip(); fn(); g.restore(); };
+  for(const r of [ROOM.ic, ROOM.pmA, ROOM.pmB, ROOM.group]) zone(r, () => { poly(g, floorPoly(), PAL.lav.line); hexes(g, PAL.lav, r[0], r[1], r[2], r[3]); });
+  zone(ROOM.lounge, () => { poly(g, floorPoly(), PAL.peach.line); hexes(g, PAL.peach, ROOM.lounge[0], ROOM.lounge[1], ROOM.lounge[2], ROOM.lounge[3]); });
+  const rc = ROOM.recep;
+  zone(rc, () => {
+    for(let x = Math.floor(rc[0]); x < rc[2]; x++) for(let y = Math.floor(rc[1]); y < rc[3]; y++){
+      poly(g, [P(x, y), P(x + 1, y), P(x + 1, y + 1), P(x, y + 1)], '#e2ccd0');
+      poly(g, [P(x + 0.035, y + 0.035), P(x + 1, y + 0.035), P(x + 1, y + 1), P(x + 0.035, y + 1)], (x + y) % 2 ? '#f6e8e8' : '#f1e1e3');
+    }
+  });
+}
+const floorPoly = () => [P(0, 0), P(GX + EX, 0), P(GX + EX, GY + EY), P(0, GY + EY)];
+
+/* ---------------------------------------------------------------- the sun
+   The left wall is a run of tall glass bays between broad piers, the whole length of
+   the building. The sun comes through every bay, so most of the floor is sunlit, and
+   each pier throws a long stripe of shade across the room, as in the reference. */
+const SILL = 3, TRANSOM = 66, HEAD = 100;
+function panes(){
+  const out = [], bay = 2.2, glass = 1.6;
+  for(let y = 0.35; y + glass <= GY + EY; y += bay)
+    for(const [z0, z1] of [[SILL, TRANSOM - 1.5], [TRANSOM + 1.5, HEAD]]) out.push({y0: y, y1: y + glass, z0, z1});
+  return out;
+}
+function sun(h, weather){
+  if(h < 6 || h > 19) return null;
+  const s = (h - 6) / 13, arc = Math.sin(Math.PI * s);
+  const elev = (7 + 40 * arc) * Math.PI / 180;
+  const lat = Math.cos(Math.PI * s) * 0.55, n = Math.hypot(1, lat);
+  const grey = GREY[weather] || 0;
+  const strength = Math.min(1, arc * 4) * Math.max(0, 1 - grey * 1.15);
+  if(strength <= 0.02) return null;
+  return {dir: [1 / n, lat / n], run: 1 / Math.tan(elev), strength, arc,
+          col: mix('#ffb070', '#fff0d8', Math.min(1, arc * 1.2))};
+}
+const land = (sn, x, y, z, zu = ZU) => [x + sn.dir[0] * (z / zu) * sn.run, y + sn.dir[1] * (z / zu) * sn.run];
+
+/* --------------------------------------------------------------- furniture
+   Each piece is {key, boxes, draw}: `key` sorts back to front (x + y of its middle),
+   and `boxes` ([x, y, w, d, z0, h]) cast its shadow and are solid to walk into. */
+const DESK_TOPS = ['#f3efe6', '#ef8a4a', '#f2cf5b'];
+const CHAIR = '#6f63ad', CORAL = '#ef8a6a';
+const item = (key, boxes, draw, extra) => Object.assign({key, boxes, draw}, extra || {});
+
+function crt(g, x, y, z, faceY, glow){
+  // a beige CRT, 0.62 wide; the screen is on the +y face when faceY, else on -y (unseen)
+  box(g, x + 0.14, y + 0.12, 0.34, 0.3, z, 1, '#d8cfb6');
+  box(g, x, y, 0.62, 0.5, z + 1, 8, '#ece4cc');
+  box(g, x + 0.08, y + 0.06, 0.46, 0.36, z + 9, 0.9, '#e2d9be');
+  if(faceY){
+    const fy = y + 0.505;
+    onY(g, fy, x + 0.07, x + 0.55, z + 2.6, z + 8.2, '#28343f');
+    for(let k = 0; k < 3; k++){
+      const zz = z + 7.3 - k * 1.6, len = 0.1 + ((k * 5 + ((t * 0.7 + x * 3) | 0)) % 4) * 0.05;
+      line(g, P(x + 0.13, fy, zz), P(x + 0.13 + len, fy, zz), k === 2 ? glow : '#e5b04f', 0.55);
+    }
+  }
+}
+const monGlow = () => mood() === 'panic' ? C.red : mood() === 'tense' ? C.amber : '#7a9ee0';
+/* A desk of the bank: two screens, keyboard, papers, a drawer pedestal. `seat` is the
+   side the occupant sits on: 's' (towards you, screens face you) or 'n' (away). */
+function desk(x, y, w, d, top, seat, extras){
+  const screensFace = seat === 's';
+  return item(x + w / 2 + y + d / 2, [[x, y, w, d, 0, 15]], g => {
+    box(g, x + 0.06, y + 0.08, 0.14, 0.14, 0, 13.5, '#8a8796');
+    box(g, x + 0.06, y + d - 0.22, 0.14, 0.14, 0, 13.5, '#8a8796');
+    box(g, x + w - 0.68, y + 0.06, 0.62, d - 0.12, 0, 13.5, '#e9e6e0');
+    for(const z of [3, 7, 11]) line(g, P(x + w - 0.62, y + d - 0.05, z), P(x + w - 0.12, y + d - 0.05, z), '#bdb6c4', 0.4);
+    box(g, x, y, w, d, 13.5, 1.5, top);
+    const my = screensFace ? y + 0.12 : y + d - 0.62;
+    crt(g, x + 0.14, my, 15, screensFace, monGlow());
+    crt(g, x + 0.86, my, 15, screensFace, monGlow());
+    const ky = screensFace ? y + d - 0.36 : y + 0.1;
+    box(g, x + 0.3, ky, 0.85, 0.24, 15, 0.6, '#efe7d2');
+    box(g, x + w - 0.42, y + d / 2 - 0.25, 0.32, 0.42, 15, 0.35, '#fbf7ee');     // papers
+    box(g, x + w - 0.3, ky + 0.02, 0.12, 0.12, 15, 2, '#fbf7ee');                   // a mug
+    if(extras) extras(g);
+  });
+}
+function chair(cx, cy, facing, col){
+  col = col || CHAIR;
+  const x = cx - 0.33, y = cy - 0.3;
+  const back = facing === 'n' ? [x, y + 0.5, 0.66, 0.14] : facing === 's' ? [x, y, 0.66, 0.14]
+             : facing === 'e' ? [x, y, 0.14, 0.6] : [x + 0.52, y, 0.14, 0.6];
+  const seat = item(cx + cy - 0.06, [[x, y, 0.66, 0.6, 0, 9]], g => {
+    box(g, x + 0.05, y + 0.27, 0.56, 0.08, 0, 0.8, '#3e3a4a');
+    box(g, x + 0.29, y + 0.04, 0.08, 0.52, 0, 0.8, '#3e3a4a');
+    box(g, x + 0.29, y + 0.26, 0.08, 0.08, 0.8, 6, '#3e3a4a');
+    box(g, x, y, 0.66, 0.6, 6.8, 1.8, col);
+  });
+  const backKey = facing === 'n' || facing === 'w' ? cx + cy + 0.12 : cx + cy - 0.14;
+  const bk = item(backKey, [], g => box(g, back[0], back[1], back[2], back[3], 8.6, 7, mix(col, '#ffffff', 0.08)));
+  return [seat, bk];
+}
+function plant(x, y, h){
+  return item(x + y, [[x - 0.28, y - 0.28, 0.56, 0.56, 0, h]], g => {
+    box(g, x - 0.26, y - 0.26, 0.52, 0.52, 0, 5.5, '#f6f2ea');
+    const leaves = ['#4f8a5c', '#6fae72', '#3f7450', '#86c07f'];
+    for(let k = 0; k < 9; k++){
+      const a = k * 2.399, dx = Math.cos(a) * 0.18, dy = Math.sin(a) * 0.18;
+      const base = P(x + dx * 0.5, y + dy * 0.5, 5.5), tip = P(x + dx * 1.7, y + dy * 1.7, 5.5 + h * (0.65 + (k % 3) * 0.17));
+      poly(g, [[base[0] - 1, base[1]], [base[0] + 1, base[1]], tip], leaves[k % 4]);
+    }
+  });
+}
+/* A lampshade, faceted like the reference's: a short truncated cone. */
+function cone(g, x, y, z, r0, r1, h){
+  const n = 6, p0 = [], p1 = [];
+  for(let i = 0; i < n; i++){
+    const a = i / n * Math.PI * 2 + 0.3;
+    p0.push([x + Math.cos(a) * r0, y + Math.sin(a) * r0]); p1.push([x + Math.cos(a) * r1, y + Math.sin(a) * r1]);
+  }
+  for(let i = 0; i < n; i++){
+    const j = (i + 1) % n, m = (i + 0.5) / n * Math.PI * 2 + 0.3, nx = Math.cos(m), ny = Math.sin(m);
+    if(nx + ny < -0.2) continue;
+    poly(g, [P(...p0[i], z), P(...p0[j], z), P(...p1[j], z + h), P(...p1[i], z + h)],
+         face('#f4cc4a', Math.max(0, 0.22 - nx * 0.22)));
+  }
+}
+function floorLamp(x, y){
+  return item(x + y, [[x - 0.08, y - 0.08, 0.16, 0.16, 0, 30]], g => {
+    box(g, x - 0.22, y - 0.22, 0.44, 0.44, 0, 0.8, '#4f4e5c');
+    box(g, x - 0.04, y - 0.04, 0.08, 0.08, 0.8, 24, '#4f4e5c');
+    cone(g, x, y, 24, 0.4, 0.16, 6.5);
+  }, {lamp: [x, y, 42]});
+}
+function sofa(x, y, w, facing){
+  const c = '#5e6f78';
+  return item(x + w / 2 + y + 0.45, [[x, y, w, 0.9, 0, 11]], g => {
+    const by = facing === 's' ? y : y + 0.62;
+    box(g, x, by, w, 0.28, 0, 11, c);
+    box(g, x, y + (facing === 's' ? 0.28 : 0), w, 0.62, 0, 5, mix(c, '#ffffff', 0.07));
+    box(g, x, y, 0.26, 0.9, 0, 8, c); box(g, x + w - 0.26, y, 0.26, 0.9, 0, 8, c);
+    const cy = facing === 's' ? y + 0.27 : y + 0.52;
+    for(let k = 0.45; k < w - 0.5; k += 0.85) box(g, x + k, cy, 0.42, 0.13, 5, 4, '#8a5cc0');
+  });
+}
+function armchair(x, y, facing){
+  const c = '#e8a0a8';
+  return item(x + y + 0.8, [[x, y, 0.8, 0.8, 0, 10]], g => {
+    box(g, x, y, 0.8, 0.8, 0, 4.5, c);
+    if(facing === 's') box(g, x, y, 0.8, 0.22, 4.5, 6, mix(c, '#ffffff', 0.05));
+    else box(g, x, y, 0.22, 0.8, 4.5, 6, mix(c, '#ffffff', 0.05));
+    box(g, x, y, 0.8, 0.12, 4.5, 2.5, c);
+  });
+}
+function lowTable(x, y, w, d, col){
+  return item(x + w / 2 + y + d / 2, [[x, y, w, d, 0, 6]], g => {
+    box(g, x + 0.08, y + 0.08, 0.1, 0.1, 0, 5, '#5b5f6b'); box(g, x + w - 0.18, y + d - 0.18, 0.1, 0.1, 0, 5, '#5b5f6b');
+    box(g, x + w - 0.18, y + 0.08, 0.1, 0.1, 0, 5, '#5b5f6b'); box(g, x + 0.08, y + d - 0.18, 0.1, 0.1, 0, 5, '#5b5f6b');
+    box(g, x, y, w, d, 5, 1.2, col);
+    box(g, x + w * 0.3, y + d * 0.3, 0.14, 0.14, 6.2, 1.6, '#fbf7ee');
+  });
+}
+function table(x, y, w, d, col, things){
+  return item(x + w / 2 + y + d / 2, [[x, y, w, d, 0, 15]], g => {
+    box(g, x + w / 2 - 0.12, y + d / 2 - 0.12, 0.24, 0.24, 0, 13.5, '#8a8796');
+    box(g, x + w / 2 - 0.5, y + d / 2 - 0.08, 1.0, 0.16, 0, 0.8, '#8a8796');
+    box(g, x, y, w, d, 13.5, 1.5, col);
+    if(things) things(g);
+  });
+}
+function pillar(x, y){
+  return item(x + y + 0.5, [[x - 0.25, y - 0.25, 0.5, 0.5, 0, WALL]], g => {
+    box(g, x - 0.25, y - 0.25, 0.5, 0.5, 0, WALL, '#f4e8ec');
+    box(g, x - 0.29, y - 0.29, 0.58, 0.58, 0, 2, '#e3d2d8');
+  });
+}
+
+/* A glass wall, cut into pieces a tile long so each sorts with what stands near it. */
+function glassPieces(w){
+  const [axis, at, from, to, gaps] = w, out = [];
+  const solid = [];
+  let a = from;
+  for(const [g0, g1] of gaps.concat([[to, to]])){ if(g0 > a) solid.push([a, g0]); a = g1; }
+  for(const [s0, s1] of solid){
+    const n = Math.max(1, Math.round(s1 - s0));
+    for(let i = 0; i < n; i++){
+      const p0 = s0 + (s1 - s0) * i / n, p1 = s0 + (s1 - s0) * (i + 1) / n;
+      const mid = (p0 + p1) / 2;
+      const key = axis === 'x' ? at + mid : mid + at;
+      out.push(item(key + 0.02, [], g => {
+        const Q = axis === 'x' ? (u, z) => P(at, u, z) : (u, z) => P(u, at, z);
+        g.save(); g.globalAlpha = 0.18; poly(g, [Q(p0, 0), Q(p1, 0), Q(p1, GLASS), Q(p0, GLASS)], '#dff0f8'); g.restore();
+        const fr = '#fbf4f6';
+        line(g, Q(p0, 0), Q(p0, GLASS), fr, 0.9); line(g, Q(p1, 0), Q(p1, GLASS), fr, 0.9);
+        line(g, Q(p0, GLASS), Q(p1, GLASS), fr, 1.2); line(g, Q(p0, 0.6), Q(p1, 0.6), fr, 1.2);
+        g.save(); g.globalAlpha = 0.3; line(g, Q(p0 + 0.2, GLASS - 10), Q(p0 + 0.5, GLASS - 3), '#ffffff', 0.6); g.restore();
+      }, {solid: axis === 'x' ? [at - 0.06, p0, at + 0.06, p1] : [p0, at - 0.06, p1, at + 0.06]}));
+    }
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ people
+   Low-poly, like the furniture: legs, a body in their shirt colour, a head, hair, and
+   a face when they are turned towards you. */
+function body(g, x, y, z, n, facing){
+  const shirt = n.shirt || '#5a7fd0', skin = n.skin || '#d8a579', hair = n.hair || '#2d2118';
+  const side = facing === 'e' || facing === 'w';
+  const bw = side ? 0.32 : 0.44, bd = side ? 0.44 : 0.32;
+  box(g, x - bw / 2, y - bd / 2, bw, bd, z, 8, shirt);
+  box(g, x - 0.13, y - 0.13, 0.27, 0.26, z + 8, 5, skin);
+  box(g, x - 0.15, y - 0.15, 0.31, 0.3, z + 11.6, 1.9, hair);
+  if(facing === 'n') box(g, x - 0.15, y + 0.05, 0.31, 0.1, z + 9, 3, hair);
+  else if(facing === 's'){
+    const [ex, ey] = P(x - 0.05, y + 0.135, z + 10.6);
+    g.fillStyle = '#2a2030'; g.fillRect(ex - 1.4, ey, 0.8, 0.8); g.fillRect(ex + 0.6, ey + 0.5, 0.8, 0.8);
+  } else if(facing === 'e'){ box(g, x - 0.15, y - 0.15, 0.1, 0.3, z + 9, 3, hair); }
+}
+function seated(x, y, facing, n){
+  const dy = facing === 'n' ? -1 : facing === 's' ? 1 : 0, dx = facing === 'e' ? 1 : facing === 'w' ? -1 : 0;
+  return item(x + y, [[x - 0.2, y - 0.2, 0.4, 0.4, 9, 14]], g => {
+    box(g, x - 0.2 + Math.min(0, dx) * 0.4, y - 0.18 + Math.min(0, dy) * 0.4, 0.4 + Math.abs(dx) * 0.4, 0.36 + Math.abs(dy) * 0.4, 6.5, 2, n.trousers || '#3f4256');
+    body(g, x, y, 8.4, n, facing);
+    if(n.key) PLATES.push({n, at: [x, y], head: P(x, y, 24)});
+  }, {person: n});
+}
+function standingBody(g, x, y, n, facing, bob){
+  const z = bob ? 0.6 : 0, trou = n.trousers || '#3f4256';
+  box(g, x - 0.17, y - 0.09, 0.14, 0.18, 0, 8 + z, trou);
+  box(g, x + 0.03, y - 0.09, 0.14, 0.18, 0, 8 + z, trou);
+  body(g, x, y, 8 + z, n, facing);
+  return P(x, y, 25 + z);
+}
+
+/* ------------------------------------------------------------------- walls */
+function walls(g, phase, weather){
+  const lw = '#f3e3e6', bw = '#efd6dc';
+  onX(g, 0, 0, GY + EY, 0, WALL, face(lw, 0.16));
+  onY(g, 0, 0, GX + EX, 0, WALL, bw);
+  onY(g, 0, 0, GX + EX, 0, 2, '#d9bcc6');
+  const grey = GREY[weather] || 0, overcast = phase === 'day' ? '#9aa3b0' : '#2a2f3e';
+  const stops = PHASES[phase].map(s => mix(s, overcast, grey));
+  const sky = (top, bot) => { const grd = g.createLinearGradient(0, top, 0, bot);
+    grd.addColorStop(0, stops[0]); grd.addColorStop(0.6, stops[1]); grd.addColorStop(1, stops[2]); return grd; };
+  const city = (pt) => { g.fillStyle = Math.random() < 0.7 ? '#f0cf7a' : '#b4cdee'; g.fillRect(pt[0], pt[1], 0.7, 0.7); };
+  const night = phase === 'night' || phase === 'dusk', fr = '#fbf6f2';
+  // the left wall: tall bays between piers
+  for(const p of panes()){
+    onX(g, 0, p.y0, p.y1, p.z0, p.z1, sky(P(0, p.y0, p.z1)[1], P(0, p.y0, p.z0)[1]));
+    if(night) for(let k = 0; k < 5; k++)
+      city(P(0, p.y0 + ((k * 0.37 + p.y0) % 1) * (p.y1 - p.y0), p.z0 + 2 + ((k * 13 + p.y0 * 5) % (p.z1 - p.z0 - 3))));
+    line(g, P(0, (p.y0 + p.y1) / 2, p.z0), P(0, (p.y0 + p.y1) / 2, p.z1), fr, 0.5);
+  }
+  onX(g, 0, 0, GY + EY, TRANSOM - 1.5, TRANSOM + 1.5, fr);
+  // the back wall: the same bays over the bank, the offices and the floor beyond
+  for(const [a, b] of [[5.4, 11.2], [13.4, 16.4], [16.8, 19.8], [20.4, GX + EX]]){
+    for(let x = a; x + 1.6 <= b + 0.01; x += 2.2){
+      onY(g, 0.01, x, x + 1.6, 14, HEAD, sky(P(x, 0, HEAD)[1], P(x, 0, 14)[1]));
+      if(night) for(let k = 0; k < 4; k++) city(P(x + 0.2 + k * 0.33, 0, 30 + (k * 17 + x * 7) % 55));
+      line(g, P(x + 0.8, 0.01, 14), P(x + 0.8, 0.01, HEAD), fr, 0.5);
+    }
+    onY(g, 0.02, a, b, TRANSOM - 1.5, TRANSOM + 1.5, fr);
+  }
+  line(g, P(0, 0, WALL), P(0, GY + EY, WALL), '#ffffff', 0.7);
+  line(g, P(0, 0, WALL), P(GX + EX, 0, WALL), '#ffffff', 0.7);
+
+  // the committee room's screen, showing the firm's name and nothing else
+  onY(g, 0.02, 1.6, 3.6, 15, 29, '#2b2f3e');
+  textOnY(g, 'H&P', 2.25, 0.03, 20, 4, '#f3c9b8');
+  // the board: the screen by the bank, the same one the live office's board shows
+  onY(g, 0.02, 11.45, 13.05, 12, 34, '#3b3f52');
+  onY(g, 0.03, 11.55, 12.95, 13.5, 32.5, '#1c2433');
+  // the clock everyone on a desk watches, at the time it actually is
+  const [cx, cy] = P(4.2, 0, 40);
+  g.beginPath(); g.ellipse(cx, cy, 2.6, 2.9, 0, 0, Math.PI * 2); g.fillStyle = '#fbf8f4'; g.fill();
+  const hr = skyHour(), ah = (hr % 12) / 12 * Math.PI * 2, am = (hr % 1) * Math.PI * 2;
+  line(g, [cx, cy], [cx + Math.sin(ah) * 1.5, cy - Math.cos(ah) * 1.5], '#3a3a44', 0.5);
+  line(g, [cx, cy], [cx + Math.sin(am) * 2.2, cy - Math.cos(am) * 2.2], '#3a3a44', 0.4);
+}
+/* The live part of the board: bars that move, coloured by the floor's mood. */
+function boardBars(g){
+  for(let i = 0; i < 5; i++){
+    const len = 0.3 + ((i * 7 + ((t * 0.5) | 0)) % 9) * 0.1;
+    onY(g, 0.04, 11.7, 11.7 + len, 29 - i * 3.4, 30.2 - i * 3.4,
+        i === 1 ? C.amber : i === 3 ? (mood() === 'panic' ? C.red : '#7a9ee0') : '#7a9ee0');
+  }
+}
+
+/* ------------------------------------------------------------------ scenery */
+function scenery(){
+  const items = [];
+  const push = (...xs) => { for(const x of xs) Array.isArray(x) ? items.push(...x) : items.push(x); };
+
+  // the analyst bank: two rows of three, everyone facing the back wall
+  BANK.rows.forEach(([y, d], r) => BANK.xs.forEach((x, i) => {
+    const mine = r === 1 && i === 0;
+    push(desk(x, y, BANK.w, d, DESK_TOPS[(i + r) % 3], 'n', mine ? g => toys(g, x + 0.15, y + 0.15) : null));
+    push(chair(x + 0.88, y + d + 0.45, 'n'));
+  }));
+  // the dealers' phone desk
+  push(item(12.3 + 3.0, [[11.6, 2.6, 1.4, 0.8, 0, 15]], g => {
+    box(g, 11.65, 2.65, 0.12, 0.12, 0, 13.5, '#8a8796'); box(g, 12.83, 3.23, 0.12, 0.12, 0, 13.5, '#8a8796');
+    box(g, 11.6, 2.6, 1.4, 0.8, 13.5, 1.5, '#f2cf5b');
+    const ring = (mood() === 'tense' || mood() === 'panic') && Math.floor(t * (mood() === 'panic' ? 6 : 3)) % 4 === 0;
+    for(const dx of [0, 0.7]){
+      const jig = ring && dx === 0 ? (Math.floor(t * 30) % 2) * 0.8 : 0;
+      box(g, 11.75 + dx, 2.8, 0.4, 0.4, 15, 1.6, '#3a3846');
+      box(g, 11.75 + dx, 2.82, 0.4, 0.12, 16.6 + jig, 1, '#f3efe6');
+    }
+    if(ring){ const [rx, ry] = P(11.95, 3.0, 22); line(g, [rx - 4, ry], [rx - 2, ry - 1.5], C.amber, 0.7); line(g, [rx + 4, ry], [rx + 2, ry - 1.5], C.amber, 0.7); }
+  }));
+
+  // the investment committee room
+  push(table(1.2, 1.6, 2.9, 1.3, '#f3efe6', g => {
+    for(const x of [1.5, 2.4, 3.3]) box(g, x, 1.85, 0.45, 0.32, 15, 0.3, '#fbf7ee');
+    box(g, 2.5, 2.4, 0.14, 0.14, 15, 1.6, '#3a3846');
+  }));
+  for(const x of [2.0, 2.7, 3.4]) push(chair(x, 1.05, 's', CORAL));
+  for(const x of [2.0, 2.7, 3.4]) push(chair(x, 3.45, 'n', CORAL));
+  push(plant(0.55, 4.45, 18), plant(4.45, 0.55, 16));
+
+  // Vasquez's office and the other PM's
+  push(desk(14.0, 1.2, 2.0, 0.75, '#5a4a6a', 's'), chair(15.0, 0.75, 's', '#3f3a52'));
+  push(chair(14.3, 2.6, 'n', CORAL));
+  push(item(13.6 + 0.3, [[13.4, 0.15, 0.6, 1.6, 0, 26]], g => {
+    box(g, 13.4, 0.15, 0.6, 1.6, 0, 26, '#f0ebe4');
+    const spines = ['#e0574c', '#4caf7d', '#5a7fd0', '#e0a93b', '#9a5fc0'];
+    for(let r = 0; r < 3; r++) for(let i = 0; i < 6; i++)
+      onX(g, 14.005, 0.25 + i * 0.24, 0.42 + i * 0.24, 2 + r * 8, 8 + r * 8 + (i % 2), spines[(i + r) % 5]);
+  }));
+  push(plant(16.2, 0.55, 18));
+  push(desk(17.4, 1.2, 2.0, 0.75, '#f3efe6', 's'), chair(18.4, 0.75, 's', '#3f3a52'));
+  push(armchair(18.9, 3.0, 'w'), plant(19.55, 0.55, 20));
+
+  // the research area: shelves, the files, and a long shared table
+  push(item(6.8 + 6.3, [[5.6, 6.0, 2.4, 0.5, 0, 30]], g => {
+    box(g, 5.6, 6.0, 2.4, 0.5, 0, 30, '#f0ebe4');
+    const spines = ['#e0574c', '#4caf7d', '#5a7fd0', '#e0a93b', '#9a5fc0', '#4aa3a0'];
+    for(let r = 0; r < 3; r++){
+      onY(g, 6.505, 5.65, 7.95, 2 + r * 9.5, 2.6 + r * 9.5, '#d8cfd2');
+      for(let i = 0; i < 9; i++)
+        onY(g, 6.51, 5.72 + i * 0.25, 5.9 + i * 0.25, 2.6 + r * 9.5, 9 + r * 9.5 + (i % 3) * 0.6, spines[(i + r * 2) % 6]);
+    }
+  }));
+  push(item(9.15 + 6.3, [[8.3, 6.0, 1.7, 0.55, 0, 20]], g => {
+    for(let k = 0; k < 2; k++){
+      const x = 8.3 + k * 0.85;
+      box(g, x, 6.0, 0.8, 0.55, 0, 20, '#e9e6e0');
+      for(let r = 0; r < 3; r++){
+        onY(g, 6.555, x + 0.06, x + 0.74, 1.5 + r * 6.2, 6.8 + r * 6.2, '#dad5d6');
+        onY(g, 6.56, x + 0.3, x + 0.5, 5 + r * 6.2, 5.6 + r * 6.2, '#8a8796');
+      }
+    }
+  }));
+  push(table(6.0, 8.5, 3.5, 1.05, '#f3efe6', g => {
+    box(g, 6.4, 8.7, 0.6, 0.42, 15, 0.4, '#3a3846'); box(g, 6.42, 8.72, 0.56, 0.06, 15.4, 3.6, '#4a4a58');
+    box(g, 7.6, 8.75, 0.5, 0.36, 15, 0.3, '#fbf7ee'); box(g, 8.3, 9.0, 0.45, 0.32, 15, 0.3, '#fbf7ee');
+    box(g, 8.9, 8.65, 0.5, 0.36, 15, 0.6, '#f2cf5b');
+  }));
+  for(const x of [6.5, 7.75]) push(chair(x, 8.05, 's'));
+  for(const x of [7.4, 8.6]) push(chair(x, 10.0, 'n'));
+  push(plant(5.65, 10.5, 20));
+
+  // the group room: restricted, a square table, four chairs
+  push(table(11.2, 8.6, 1.6, 1.3, '#f3efe6', g => box(g, 11.6, 9.0, 0.5, 0.36, 15, 0.3, '#fbf7ee')));
+  push(chair(11.6, 8.15, 's'), chair(12.4, 8.15, 's'), chair(11.6, 10.35, 'n'), chair(12.4, 10.35, 'n'));
+  push(plant(13.15, 10.55, 18));
+
+  // the lounge: coffee, a sofa, armchairs, a low table
+  push(item(0.55 + 7.1, [[0.15, 5.6, 0.8, 3.1, 0, 15]], g => {
+    box(g, 0.15, 5.6, 0.8, 3.1, 0, 14, '#f3efe6');
+    for(let r = 0; r < 3; r++) onX(g, 0.955, 5.7 + r * 1.0, 6.6 + r * 1.0, 1.5, 12.5, '#e2dcd8');
+    box(g, 0.15, 5.6, 0.8, 3.1, 14, 1, '#ef8a4a');
+    for(const y of [5.85, 6.95]){                                         // coffee machines
+      box(g, 0.25, y, 0.55, 0.6, 15, 7, '#3a3846');
+      box(g, 0.25, y, 0.55, 0.6, 22, 0.8, '#c98a5a');
+      onX(g, 0.805, y + 0.15, y + 0.45, 17, 20, '#1c2030');
+      box(g, 0.6, y + 0.22, 0.14, 0.14, 15, 1.4, '#fbf7ee');
+    }
+    for(const y of [8.0, 8.2, 8.4]) box(g, 0.4, y, 0.14, 0.14, 15, 1.6, '#fbf7ee');
+  }));
+  push(item(0.55 + 9.25, [[0.15, 8.9, 0.8, 0.8, 0, 30]], g => {
+    box(g, 0.15, 8.9, 0.8, 0.8, 0, 30, '#e9e6e0');
+    onX(g, 0.955, 9.6, 9.65, 12, 26, '#bdb6c4');
+  }));
+  push(sofa(1.6, 6.4, 2.8, 's'));
+  push(lowTable(2.0, 7.85, 1.8, 0.7, '#f2cf5b'));
+  push(armchair(1.3, 9.0, 's'), armchair(3.7, 9.0, 's'));
+  push(floorLamp(4.6, 6.4), plant(0.6, 10.45, 22), plant(4.7, 10.5, 16));
+
+  // reception: the lifts, the fund's name, the desk, somewhere to wait
+  push(item(CORE[0] + CORE[1] + 2.6, [[CORE[0], CORE[1], CORE[2] - CORE[0], CORE[3] - CORE[1], 0, 46]], g => {
+    const [x0, y0, x1, y1] = CORE;
+    box(g, x0, y0, x1 - x0, y1 - y0, 0, 46, '#efd6dc');
+    onY(g, y1 + 0.005, x0, x1, 0, 2, '#d9bcc6');
+    onY(g, y1 + 0.01, x0 + 0.2, x0 + 2.1, 17, 33, '#3d3550');                // the name
+    textOnY(g, 'H&P', x0 + 0.5, y1 + 0.02, 27.5, 5, '#f4cc4a');
+    textOnY(g, 'HOWE & PARTNERS', x0 + 0.32, y1 + 0.02, 21.5, 2.6, '#fbe6dc');
+    for(const lx of [x0 + 2.35, x0 + 3.05]){                                  // the lifts
+      onY(g, y1 + 0.01, lx, lx + 0.6, 0, 22, '#c9c4cc');
+      line(g, P(lx + 0.3, y1 + 0.02, 0), P(lx + 0.3, y1 + 0.02, 22), '#a8a2ae', 0.4);
+      onY(g, y1 + 0.02, lx + 0.25, lx + 0.35, 24, 25.5, '#f4cc4a');
+    }
+  }));
+  push(item(17.4 + 9.4, [[16.4, 9.0, 2.0, 0.75, 0, 15]], g => {
+    box(g, 16.4, 9.0, 2.0, 0.75, 0, 13.5, CORAL);
+    box(g, 16.35, 8.95, 2.1, 0.85, 13.5, 1.5, '#fbf4f0');
+    textOnY(g, 'H&P', 17.15, 9.755, 6, 3, '#fbe6dc');
+    crt(g, 16.7, 9.05, 15, false, '#7a9ee0');
+  }));
+  push(armchair(14.0, 8.5, 'w'), armchair(14.0, 9.6, 'w'), lowTable(14.95, 8.9, 0.7, 0.7, '#f3efe6'));
+  push(plant(19.55, 10.5, 22), plant(14.05, 6.7, 18), floorLamp(15.4, 10.6));
+
+  // the edge of where you can walk: low planters, and past them the rest of the firm
+  const planter = (x0, y0, x1, y1) => {
+    push(item((x0 + x1) / 2 + (y0 + y1) / 2, [[x0, y0, x1 - x0, y1 - y0, 0, 6]], g => {
+      box(g, x0, y0, x1 - x0, y1 - y0, 0, 6, '#f3ece6');
+      const along = x1 - x0 > y1 - y0, len = along ? x1 - x0 : y1 - y0;
+      const leaves = ['#4f8a5c', '#6fae72', '#3f7450', '#86c07f'];
+      for(let u = 0.3; u < len - 0.1; u += 0.32){
+        const cx = along ? x0 + u : (x0 + x1) / 2, cy = along ? (y0 + y1) / 2 : y0 + u;
+        const b = P(cx, cy, 6), tp = P(cx + 0.05, cy - 0.05, 12 + ((u * 7) % 3) * 2);
+        poly(g, [[b[0] - 1.2, b[1]], [b[0] + 1.2, b[1]], tp], leaves[Math.round(u * 9) % 4]);
+      }
+    }));
+  };
+  planter(0.3, 11.15, 10.3, 11.6); planter(13.7, 11.15, 19.7, 11.6); planter(20.15, 4.7, 20.6, 11.0);
+  extension(push);
+
+  for(const [x, y] of PILLARS) push(pillar(x, y));
+  for(const w of WALLS) push(glassPieces(w));
+
+  // the background staff, scenery only
+  for(const [x, y, facing, pose, shirt, hair, skin] of STAFF){
+    const n = {shirt, hair, skin};
+    if(pose === 'sit') push(seated(x, y, facing, n));
+    else push(item(x + y, [], g => {
+      standingBody(g, x, y, n, facing, false);
+      box(g, x + 0.25, y - 0.05, 0.12, 0.12, 13, 1.6, '#fbf7ee');              // a coffee
+    }));
+  }
+  return items;
+}
+/* The rest of the floor, past where you can walk: more desks and the people at them,
+   a second lounge, more plants. Scenery, so the room never ends at the frame. */
+function extension(push){
+  const shirts = ['#7fa7d9', '#e58a7a', '#9a7fc0', '#5fa88a', '#e0b45a', '#8a8fa0', '#d97a8c', '#6f9bd6'];
+  const hairs = ['#2a1d16', '#3a2a20', '#1d1510', '#b8b0a8', '#5a3a24', '#24180f'];
+  const skins = ['#c99470', '#e2b896', '#8a5a3a', '#e8c4a4', '#a8744a', '#7a4e30'];
+  let k = 0;
+  const someone = (x, y, f) => { const n = {shirt: shirts[k % 8], hair: hairs[k % 6], skin: skins[(k * 5) % 6]}; k++; push(seated(x, y, f, n)); };
+  // a bank to the right of reception, and one in front of the lounge and research
+  for(const [x0, y0, cols, rows] of [[21.6, 0.6, 3, 2], [1.2, 12.6, 4, 2], [13.0, 12.6, 3, 2]]){
+    for(let r = 0; r < rows; r++) for(let c = 0; c < cols; c++){
+      const x = x0 + c * 1.95, y = y0 + r * 2.7;
+      push(desk(x, y, 1.75, 1.1, DESK_TOPS[(c + r + k) % 3], 'n'));
+      push(chair(x + 0.88, y + 1.55, 'n'));
+      if((c + r * 2 + x0) % 3 !== 1) someone(x + 0.88, y + 1.55, 'n');
+    }
+  }
+  // a second lounge
+  push(sofa(23.0, 7.8, 3.0, 's'), lowTable(23.5, 9.3, 1.8, 0.7, '#f2cf5b'));
+  push(armchair(22.6, 9.9, 's'), armchair(25.6, 9.9, 's'), floorLamp(27.0, 8.2));
+  someone(24.0, 8.35, 's');
+  // a meeting table out front
+  push(table(21.8, 13.2, 3.0, 1.2, '#f3efe6'));
+  for(const x of [22.4, 23.3, 24.2]) { push(chair(x, 12.75, 's', CORAL)); push(chair(x, 14.85, 'n', CORAL)); }
+  someone(22.4, 12.75, 's'); someone(24.2, 14.85, 'n');
+  for(const [x, y, h] of [[21.0, 6.2, 20], [28.2, 5.4, 22], [10.8, 13.0, 18], [20.6, 16.0, 22], [6.0, 17.5, 20], [16.5, 17.8, 18]])
+    push(plant(x, y, h));
+  for(let x = 1.2; x < 30; x += 4.0) push(desk(x, 18.6, 1.75, 1.1, DESK_TOPS[Math.round(x) % 3], 'n'));
+}
+/* A lucite block on your desk for every case you saw through; a loss has a crack. */
+function toys(g, x, y){
+  const shelf = (S && S.room && S.room.shelf) || [];
+  shelf.slice(-6).forEach((tq, i) => {
+    g.save(); g.globalAlpha = 0.85;
+    box(g, x + (i % 3) * 0.16, y + Math.floor(i / 3) * 0.18 + 0.55, 0.12, 0.12, 15, 3.5, tq.cracked ? '#a9b9c6' : '#c6ecf6');
+    g.restore();
+  });
+}
+
+/* ------------------------------------------------------------- the light
+   The sunlit floor is the carpet as it is, warmed; everywhere else the same carpet is
+   multiplied towards violet. The light is cut out of a lit copy and laid over a
+   shaded one, so shade reads coloured, as in the reference, not grey. */
+/* Where the shade falls: everywhere, less what each bay lights, plus what every piece
+   of furniture, person and pillar stands in the way of. */
+function shadowMask(sn, items){
+  const m = worldCanvas(KB), l = m.getContext('2d');
+  poly(l, floorPoly(), '#fff');
+  l.globalCompositeOperation = 'destination-out';
+  const far = 80, reach = q => [q[0] + sn.dir[0] * far, q[1] + sn.dir[1] * far];
+  for(const p of panes()){
+    if(p.z0 > SILL) continue;                      // one shaft per bay, sill to head
+    const q = clipFloor([land(sn, 0, p.y0, SILL), land(sn, 0, p.y1, SILL), reach([0, p.y1]), reach([0, p.y0])]);
+    poly(l, q.map(([x, y]) => P(x, y)), '#000');
+  }
+  l.globalCompositeOperation = 'source-over';
+  for(const it of items) for(const [x, y, w, d, z0, h] of it.boxes){
+    const base = [[x, y], [x + w, y], [x + w, y + d], [x, y + d]];
+    const top = base.map(([bx, by]) => land(sn, bx, by, z0 + h));
+    poly(l, hull(base.concat(top)).map(([a, b]) => P(a, b)), '#fff');
+  }
+  return m;
+}
+function shadeOf(phase, weather, sn){
+  const grey = GREY[weather] || 0;
+  const c = {night: '#2e2a5a', dawn: '#9a6a9a', dusk: '#8e5e92', day: sn ? '#b07aa6' : '#c49ab8'}[phase];
+  return mix(c, '#8f8f9c', grey * 0.6);
+}
+function tint(g, phase, weather){
+  const grey = GREY[weather] || 0;
+  g.save(); g.globalCompositeOperation = 'source-atop';
+  if(grey > 0){ g.globalAlpha = grey * 0.15; g.fillStyle = '#6b7080'; g.fillRect(-2000, -2000, 5000, 5000); }
+  const dark = {night: 0.55, dawn: 0.16, dusk: 0.2, day: 0}[phase];
+  if(dark){ g.globalAlpha = dark; g.fillStyle = phase === 'night' ? '#141842' : '#4a2a5a'; g.fillRect(-2000, -2000, 5000, 5000); }
+  g.restore();
+}
+function glows(phase, weather, lamps){
+  const c = worldCanvas(2), g = c.getContext('2d');
+  const glow = {night: 1, dusk: 0.6, dawn: 0.45, day: 0}[phase] + (GREY[weather] || 0) * 0.35;
+  if(glow <= 0) return c;
+  g.globalCompositeOperation = 'lighter';
+  for(const [x, y, r, col] of lamps){
+    const [sx, sy] = P(x, y, 0);
+    const grd = g.createRadialGradient(sx, sy, 0, sx, sy, r);
+    grd.addColorStop(0, col); grd.addColorStop(1, col + '00');     // fade to nothing, not to black
+    g.globalAlpha = Math.min(1, glow); g.fillStyle = grd;
+    g.beginPath(); g.ellipse(sx, sy, r, r * 0.55, 0, 0, Math.PI * 2); g.fill();
+  }
+  return c;
+}
+/* Pendant lamps: over the bank, the tables, the PM desks and reception. */
+const PENDANTS = [[6.7, 1.0], [8.6, 1.0], [10.5, 1.0], [6.7, 3.5], [8.6, 3.5], [10.5, 3.5],
+                  [2.65, 2.25], [7.75, 9.0], [12.0, 9.25], [15.0, 1.6], [18.4, 1.6], [17.4, 9.4]];
+function pendants(g, phase){
+  for(const [x, y] of PENDANTS){
+    const [sx, sy] = P(x, y, 31);
+    line(g, [sx, WR.y], [sx, sy], '#6a6676', 0.3);
+    cone(g, x, y, 27, 0.3, 0.09, 4.5);
+    if(phase !== 'day'){ g.fillStyle = '#fff3c8'; g.fillRect(sx - 0.8, P(x, y, 26.6)[1], 1.6, 0.6); }
+  }
+}
+
+/* ------------------------------------------------------ the game's logic, placed */
+const tileDist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+function seatOf(n){
+  if(SEAT[n.key]) return SEAT[n.key];
+  return S.boss && n.key === S.boss.key ? SEAT.elena : null;
+}
+/* Write each person's and station's place back as a front-view position, so the
+   sound's left-right pan and anything else that reads n.x still agrees. */
+function isoPlace(){
+  for(const s of S.stations){ const sp = SPOT[s.key]; if(sp){ [s.x, s.y] = F(sp[0], sp[1]); } }
+  for(const n of people()){ const st = seatOf(n); if(st){ [n.x, n.y] = F(st[0], st[1]); } }
+}
+window.nearest = function(){
+  if(!S) return null;
+  const me = G(player.x, player.y);
+  let best = null, bd = 1.5;
+  for(const s of S.stations){ const sp = SPOT[s.key]; if(!sp) continue;
+    const d = tileDist(me, sp); if(d < bd){ bd = d; best = s; } }
+  return best;
+};
+window.nearestPerson = function(){
+  if(!S || !S.floor) return null;
+  const me = G(player.x, player.y);
+  let best = null, bd = 1.7;
+  for(const n of people()){ const st = seatOf(n); if(!st) continue;
+    const d = tileDist(me, st); if(d < bd){ bd = d; best = n; } }
+  return best;
+};
+/* Walls and furniture are solid. You are a quarter of a tile wide. */
+let SOLIDS = [];
+window.isoBlocked = function(fx, fy){
+  const [x, y] = G(fx, fy), r = 0.2;
+  if(x < r || y < r || x > GX - r || y > GY - r) return true;
+  for(const [x0, y0, x1, y1] of SOLIDS) if(x > x0 - r && x < x1 + r && y > y0 - r && y < y1 + r) return true;
+  return false;
+};
+
+/* --------------------------------------------------------------- the frame */
+let KEY = '', BASE = null, GLOW = null, ITEMS = null, STATIC = null, PLATES = [], YOU = null, SPAWNED = false;
+
+function build(){
+  STATIC = scenery();
+  for(const n of S.npcs){ const st = SEAT[n.key]; if(st) STATIC.push(seated(st[0], st[1], st[2], n)); }
+  if(S.boss) STATIC.push(seated(SEAT.elena[0], SEAT.elena[1], 's', S.boss));
+  SOLIDS = [];
+  for(const it of STATIC){
+    if(it.solid) SOLIDS.push(it.solid);
+    if(!it.person) for(const [x, y, w, d] of it.boxes) SOLIDS.push([x, y, x + w, y + d]);
+  }
+}
+function rebuild(h, phase, weather){
+  BASE = worldCanvas(KB);
+  const g = BASE.getContext('2d');
+  g.fillStyle = '#3a2e44'; g.fillRect(WR.x, WR.y, WR.w, WR.h);      // the ceiling's shadow
+  walls(g, phase, weather);
+  const rugs = [[[1.3, 6.2, 4.7, 10.0], '#c98ab8'], [[14.1, 0.5, 16.2, 3.2], '#c4a0cc'], [[17.2, 0.5, 19.6, 3.2], '#c4a0cc'],
+                [[22.5, 7.6, 27.5, 10.8], '#c98ab8']];
+  const floor = gg => { drawCarpet(gg); for(const [[x0, y0, x1, y1], col] of rugs) poly(gg, [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)], col); };
+  floor(g);
+  const sn = sun(h, weather);
+  if(sn){
+    // the floor in sun: the carpet warmed
+    g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = 0.32 * sn.strength; poly(g, floorPoly(), sn.col); g.restore();
+    // the floor in shade: the carpet pulled towards dusty violet, laid over where shade falls
+    const sh = worldCanvas(KB), l = sh.getContext('2d');
+    floor(l);
+    l.save(); l.globalAlpha = 0.5; poly(l, floorPoly(), shadeOf(phase, weather, sn)); l.restore();
+    l.save(); l.setTransform(1, 0, 0, 1, 0, 0); l.globalCompositeOperation = 'destination-in';
+    l.filter = 'blur(' + (0.7 * KB) + 'px)'; l.drawImage(shadowMask(sn, STATIC), 0, 0); l.restore();
+    g.save(); g.globalAlpha = 0.6 + 0.4 * sn.strength; g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(sh, 0, 0); g.restore();
+  } else {
+    g.save(); g.globalAlpha = phase === 'night' ? 0.6 : 0.45; poly(g, floorPoly(), shadeOf(phase, weather, sn)); g.restore();
+  }
+  BASE.sun = sn;
+  tint(g, phase, weather);
+  const lamps = PENDANTS.map(([x, y]) => [x, y, 26, '#7a4e22']);
+  for(const it of STATIC) if(it.lamp) lamps.push([it.lamp[0], it.lamp[1], it.lamp[2], '#8a5a1c']);
+  GLOW = glows(phase, weather, lamps);
+}
+
+window.isoDraw = function(){
+  if(!S) return;
+  const h = skyHour(), phase = skyPhase(h), weather = skyWeather();
+  if(!STATIC) build();
+  isoPlace();
+  if(!SPAWNED){ [player.x, player.y] = F(15.0, 5.6); SPAWNED = true; }     // off the lift
+  const key = Math.round(h * 10) + '|' + weather;
+  if(key !== KEY){ KEY = key; rebuild(h, phase, weather); }
+  { const [pgx0, pgy0] = G(player.x, player.y); follow(P(pgx0, pgy0, 12)); }
+  ctx.fillStyle = '#1b1722'; ctx.fillRect(0, 0, W, H);
+  const world = (fn) => { ctx.save(); ctx.scale(CAM.z, CAM.z); ctx.translate(-CAM.x, -CAM.y); fn(); ctx.restore(); };
+  world(() => ctx.drawImage(BASE, WR.x, WR.y, WR.w, WR.h));
+
+  const [pgx, pgy] = G(player.x, player.y);
+  const dyn = [item(pgx + pgy, [], g => {
+    const [sx, sy] = P(pgx, pgy, 0);
+    g.save(); g.globalAlpha = 0.25; g.fillStyle = SHADE; g.beginPath(); g.ellipse(sx, sy, 4, 2, 0, 0, Math.PI * 2); g.fill(); g.restore();
+    const [hx, hy] = standingBody(g, pgx, pgy, {shirt: '#e0a93b', hair: '#241a12', skin: '#e0b78f', trousers: '#2b3350'}, 's', player.bob);
+    const hop = Math.sin(t * 4) > 0 ? 0 : 0.8;
+    poly(g, [[hx - 2, hy - 4 + hop], [hx + 2, hy - 4 + hop], [hx, hy - 1.2 + hop]], C.gold);
+    const [ux, uy] = onScreen([hx, hy]);
+    YOU = {x: ux, top: uy, at: [pgx, pgy]};
+  })];
+  if(S.intern){
+    const n = S.intern, [ix, iy] = SEAT.intern;
+    dyn.push(item(ix + iy, [], g => {
+      const head = standingBody(g, ix, iy, n, 'e', Math.floor(t * 1.3) % 2);
+      box(g, ix + 0.22, iy - 0.05, 0.06, 0.24, 12, 3, '#f6f2ea');
+      PLATES.push({n, at: [ix, iy], head});
+    }));
+  }
+  const all = STATIC.concat(dyn).sort((a, b) => a.key - b.key);
+  if(!ITEMS || ITEMS.width !== Math.ceil(W * K)) ITEMS = canvas(W, H);   // W follows the window
+  const f = ITEMS.getContext('2d');
+  f.setTransform(1, 0, 0, 1, 0, 0); f.clearRect(0, 0, ITEMS.width, ITEMS.height);
+  f.setTransform(K * CAM.z, 0, 0, K * CAM.z, -CAM.x * K * CAM.z, -CAM.y * K * CAM.z);
+  PLATES = [];
+  boardBars(f);
+  // Anything tall between you and the camera goes see-through, so you never lose
+  // yourself behind a pillar or a wall of the lifts.
+  const you0 = P(pgx, pgy, 12), myKey = pgx + pgy;
+  const hides = it => {
+    if(it.key <= myKey) return false;
+    for(const [x, y, w, d, z0, h] of it.boxes.concat(it.solid ? [[it.solid[0], it.solid[1], it.solid[2] - it.solid[0], it.solid[3] - it.solid[1], 0, GLASS]] : [])){
+      if(z0 + h < 18) continue;
+      const pts = [[x, y], [x + w, y], [x + w, y + d], [x, y + d]].flatMap(([a, b]) => [P(a, b, z0), P(a, b, z0 + h)]);
+      const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
+      if(you0[0] > Math.min(...xs) - 3 && you0[0] < Math.max(...xs) + 3 && you0[1] > Math.min(...ys) && you0[1] < Math.max(...ys) + 4) return true;
+    }
+    return false;
+  };
+  for(const it of all){
+    if(hides(it)){ f.save(); f.globalAlpha = 0.3; it.draw(f); f.restore(); }
+    else it.draw(f);
+  }
+  pendants(f, phase);
+  tint(f, phase, weather);
+  ctx.drawImage(ITEMS, 0, 0, W, H);
+  world(() => { ctx.globalCompositeOperation = 'screen'; ctx.drawImage(GLOW, WR.x, WR.y, WR.w, WR.h); });
+
+  // Only what is right next to you is named; the prompt names the one you would use.
+  const near = nearest(), who = nearestPerson(), me = [pgx, pgy];
+  const named = who ? who.key : '';
+  for(const p of PLATES){
+    if(p.n.key === named || tileDist(me, p.at) > 2.6) continue;
+    const isBoss = S.boss && p.n.key === S.boss.key;
+    const [hx, hy] = onScreen(p.head);
+    nameplate({...p.n, x: hx, y: hy + 28, name: isBoss ? 'E. VASQUEZ' : p.n.name});
+  }
+  if(CHAT.who && !dialog){
+    const w = CHAT.who, plate = PLATES.find(p => p.n.key === w.key);
+    if(plate && tileDist(me, plate.at) < 5){ const [hx, hy] = onScreen(plate.head);
+      CHAT.who = {...w, x: hx, y: hy + 40}; drawChatter(); CHAT.who = w; }
+  }
+  if((who || near) && !dialog && YOU){
+    const fl = who && S.floor[who.key];
+    const lbl = who ? '[E] TALK TO ' + fl.name.split(' ')[0].toUpperCase() + (fl.talked ? ' · SPOKE TODAY' : '')
+              : '[E] ' + (near.key === 'board' ? 'THE SCREEN' : near.key === 'exit' ? 'END THE DAY' : near.name.toUpperCase());
+    setFont(); const w = ctx.measureText(lbl).width;
+    const x = Math.max(2, Math.min(W - w - 10, YOU.x - w / 2 - 4)), y = Math.max(30, YOU.top - 17);
+    px(x, y, w + 8, 12, C.panel2); px(x, y, w + 8, 1, C.gold);
+    text(lbl, x + 4, y + 2, C.gold);
+  }
+  if(CASE){
+    const l = CASE.id + ' ' + CASE.name;
+    px(6, H - 14, Math.min(W - 12, CW * (l.length + 1) + 6), 12, 'rgba(10,15,30,.75)');
+    text(l, 9, H - 12, C.mute);
+  }
+};
+})();
