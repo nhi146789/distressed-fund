@@ -71,7 +71,7 @@ def _fill_ltm(s, path, break_: str | None = None):
         f"=SUM({_ref(LR['c_ebitda'], CQ['q3'])}:{_ref(LR['c_ebitda'], CQ['q4'])})")
     put(LR["h2_pri"], 3, rr.h2_ebitda_ly,
         f"=SUM({_ref(LR['p_ebitda'], CQ['q3'])}:{_ref(LR['p_ebitda'], CQ['q4'])})")
-    put(LR["h2_yoy"], 3, rr.h2_yoy / 100,
+    put(LR["h2_yoy"], 3, rr.h2_yoy / 100 + (0.10 if break_ == "rate_off" else 0.0),
         f"={_ref(LR['h2_cur'], 3)}/{_ref(LR['h2_pri'], 3)}-1")
 
     put(LR["rr_fy_adj"], 3, rr.fy_adjusted, f"={_ref(LR['c_adj'], CQ['fy'])}")
@@ -84,7 +84,7 @@ def _fill_ltm(s, path, break_: str | None = None):
     put(LR["netdebt"], 3, net_debt)
     put(LR["lev_mgmt"], 3, net_debt / rr.fy_adjusted,
         f"={_ref(LR['netdebt'], 3)}/{_ref(LR['rr_fy_adj'], 3)}")
-    put(LR["lev_rr"], 3, net_debt / implied,
+    put(LR["lev_rr"], 3, net_debt / implied + (0.4 if break_ == "lev_off" else 0.0),
         f"={_ref(LR['netdebt'], 3)}/{_ref(LR['rr_implied'], 3)}")
 
     wb.save(path)
@@ -122,6 +122,15 @@ def test_ltm_annualising_the_quarter_is_marked_wrong():
     r = grade(LTM, CASE, p)
     assert not next(m for m in r.marks if m.key == "implied").ok
     assert not next(m for m in r.marks if m.key == "lev_rr").ok
+
+
+def test_ltm_rates_and_multiples_are_marked_to_their_own_scale():
+    """near()'s default floor allows half a unit: fine for $M, but for a rate it passed
+    anything from -75% to +25%, and half a turn of leverage on a 5.8x name."""
+    for break_, key in (("rate_off", "h2_yoy"), ("lev_off", "lev_rr")):
+        p = export(LTM, CASE)
+        _fill_ltm(CASE, p, break_=break_)
+        assert not next(m for m in grade(LTM, CASE, p).marks if m.key == key).ok, break_
 
 
 def test_ltm_extraction_is_marked_against_the_filings():

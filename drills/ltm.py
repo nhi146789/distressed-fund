@@ -136,10 +136,13 @@ def checks(s) -> list[Check]:
             return built >= 2, f"{built} of {len(rowkeys)} fourth-quarter cells are formulas"
         return fn
 
-    def val(rowkey, col, want, tol=0.02):
+    def val(rowkey, col, want, tol=0.02, floor=0.5, shown="{:,.1f}"):
+        """`floor` is near()'s absolute allowance, half a unit by default — right for $M,
+        far too loose for a rate or a multiple, where half a unit is the whole answer."""
         def fn(G, _rk=rowkey, _c=col, _w=want):
             got = G.v(R[_rk], _c)
-            return near(got, _w, tol), f"got {got}, expected {round(_w, 1)}"
+            told = "nothing" if got is None else shown.format(got)
+            return near(got, _w, tol, floor), f"got {told}, expected {shown.format(_w)}"
         return fn
 
     cs = [
@@ -162,7 +165,7 @@ def checks(s) -> list[Check]:
               teaches="Half against half is the comparison that survives seasonality."),
 
         Check("h2_yoy", "Second half rate of change", 10,
-              val("h2_yoy", 3, rr.h2_yoy / 100, 0.04),
+              val("h2_yoy", 3, rr.h2_yoy / 100, 0.04, floor=0.005, shown="{:.1%}"),
               teaches="A percentage, like for like. This is the number the run-rate rests on."),
 
         Check("implied", "The run-rate, carried forward at that rate", 16,
@@ -173,7 +176,7 @@ def checks(s) -> list[Check]:
 
         Check("lev_rr", "Leverage on the run-rate", 12,
               val("lev_rr", 3, net_debt / rr.implied_run_rate if rr.implied_run_rate else 99.0,
-                  0.04),
+                  0.04, floor=0.05, shown="{:.2f}x"),
               teaches="The same balance sheet against the earnings you would defend. The "
                       "difference between this and the quoted figure is the whole trade."),
     ]

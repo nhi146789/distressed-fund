@@ -271,10 +271,10 @@ def checks(s) -> list[Check]:
         for i, c in enumerate(YR):
             lev, cov = g.v(R["netlev"], c), g.v(R["cover"], c)
             net, eb, intr = g.v(R["net"], c), g.v(R["ebitda"], c), g.v(R["interest"], c)
-            if None in (lev, net, eb) or not near(lev, net / eb, 0.02):
+            if None in (lev, net, eb) or not near(lev, net / eb, 0.02, 0.05):
                 bad.append(f"FY{27+i} leverage")
             if None not in (cov, eb, intr) and abs(intr) > 0.01 and \
-                    not near(cov, eb / abs(intr), 0.02):
+                    not near(cov, eb / abs(intr), 0.02, 0.05):
                 bad.append(f"FY{27+i} coverage")
         return (not bad, "ratios tie to the schedule" if not bad
                 else "wrong at " + ", ".join(bad[:3]))

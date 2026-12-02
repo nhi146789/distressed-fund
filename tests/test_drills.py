@@ -185,6 +185,16 @@ def test_totals_that_do_not_add_up_are_caught(tmp_path):
     assert not m.ok
 
 
+def test_leverage_or_coverage_off_by_a_few_tenths_is_caught(tmp_path):
+    """Half a turn is not a rounding difference on a ratio, and was let through."""
+    for key in ("netlev", "cover"):
+        sol = _solve(CASE)
+        sol[1][key] += 0.4
+        m = next(x for x in grade(DEBT, CASE, _write(tmp_path, CASE, sol)).marks
+                 if x.key == "ratio")
+        assert not m.ok, key
+
+
 def test_a_renamed_sheet_is_explained_not_crashed(tmp_path):
     wb = Workbook()
     wb.active.title = "Sheet1"
