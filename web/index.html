@@ -283,6 +283,8 @@ const SKY_OVERRIDE = new URLSearchParams(location.search);   // ?sky=storm&hour=
    drawRoom, deskPod and the rest still draw. Every line that serves the isometric floor
    mentions ISO. */
 const ISO = !SKY_OVERRIDE.has('classic');
+// DESK demo (?desk): sitting down shows the desk close up before the full terminal.
+if(ISO && SKY_OVERRIDE.has('desk')){ const el = document.createElement('script'); el.src = 'desk.js'; document.head.appendChild(el); }
 if(ISO){ const el = document.createElement('script'); el.src = 'iso.js'; document.head.appendChild(el);
          addEventListener('DOMContentLoaded', () => { const h = document.getElementById('hint');   // ISO
            if(h) h.innerHTML = h.innerHTML.replace('F FULL SCREEN', 'Z ZOOM &nbsp;\u00b7&nbsp; F FULL SCREEN'); }); }
@@ -928,7 +930,7 @@ let last = performance.now();
 function loop(now){
   const dt = Math.min(0.05, (now-last)/1000); last = now; t += dt;
   if(ISO){                                   // the isometric demo draws the floor itself
-    move(dt);
+    if(!(window.DESK && DESK.on)) move(dt);
     if(S){
       chatter();
       if(!TE.open){
@@ -936,7 +938,8 @@ function loop(now){
         SND.floor(mood(), S.npcs.map(n => panX(n.x)), ph ? panX(ph.x) : -0.5);
       }
     }
-    if(window.isoDraw) isoDraw();
+    if(window.DESK && DESK.on && !TE.open) DESK.draw(dt);   // DESK demo: seated at the desk
+    else if(window.isoDraw) isoDraw();
     drawTopBar();
     if(dialog) drawDialog();
     requestAnimationFrame(loop); return;
@@ -1002,7 +1005,7 @@ async function interact(){
   if(who){ await openTalk(who.key); return; }
   const s = nearest();
   if(!s) return;
-  if(s.key === 'desk'){ termOpen(); return; }
+  if(s.key === 'desk'){ if(window.DESK){ DESK.open(); return; } termOpen(); return; }   // DESK demo
   if(s.key === 'board'){ openBoard(); return; }
   if(s.key === 'exit'){
     const r = await post('/api/endday'); S = r.state; await getCase();
@@ -1093,6 +1096,7 @@ function openBoard(){
 
 addEventListener('keydown', async (e) => {
   if(TE.open) return;
+  if(window.DESK && DESK.on && !dialog && DESK.key(e)) return;   // DESK demo
   const k = e.key.toLowerCase();
   if(k==='tab'){ e.preventDefault(); dialog && dialog.mode==='board' ? dialog=null : openBoard(); return; }
   if(k==='escape' || k==='`'){ if(dialog) SND.close(); dialog = null; return; }
@@ -1139,6 +1143,7 @@ addEventListener('keydown', async (e) => {
 addEventListener('keyup', e => { if(!TE.open) keys[e.key.toLowerCase()] = false; });
 
 cv.addEventListener('click', (ev) => {
+  if(!TE.open && !dialog && window.DESK && DESK.on){ DESK.click(ev); return; }   // DESK demo
   if(TE.open || !dialog) return;
   const r = cv.getBoundingClientRect(), s = r.width / W;
   const x = (ev.clientX - r.left) / s, y = (ev.clientY - r.top) / s;
@@ -1876,8 +1881,9 @@ async function termCommand(raw){
   await termGo(fn || TE.fn, id);
 }
 
-function termOpen(){
+function termOpen(fn, id){
   if(TE.open) return;
+  TE.want = fn ? [fn, id] : null;            // DESK demo: the screen asked for, even after the boot
   TE.open = true; $term.classList.add('on'); document.body.classList.add('term');
   SND.init(); SND.inside(true);
   cv.style.filter = 'brightness(.35) saturate(.6)';
@@ -1886,7 +1892,7 @@ function termOpen(){
   else { TE.phase = 'boot'; }
   if(TE.phase === 'boot') termBoot();
   else if(TE.phase === 'login') termLogin();
-  else { termShell(); termGo('SCRN'); }
+  else { termShell(); termGo(fn || 'SCRN', id); }
 }
 
 function termShell(){
@@ -1925,7 +1931,7 @@ function termBoot(){
     if(i >= lines.length){
       sessionStorage.setItem('booted','1');
       TE.phase = (S && S.name && S.name !== 'New analyst') ? 'on' : 'login';
-      setTimeout(()=> TE.phase==='login' ? termLogin() : (termShell(), termGo('SCRN')), 320);
+      setTimeout(()=> TE.phase==='login' ? termLogin() : (termShell(), termGo(...(TE.want || ['SCRN']))), 320);
       return;
     }
     el.textContent += lines[i++] + '\n';
@@ -1983,7 +1989,7 @@ function termBack(){
 function termClose(){
   TE.open = false; TE.phase = 'off';
   $term.classList.remove('on'); document.body.classList.remove('term');
-  SND.inside(false); SND.screen();
+  SND.inside(!!(window.DESK && DESK.on)); SND.screen();   // DESK demo: back to the desk, still seated
   cv.style.filter = '';
   for(const k in keys) keys[k] = false;
 }

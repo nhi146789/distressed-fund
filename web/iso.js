@@ -304,17 +304,56 @@ function crt(g, x, y, z, faceY, glow){
   if(faceY){
     const fy = y + 0.505;
     onY(g, fy, x + 0.07, x + 0.55, z + 2.6, z + 8.2, '#28343f');
-    for(let k = 0; k < 3; k++){
-      const zz = z + 7.3 - k * 1.6, len = 0.1 + ((k * 5 + ((t * 0.7 + x * 3) | 0)) % 4) * 0.05;
-      line(g, P(x + 0.13, fy, zz), P(x + 0.13 + len, fy, zz), k === 2 ? glow : '#e5b04f', 0.55);
+    crtLife(g, x, fy, z, glow);
+  }
+}
+/* What a colleague's screen is doing, for the look only: scrolling text with a cursor, a
+   line wandering across a chart, bars rising and falling, or a grid of figures flicking.
+   Each screen has its own pace and changes picture every several seconds with a flash.
+   Nothing on it is data. The glow colour is the floor's mood, as before. */
+function crtLife(g, x, fy, z, glow){
+  const seed = Math.abs(Math.sin(x * 12.99 + fy * 78.23) * 43758.5) % 1;
+  // (u, v) on the glass, 0..1 left to right and bottom to top
+  const S_ = (u, v) => P(x + 0.1 + u * 0.42, fy, z + 3 + v * 4.8);
+  const period = 6 + seed * 8, ph = t / period + seed * 5, mode = Math.floor(ph + seed * 4) % 4;
+  const since = (ph % 1) * period;
+  if(since < 0.12){ onY(g, fy, x + 0.07, x + 0.55, z + 2.6, z + 8.2, '#8fa6c8'); return; }   // the screen changing
+  const amber = '#e5b04f', pale = '#c9d3e4';
+  if(mode === 0){                                     // text, scrolling up
+    const row = Math.floor(t * (0.8 + seed) + seed * 9);
+    for(let k = 0; k < 4; k++){
+      const n = row + k, len = 0.25 + (Math.abs(Math.sin(n * 7.1 + seed * 3)) * 0.7);
+      line(g, S_(0, 0.92 - k * 0.24), S_(len, 0.92 - k * 0.24), k === 0 ? glow : amber, 0.5);
+    }
+    if(Math.floor(t * 2.5 + seed * 3) % 2) line(g, S_(0, 0.1), S_(0.1, 0.1), pale, 0.7);
+  } else if(mode === 1){                              // a line wandering across a chart
+    line(g, S_(0, 0.08), S_(1, 0.08), '#4a5868', 0.3);
+    g.beginPath();
+    for(let i = 0; i <= 10; i++){
+      const u = i / 10, v = 0.5 + 0.28 * Math.sin(u * 5 + t * 1.3 + seed * 9) + 0.1 * Math.sin(u * 13 - t * 2.1);
+      const [px_, py_] = S_(u, Math.max(0.1, Math.min(0.95, v)));
+      i ? g.lineTo(px_, py_) : g.moveTo(px_, py_);
+    }
+    g.strokeStyle = glow; g.lineWidth = 0.45; g.stroke();
+  } else if(mode === 2){                              // bars
+    for(let i = 0; i < 6; i++){
+      const u = 0.06 + i * 0.17, hgt = 0.2 + 0.65 * (0.5 + 0.5 * Math.sin(t * (1 + i * 0.3) + seed * 7 + i));
+      line(g, S_(u, 0.06), S_(u, hgt), i % 3 ? amber : glow, 0.9);
+    }
+  } else {                                            // a grid of figures flicking
+    for(let r = 0; r < 4; r++) for(let c = 0; c < 3; c++){
+      const on = Math.sin(t * 3 + r * 5.3 + c * 2.7 + seed * 11) > -0.3;
+      if(on) line(g, S_(c * 0.36, 0.88 - r * 0.25), S_(c * 0.36 + 0.24, 0.88 - r * 0.25), c === 0 ? pale : amber, 0.5);
     }
   }
 }
 const monGlow = () => mood() === 'panic' ? C.red : mood() === 'tense' ? C.amber : '#7a9ee0';
 /* A desk of the bank: two screens, keyboard, papers, a drawer pedestal. `seat` is the
-   side the occupant sits on: 's' (towards you, screens face you) or 'n' (away). */
+   side the occupant faces: 'n' (their back to you, so their screens face you, beyond
+   them) or 's' (facing you, so you see the backs of their screens). A screen always
+   faces the person using it, and the keyboard is on their side of the desk. */
 function desk(x, y, w, d, top, seat, extras){
-  const screensFace = seat === 's';
+  const screensFace = seat === 'n';
   return item(x + w / 2 + y + d / 2, [[x, y, w, d, 0, 15]], g => {
     box(g, x + 0.06, y + 0.08, 0.14, 0.14, 0, 13.5, '#8a8796');
     box(g, x + 0.06, y + d - 0.22, 0.14, 0.14, 0, 13.5, '#8a8796');
@@ -586,10 +625,10 @@ function scenery(){
   const items = [];
   const push = (...xs) => { for(const x of xs) Array.isArray(x) ? items.push(...x) : items.push(x); };
 
-  // the analyst bank: two rows of three, everyone facing the back wall
+  // the analyst bank: two rows of three, everyone facing the back wall and their screens
   BANK.rows.forEach(([y, d], r) => BANK.xs.forEach((x, i) => {
     const mine = r === 1 && i === 0;
-    push(desk(x, y, BANK.w, d, DESK_TOPS[(i + r) % 3], 'n', mine ? g => toys(g, x + 0.15, y + 0.15) : null));
+    push(desk(x, y, BANK.w, d, DESK_TOPS[(i + r) % 3], 'n', mine ? g => toys(g, x + 1.05, y + 0.15) : null));
     push(chair(x + 0.88, y + d + 0.45, 'n'));
   }));
   // the dealers' phone desk
