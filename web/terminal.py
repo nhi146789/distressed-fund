@@ -436,7 +436,9 @@ def scr_des(g, s):
     business = []
     for k, (title, body) in gate.items():
         if k in done:
-            business += [head(title), text(_para(body))]
+            # Every paragraph: the write-ups are 300+ words a section, and a three-paragraph
+            # cap hid most of them, including a whole management write-up behind the industry.
+            business += [head(title), text(_para(body, limit=None))]
         else:
             business += [head(title), note(f"Locked. Do the work at the office "
                                            f"({'research' if k == 'industry' else 'your desk'}).")]

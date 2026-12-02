@@ -21,13 +21,15 @@ Reproducible: `generate(seed, i)` gives the same company whatever else has been 
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 
 import numpy as np
 
 from credit.lme import available_structures
 from credit.recovery import Claim, waterfall
+from situations import prose
+from situations.reporting import segments
 from situations.model import (Comp, DocTerms, Equity, Hidden, NewsItem, Situation, Tranche,
                               YearInput, build_year)
 
@@ -140,6 +142,9 @@ ARCHETYPES = [
               ["freefall", "prepack"], 5,
               "a filed case where the fight is about valuation and nothing else"),
 ]
+
+# Seeds the wording stream; any constant would do, so long as it never changes.
+PROSE_STREAM = 0x9E05
 
 PATH_LABEL = {
     "recovers": "Recovers without a restructuring",
@@ -303,14 +308,19 @@ def _price_from(wf, name: str) -> float:
     return float(row["recovery_pct"].iloc[0])
 
 
-def generate(seed: int, index: int) -> Situation:
-    """One company. Identical for a given (seed, index) whatever else exists."""
+def generate(seed: int, index: int, cid: str | None = None) -> Situation:
+    """One company. Identical for a given (seed, index) whatever else exists.
+
+    `cid` overrides the ticker when `universe` has to make it unique. It is passed in rather
+    than patched on afterwards because the segment note is keyed on the id, and the business
+    write-up quotes the segment note.
+    """
     rng = np.random.default_rng(np.random.SeedSequence([int(seed), int(index)]))
     sector: Sector = SECTORS[int(rng.integers(len(SECTORS)))]
     arch: Archetype = ARCHETYPES[int(rng.integers(len(ARCHETYPES)))]
     first = FIRST[int(rng.integers(len(FIRST)))]
     name = f"{first} {SUFFIX[sector.name][int(rng.integers(4))]}"
-    cid = _ticker(first, index)
+    cid = cid or _ticker(first, index)
 
     # ---- scale and trajectory
     rev0 = float(np.round(rng.uniform(260, 2400), -1))
@@ -500,15 +510,18 @@ def generate(seed: int, index: int) -> Situation:
     eq_final = 0.0 if path != "recovers" else round(
         max(0.0, res_ev + build_year(years[2]).cash - total_debt - abl_drawn - trade_claims) / shares, 2)
 
-    return Situation(
+    # The main stream is drawn here in the order it always was, so the prose can change
+    # without moving a single number. Wording is chosen from a stream of its own.
+    why_capital = _why_capital(rng, name, arch, tranches, honest_ltm, total_debt)
+    ind_draws = _industry(rng, sector, arch)
+    bus_draws = _business(rng)
+    mgmt_draws = _management(rng)
+    sit = Situation(
         id=cid, name=name, sector=sector.name, stage=arch.stage,
         as_of="December 2026", difficulty=arch.difficulty,
-        one_liner=f"{sector.name} at {total_debt / max(honest_ltm, 1):.1f}x — {arch.headline}.",
-        why_capital=_why_capital(rng, name, arch, tranches, honest_ltm, total_debt),
-        sources_uses=_sources_uses(mix, total_debt, abl_commitment),
-        industry=_industry(rng, sector, arch),
-        business=_business(rng, name, sector, revs, honest_ltm),
-        management=_management(rng, arch),
+        one_liner=f"{sector.name} at {total_debt / max(honest_ltm, 1):.1f}x — {_headline(arch, docs)}.",
+        why_capital=why_capital, sources_uses=_sources_uses(mix, total_debt, abl_commitment),
+        industry="", business="", management="",
         risk_flags=_flags(rng, sector, arch),
         situation=_situation(rng, name, arch, tranches, honest_ltm, total_debt, years, docs),
         years=[build_year(y) for y in years],
@@ -532,8 +545,29 @@ def generate(seed: int, index: int) -> Situation:
             plan_flows=_plan_flows(path, tranches, final, wf_end)),
         teaches=[arch.stage, PATH_LABEL[path], sector.name])
 
+    prng = np.random.default_rng(np.random.SeedSequence([int(seed), int(index), PROSE_STREAM]))
+    figs = sit.years
+    segs, corporate = segments(sit)
+    return replace(
+        sit,
+        industry=prose.industry(prng, sector, arch, *ind_draws, figs),
+        business=prose.business(prng, name, sector, figs, segs, corporate, *bus_draws),
+        management=prose.management(prng, arch, *mgmt_draws, figs, docs, tranches))
+
 
 # --------------------------------------------------------------------------- prose
+def _headline(arch: Archetype, docs: DocTerms) -> str:
+    """The archetype's one-line description, unless the document contradicts it.
+
+    The covenant-breach archetype is dealt its document like every other, so some of its
+    names are covenant-lite; for those, a covenant 'about to be tripped' would be false.
+    """
+    if arch.key == "covenant_breach" and docs.maintenance_covenant is None:
+        return ("earnings falling towards the limits of a covenant-lite document, where lenders get "
+                "no say until a payment is missed or a maturity arrives")
+    return arch.headline
+
+
 def _tranche_note(rng, label: str, px: float, rank: int, arch: Archetype) -> str:
     if px > 92:
         return "Trades close to par. The question here is refinancing risk, not recovery."
@@ -580,7 +614,8 @@ def _sources_uses(mix, total_debt, abl) -> list[tuple[str, float, float]]:
     return out
 
 
-def _industry(rng, sector: Sector, arch: Archetype) -> str:
+def _industry(rng, sector: Sector, arch: Archetype) -> tuple[str, int, str]:
+    """The archetype's pressure paragraph and the two main-stream draws the industry write-up uses."""
     pressure = {
         "cyclical_trough": "The industry is at a cyclical low. Capacity is being withdrawn, which is what "
                            "ends these cycles, and no new capacity is being financed at current prices.",
@@ -599,55 +634,26 @@ def _industry(rng, sector: Sector, arch: Archetype) -> str:
         "in_court": "The industry is functioning. Competitors are taking share while this business is in "
                     "court, which is the real cost of a long case.",
     }[arch.key]
-    return (
-        f"{sector.name}. The economics come down to one thing: {sector.driver}.\n\n"
-        f"{pressure}\n\n"
-        f"Competitive structure: the top four participants hold roughly "
-        f"{int(rng.integers(34, 72))}% of the market, and the rest is fragmented. Barriers to entry are "
-        f"{'high — the assets take years to permit and build' if sector.asset_heavy else 'moderate — capital is not the barrier, distribution is'}. "
-        f"Switching costs for the customer are "
-        f"{str(rng.choice(['low', 'low', 'moderate', 'high']))}, which is the single biggest determinant of "
-        f"whether pricing holds when volume falls.\n\n"
-        f"What to check in Step 2: whether the pressure on this business is the industry's or its own. The "
-        f"two are underwritten completely differently, and the financial statements alone will not tell you "
-        f"which it is.")
+    top4 = int(rng.integers(34, 72))
+    switching = str(rng.choice(['low', 'low', 'moderate', 'high']))
+    return pressure, top4, switching
 
 
-def _business(rng, name, sector: Sector, revs, ebitda) -> str:
-    seg = int(rng.integers(2, 4))
-    best = int(rng.integers(55, 80))
-    return (
-        f"{name} runs {seg} reportable segments on ${revs[2]:,.0f}M of revenue and ${ebitda:,.0f}M of "
-        f"trailing EBITDA.\n\n"
-        f"The segments are not equal. The largest contributes about {best}% of EBITDA on roughly "
-        f"{int(best * 0.65)}% of revenue, which means the other segments earn very little and one of them "
-        f"may lose money. A blended multiple on consolidated EBITDA will therefore give you the wrong "
-        f"enterprise value, in both directions: too low for the good segment and far too high for the rest. "
-        f"Sum of the parts is the right approach and it changes which tranche is the fulcrum.\n\n"
-        f"Fixed cost base: roughly {int(rng.integers(55, 78))}% of the cost structure does not flex with "
-        f"volume inside a year. That is the number that turns a {int(rng.integers(5, 12))}% revenue decline "
-        f"into a {int(rng.integers(20, 40))}% EBITDA decline, and it is why the forecast in Step 4 matters "
-        f"more than the trailing figures in Step 3.\n\n"
-        f"Customer concentration: the largest customer is about {int(rng.integers(6, 28))}% of revenue, on a "
-        f"contract that renews inside {int(rng.integers(8, 30))} months.")
+def _business(rng) -> tuple[int, int, int]:
+    """Main-stream draws for the business write-up: fixed cost share, top customer, renewal.
+
+    Six integers have always been drawn here. Three of them once fed a segment count and an
+    operating-leverage claim that the segment note and the statements now supply, and they
+    are still drawn so that nothing after this point in the stream moves.
+    """
+    rng.integers(2, 4); rng.integers(55, 80)
+    fixed = int(rng.integers(55, 78))
+    rng.integers(5, 12); rng.integers(20, 40)
+    return fixed, int(rng.integers(6, 28)), int(rng.integers(8, 30))
 
 
-def _management(rng, arch) -> str:
-    quality = rng.random()
-    if quality > 0.66:
-        core = ("The team is credible. They cut discretionary spending early, kept maintenance capital "
-                "intact rather than borrowing earnings from next year, and have been accurate in their "
-                "guidance for six consecutive quarters. When a management team's forecasts have been right, "
-                "their downside case is worth something.")
-    elif quality > 0.33:
-        core = ("The team is mixed. Operationally competent, financially optimistic. Their adjusted EBITDA "
-                "has included a 'run-rate savings' line for three years running, and the savings have never "
-                "appeared in reported earnings. Take their operating commentary seriously and their "
-                "add-backs not at all.")
-    else:
-        core = ("The team has lost credibility. Two guidance cuts in four quarters, a chief financial "
-                "officer departure described as planned, and a working capital build that looks like "
-                "channel stuffing in the quarter before the miss. Verify everything independently.")
+def _management(rng) -> tuple[float, str]:
+    quality = float(rng.random())
     sponsor = str(rng.choice([
         "The sponsor has written the equity down to zero internally but has not said so publicly. They will "
         "fund a new-money solution only if it comes with a release and a bigger share of the upside.",
@@ -656,8 +662,7 @@ def _management(rng, arch) -> str:
         "counterparty in any negotiation.",
         "The sponsor retains full board control and has hired restructuring counsel, which is usually the "
         "first sign that a liability management exercise is being modelled."]))
-    return f"{core}\n\n{sponsor}\n\nIncentives: management's equity is worthless at current prices, so a new " \
-           f"management incentive plan is an input into any plan of reorganisation, and they know it."
+    return quality, sponsor
 
 
 def _flags(rng, sector: Sector, arch: Archetype) -> dict[str, int]:
@@ -880,12 +885,7 @@ def universe(seed: int = 20270111, n: int = 48) -> tuple[Situation, ...]:
     for i in range(n):
         s = generate(seed, i)
         if s.id in seen:
-            s.id = f"{s.id[:3]}{i % 10}"
-            for t in s.tranches:
-                t.id = f"{s.id}_{t.id.split('_', 1)[1]}"
-            s.hidden.final_prices = {f"{s.id}_{k.split('_', 1)[1]}": v
-                                     for k, v in s.hidden.final_prices.items()}
-            s.hidden.fulcrum_id = f"{s.id}_{s.hidden.fulcrum_id.split('_', 1)[1]}"
+            s = generate(seed, i, cid=f"{s.id[:3]}{i % 10}")
         if s.id in seen:
             continue
         seen.add(s.id)

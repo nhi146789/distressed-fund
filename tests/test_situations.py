@@ -1,4 +1,5 @@
 """The case library must be internally consistent and the outcomes defensible."""
+import re
 from datetime import date
 
 import pytest
@@ -9,6 +10,7 @@ from analysis.metrics import (addback_bridge, breakeven_ev, capital_structure, c
 from credit.lme import available_structures, vulnerability_score
 from situations.library import CASES, case_ids, get_case
 from situations.model import build_year, YearInput
+from situations.reporting import segments
 
 
 # ---------------------------------------------------------------- library shape
@@ -302,9 +304,47 @@ def test_build_year_rejects_nothing_and_computes_margins():
 # ---------------------------------------------------------------- content quality
 def test_every_case_has_substantial_written_context():
     for s in CASES:
-        for field_name in ("industry", "business", "management", "situation", "why_capital"):
+        for field_name in ("situation", "why_capital"):
             text = getattr(s, field_name)
             assert len(text) > 300, f"{s.id}.{field_name} is too thin"
+
+
+@pytest.mark.parametrize("s", list(CASES), ids=lambda s: s.id)
+def test_the_adjusted_ebitda_the_prose_quotes_is_the_one_the_statements_compute(s):
+    """Calderon's situation said $138M while its own add-backs summed to $162M."""
+    text = " ".join([s.situation, s.business, s.management, s.industry, s.why_capital])
+    stated = re.findall(r"adjusted (?:EBITDA|figure) (?:of|is) \$([\d,]+)M", text)
+    for v in stated:
+        assert float(v.replace(",", "")) == pytest.approx(s.years[-1].adjusted_ebitda, abs=1.0), \
+            f"{s.id}: prose says ${v}M, the statements compute {s.years[-1].adjusted_ebitda:,.1f}"
+
+
+@pytest.mark.parametrize("s", list(CASES), ids=lambda s: s.id)
+def test_no_case_calls_a_positive_ebitda_break_even(s):
+    """Meridian said it was at break-even 'on an EBITDA basis' on $68M of trailing EBITDA."""
+    text = " ".join([s.situation, s.business, s.management] + [n.body for n in s.news])
+    y = s.years[-1]
+    if re.search(r"break-even on an EBITDA basis|EBITDA of approximately \$1M", text):
+        assert y.ebitda / y.revenue < 0.02, f"{s.id}: EBITDA margin is {y.ebitda / y.revenue:.1%}"
+
+
+@pytest.mark.parametrize("s", list(CASES), ids=lambda s: s.id)
+def test_every_write_up_is_three_hundred_words(s):
+    """The case standard in situations/CLAUDE.md. This test once counted characters, which let
+    write-ups of 66 words through."""
+    for field_name in ("industry", "business", "management"):
+        words = len(getattr(s, field_name).split())
+        assert words >= 300, f"{s.id}.{field_name} is {words} words"
+
+
+@pytest.mark.parametrize("s", list(CASES), ids=lambda s: s.id)
+def test_the_business_write_up_quotes_the_segment_note(s):
+    """Pinewell's write-up described staffing and surgery centres while its 10-K reported
+    clinics, diagnostics and home health. The prose and the note now say the same thing."""
+    segs, corporate = segments(s)
+    for seg in segs:
+        assert f"${seg.revenue:,.0f}M" in s.business, f"{s.id}: {seg.name} revenue not in the write-up"
+    assert f"${corporate:,.0f}M" in s.business, f"{s.id}: corporate cost not in the write-up"
 
 
 def test_news_is_ordered_and_has_both_signal_and_noise():

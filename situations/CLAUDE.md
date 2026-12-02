@@ -5,7 +5,8 @@ Go here to add or change a case, the generated universe, quarters and segments, 
 case is built from are below.
 
 Files: `model.py` (dataclasses), `cases_a.py`, `cases_b.py` (the six authored cases),
-`procedural.py` (generated universe), `library.py` (registry), `reporting.py` (quarters,
+`procedural.py` (generated universe), `prose.py` (the generated names' industry, business and
+management write-ups), `library.py` (registry), `reporting.py` (quarters,
 segments, run-rate, working capital), `filing.py` (10-K + three 10-Qs per name), `macro.py`.
 
 Imports nothing from `career/` or `web/`. Generated situations reach the rest through
@@ -27,6 +28,9 @@ universe (see `docs/roadmap.md`).
 years of statements built from drivers so they reconcile; a capital structure with bid/ask;
 credit agreement terms as the Step 6 flags; 10+ dated news items including at least one
 single-source red herring; a hidden resolution with per-tranche prices, plan flows and a lesson.
+All 54 meet it: `test_situations.py` holds the authored six and `test_procedural.py` the 48
+generated names. Every figure in a write-up is the case's own, and the business write-up quotes
+its 10-K segment note.
 
 **Deliberate analytical traps,** at least one per case: perpetual "transformation" costs,
 unrealised run-rate savings, capitalised development, off balance sheet receivables factoring,
@@ -41,8 +45,11 @@ junior out-recovering a senior, or a path the documents forbid.
 
 `procedural.py` builds complete `Situation` objects from a seed: ten sectors, seven stress archetypes, three years of statements from drivers (real interest expense), correlated document weaknesses, eleven dated news items with a red herring, and a resolution. Two tested rules: **the resolution is computed, never asserted** (final prices come from the same waterfall at the stated enterprise value); **the path must be permitted by its own document** (`_permits` delegates to `credit.lme.available_structures`). Market EV differs from true EV by up to 30% either way, which is a generated name's edge; in authored cases the mispricing is a specific findable thing. One seed drives it; each company has its own random stream, so C017 is identical whether the universe holds 20 firms or 200.
 
+The write-ups (`prose.py`) follow two rules. **Every number is the company's own**: revenue paths, margins, working-capital days, capex against depreciation, the segment note and the covenant are read from what the generator built, so the prose cannot contradict the 10-K; the business write-up quotes reported EBITDA, never the honest figure, which is Step 3(a)'s answer. **Wording has a stream of its own**, seeded from (seed, index, `PROSE_STREAM`), so rewording or adding a variant never moves a price or a resolution; the main stream is still drawn in its original order. A ticker made unique by `universe` is passed into `generate`, not patched on after, because the segment note is keyed on the id.
+
 ## Reporting, filings and macro rules
 
+- An authored case's segment note comes from `CASE_SEGMENTS` in `reporting.py` (keyed by company name), so it says what the case's business write-up says; other names take their sector's shape.
 - Quarters sum exactly to annual lines; Q4 is derived, never filed; run-rate is like for like, not Q4 x 4. Segments reconcile after unallocated cost. Every rendered filing figure ties to the engine (§1.1a-bis).
 - Working capital agrees with itself and with the balance sheet; the drawn revolver is on the balance sheet (§1.1c-octies-ter to -quinquies).
 - Macro (§1.1c-sexies): adjustments are multiplicative around zero; cycle zero reproduces the author's prices to the cent. Shut markets mark down, bid-ask widens, debt never above par. The module computes no fulcrum, recovery or waterfall.
@@ -92,6 +99,6 @@ Figures used in the cases and in the Library. Do not change these without a sour
 `test_reporting.py`, `test_macro.py`, `test_distress.py`, `test_lme_gap.py`.
 
 - Statement identities to within a billionth; DSO and days payable in survivable bands; workbook debt equal to 10-K debt; instrument balances summing to reported debt.
-- Stated recoveries within 20 points of a mechanical waterfall; plan flows tie to recoveries and never exceed the estate; the path permitted by the case's own flags; all 48 generated names held to the authored six's standard; the universe not uniformly distressed (six names below 70, six above 85, four stages, four resolution paths, six sectors).
+- Stated recoveries within 20 points of a mechanical waterfall; plan flows tie to recoveries and never exceed the estate; the path permitted by the case's own flags; every write-up 300+ words for all 54, the authored business write-ups quoting each segment's revenue and the corporate cost from the 10-K; all 48 generated names held to the authored six's standard; each generated write-up 300+ words, no sentence shared by more than half the names, the business write-up quoting the 10-K's own segment note, and no write-up carrying the resolution or a covenant the document lacks; the universe not uniformly distressed (six names below 70, six above 85, four stages, four resolution paths, six sectors).
 - Macro: flat cycle quotes every tranche at the author's price to the cent; screen and fill agree at non-zero cycles; rating discriminates, no investment grade.
 - Halcyon's gap inside 11-15 points and the split conserves the 39-cent pool; the consent ladder is the cited 300bp convention.

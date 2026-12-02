@@ -360,6 +360,36 @@ SEGMENT_SHAPES = {
         ("Aftermarket parts", 0.34, 1.55, 9.5, "the annuity inside the industrial"),
     ],
 }
+# The generator names three sectors differently from the shapes above, and without these
+# they fell through to the default "Core operations / Adjacent" note.
+SEGMENT_SHAPES["Trucking and logistics"] = SEGMENT_SHAPES["Transport and logistics"]
+SEGMENT_SHAPES["Consumer packaged goods"] = SEGMENT_SHAPES["Consumer products"]
+SEGMENT_SHAPES["Leisure and lodging"] = [
+    ("Owned hotels", 0.71, 0.84, 7.0, "property-heavy, occupancy times rate, and the collateral"),
+    ("Management and franchise fees", 0.29, 1.40, 11.0, "asset-light fee income, worth a higher multiple"),
+]
+
+# The authored cases describe their own segments in the business write-up, and the 10-K's
+# note has to say the same thing. Keyed by company name, which no generated name shares.
+CASE_SEGMENTS = {
+    "Calderon Stores": [
+        ("Retail stores", 0.81, 0.78, 4.5, "412 leased stores: inventory, rent and footfall"),
+        ("Direct and digital", 0.19, 1.62, 8.0, "the website, growing, could be sold alone"),
+    ],
+    "Pinewell Health Partners": [
+        ("Hospital staffing", 0.77, 0.28, 5.5, "contract revenue, no assets, thin after the payer reset"),
+        ("Ambulatory surgery centres", 0.23, 3.27, 11.0, "61 owned centres, high margin, growing"),
+    ],
+    "Halcyon Software Group": [
+        ("Subscription", 0.86, 1.12, 11.0, "recurring, renews, the whole valuation case"),
+        ("Services and licence", 0.14, 0.30, 4.0, "implementation work, low margin, lumpy"),
+    ],
+    "Meridian Freight Systems": [
+        ("LTL network", 0.88, 0.92, 5.0, "terminals, tractors, drivers and the freight"),
+        ("Logistics and brokerage", 0.12, 1.55, 8.0, "asset-light, separable, a buyer could lift it out"),
+    ],
+}
+
 DEFAULT_SHAPE = [
     ("Core operations", 0.72, 0.92, 5.5, "the main business"),
     ("Adjacent", 0.28, 1.25, 8.0, "higher margin, separable"),
@@ -373,7 +403,7 @@ def segments(s: Situation) -> tuple[list[Segment], float]:
     consolidated reported EBITDA exactly, which is how a segment note actually ties.
     """
     rng = random.Random(f"seg::{s.id}")
-    shape = SEGMENT_SHAPES.get(s.sector, DEFAULT_SHAPE)
+    shape = CASE_SEGMENTS.get(s.name) or SEGMENT_SHAPES.get(s.sector, DEFAULT_SHAPE)
     y = s.years[-1]
 
     # Corporate costs that no segment carries: 2.0% to 3.2% of revenue is the usual band.

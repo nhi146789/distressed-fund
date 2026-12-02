@@ -8,11 +8,15 @@ world.
 """
 from __future__ import annotations
 
+import re
+from collections import Counter
+
 import pytest
 
 from analysis.metrics import capital_structure, credit_ratios, recovery_at
 from credit.lme import available_structures
 from situations.procedural import PATH_STRUCTURE, generate, universe
+from situations.reporting import segments
 
 N = 48
 UNIVERSE = universe(20270111, N)
@@ -103,7 +107,9 @@ def test_the_resolution_path_is_permitted_by_the_documents(s):
 
 @pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
 def test_every_case_carries_what_a_case_must_carry(s):
-    assert len(s.industry) > 400 and len(s.business) > 400 and len(s.management) > 300
+    for field_name in ("industry", "business", "management"):
+        words = len(getattr(s, field_name).split())
+        assert words >= 300, f"{s.id}.{field_name} is {words} words; a case carries 300 or more"
     assert len(s.news) >= 10
     assert any(not n.signal for n in s.news), "no red herring"
     assert len(s.risk_flags) == 8 and all(1 <= v <= 5 for v in s.risk_flags.values())
@@ -154,3 +160,51 @@ def test_the_universe_is_not_uniformly_distressed():
     assert len({s.stage for s in UNIVERSE}) >= 4
     assert len({s.hidden.path for s in UNIVERSE}) >= 4
     assert len({s.sector for s in UNIVERSE}) >= 6
+
+
+def _sentences(text: str) -> set[str]:
+    return {x.strip() for x in re.split(r"(?<=[.:;])\s+|\n\n", text) if len(x.strip()) > 40}
+
+
+@pytest.mark.parametrize("field_name", ["industry", "business", "management"])
+def test_the_write_ups_are_not_one_template(field_name):
+    """Forty-eight names that share their prose read as one name. No sentence of any length
+    may appear in more than half of them; before the write-ups were deepened, the opening of
+    the business and industry write-ups appeared in all 48."""
+    seen = Counter(x for s in UNIVERSE for x in _sentences(getattr(s, field_name)))
+    worst, n = seen.most_common(1)[0]
+    assert n <= N // 2, f"{field_name}: '{worst[:70]}...' appears in {n} of {N} names"
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_the_business_write_up_describes_the_segments_the_10k_reports(s):
+    """The write-up once named a random segment count and a random EBITDA split that the
+    segment note did not report. It now reads the note; this holds it to it."""
+    segs, corporate = segments(s)
+    assert f"It reports {len(segs)} segments" in s.business
+    for seg in segs:
+        assert f"{seg.name}, ${seg.revenue:,.0f}M of revenue" in s.business, f"{s.id}: {seg.name} missing"
+    assert f"${corporate:,.0f}M of corporate cost" in s.business
+    ltm = s.years[-1]
+    assert f"reported ${ltm.ebitda:,.0f}M of EBITDA before add-backs" in s.business
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_the_write_ups_carry_no_answer_and_no_contradiction(s):
+    """Shown before COMMIT, so they may not carry the resolution or the honest EBITDA, and
+    they may not describe a covenant the document does not have."""
+    text = s.industry + s.business + s.management
+    assert s.hidden.path_label not in text
+    # The business write-up once opened on the honest EBITDA, which is Step 3(a)'s answer.
+    assert "of trailing EBITDA" not in s.business and "add-backs a lender would accept" not in text
+    if s.docs.maintenance_covenant is None:
+        assert "covenant test" not in text and "against the covenant" not in text
+    assert "$-" not in text
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_the_one_liner_promises_no_covenant_the_document_lacks(s):
+    """The covenant-breach archetype is dealt its document like every other; two of its five
+    names were covenant-lite and still described 'a maintenance covenant about to be tripped'."""
+    if s.docs.maintenance_covenant is None:
+        assert "covenant about to be tripped" not in s.one_liner, s.id
