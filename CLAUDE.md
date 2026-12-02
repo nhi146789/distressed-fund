@@ -25,6 +25,14 @@ Other folders: `models/` holds the player's graded workbooks; `data/` holds the 
 
 **Working cheaply.** Start each piece of work in a fresh session named after its area, read that area's `CLAUDE.md`, run that area's tests while working, and the full suite once at the end. Pull a § of `docs/history.md` only when touching what it describes.
 
+**Keeping chats cheap.** Every message resends the whole chat, so a long chat costs more per message; a fresh one starts near 80k tokens. A hook (`.claude/settings.json` → `tools/chat_size.py`) tells Claude when a chat passes 180k, and again past 250k. When it does:
+1. Finish the current step; never stop mid-edit.
+2. Tell Vinh in one line and offer to clear.
+3. On yes, write `docs/handoff/<chat-name>.md` (at most 30 lines: what is done and committed, what is uncommitted, what is next, decisions taken and why), then clear the chat. The next message in it starts by reading that file and the area's `CLAUDE.md`.
+4. Keep screenshots few and small (`scale` 0.5), read pages as text, and read only the lines needed; images and whole-file reads are what fill a chat fastest.
+
+`python3 tools/chat_size.py` lists every chat in this project by size.
+
 ---
 
 ## 1. The objective
