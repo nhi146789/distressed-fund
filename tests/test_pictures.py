@@ -420,3 +420,25 @@ def test_the_spread_ladder_is_the_grid_with_the_screen_counted(midcycle):
     assert sum(counts.values()) > 0
     for x, r in zip(b["x"], RATINGS):
         assert x == (f"{r}·{counts[r]}" if counts.get(r) else r)
+
+
+# ------------------------------------------------------------------------------ CAP
+def test_a_note_that_pays_in_kind_shows_no_cash_yield(g):
+    """CURR is coupon over price, a cash yield. A PIK note pays in more paper, so it reads
+    PIK there; every cash-pay class keeps its percentage."""
+    from web.terminal import render
+    names = [get_case(l.case_id) for l in g.world.schedule()]
+    pik = [s for s in names if any("PIK" in str(t.coupon).upper() for t in s.tranches)]
+    assert pik, "no name in the universe carries a PIK note to check"
+    for s in pik[:5]:
+        g.career.knowledge.unlock(s.id, "capstruct")
+        tables = [b for b in walk(render(g, "CAP", s.id)["blocks"])
+                  if b["type"] == "table" and "CURR" in [c["label"] for c in b["cols"]]]
+        (an,) = tables
+        curr = [c["label"] for c in an["cols"]].index("CURR")
+        for row in an["rows"]:
+            t = next(t for t in s.tranches if t.name.startswith(row[0][0]))
+            if "PIK" in str(t.coupon).upper():
+                assert row[curr][0] == "PIK", (s.id, t.name)
+            else:
+                assert row[curr][0].endswith("%") or row[curr][0] == "flat", (s.id, t.name)

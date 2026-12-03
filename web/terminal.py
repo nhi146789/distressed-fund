@@ -583,7 +583,10 @@ def scr_cap(g, s):
         an.append([[t.name[:30], "w"], [f"{_b:.2f}/{_a:.2f}", ""],
                    [t.coupon, "m"], [t.maturity, "m"],
                    [f"{a.ytm*100:.1f}%" if ok else "n.m.", "g" if ok else "a"],
-                   [f"{a.current_yield*100:.1f}%" if not a.trades_flat else "flat", ""],
+                   # A note that pays in kind pays no cash, so coupon over price is
+                   # no cash yield at all.
+                   ["PIK" if "PIK" in str(t.coupon).upper() else
+                    f"{a.current_yield*100:.1f}%" if not a.trades_flat else "flat", ""],
                    [f"{a.spread_bp:.0f}" if ok else "—", ""],
                    [f"{a.mod_duration:.2f}" if ok else "—", ""]])
     r = credit_ratios(s)
@@ -596,7 +599,8 @@ def scr_cap(g, s):
                col("MATURITY", "l", 10), col("YTM", "r", 7), col("CURR", "r", 7),
                col("SPRD", "r", 6), col("DUR", "r", 6)], an),
         note("Below about 70 cents a yield to maturity stops meaning anything, so it reads "
-             "n.m. and the instrument is priced to recovery instead."),
+             "n.m. and the instrument is priced to recovery instead. A note that pays in "
+             "kind reads PIK under CURR: it pays its interest in more notes, not cash."),
         rule(), head("RATIOS"),
         # Everything here is a multiple except the cash-flow ratio, which is a percentage.
         kv([[k.upper(), [f"{v:.1%}" if "fcf" in k.lower() else f"{v:.2f}x",

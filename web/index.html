@@ -2016,10 +2016,31 @@ const STACK_SHADE = ['#5aa9ff','#4a8fd6','#3f78b3','#3a6491','#37526f','#33414f'
 function stackSvg(b){
   const cl = b.claims || [];
   if(!cl.length) return '';
-  const W = 760, L = 200, R = 200, T = 12, Hs = 170;
+  const W = 760, L = 200, R = 200, T = 12, Hs = 170, MINH = 18;
   const total = cl.reduce((a, c) => a + c.face, 0);
   const top = Math.max(total, b.ev ? b.ev.v : 0) * 1.04;
-  const py = v => T + Hs * (1 - v / top);
+  // Every block is at least MINH tall, so a small class still carries its name, face and
+  // mark; the rest share what is left in proportion to face. py maps a dollar figure
+  // through the block it falls in, so the value line still cuts the same class at the
+  // same fraction of its face, which is the reading that matters.
+  let k = Hs / top, thin = new Set();
+  for(let it = 0; it < 6; it++){
+    const t2 = new Set(cl.map((c, i) => c.face * k < MINH ? i : -1).filter(i => i >= 0));
+    const rest = cl.reduce((a, c, i) => a + (t2.has(i) ? 0 : c.face), 0) + (top - total);
+    k = Math.max(0, Hs - MINH * t2.size) / Math.max(rest, 1e-9);
+    if(t2.size === thin.size){ thin = t2; break; }
+    thin = t2;
+  }
+  const hts = cl.map((c, i) => thin.has(i) ? MINH : c.face * k);
+  const py = v => {
+    let y = T + Hs, acc = 0;
+    for(let i = 0; i < cl.length; i++){
+      const f = cl[i].face;
+      if(v <= acc + f) return y - hts[i] * (f > 0 ? (v - acc) / f : 0);
+      y -= hts[i]; acc += f;
+    }
+    return y - (v - acc) * k;
+  };
   const o = [];
   let cum = 0;
   // A stated range (DBRF: your EV call), shaded over the blocks once they are drawn.
@@ -2032,7 +2053,7 @@ function stackSvg(b){
       `<line x1="${L-4}" y1="${ya.toFixed(1)}" x2="${W-R+4}" y2="${ya.toFixed(1)}" stroke="${bc}" stroke-width="1.4"/>`,
       `<line x1="${L-4}" y1="${yb.toFixed(1)}" x2="${W-R+4}" y2="${yb.toFixed(1)}" stroke="${bc}" stroke-width="1.4"/>`);
   }
-  const tagRows = [];
+  const tagRows = [], figs = [];
   cl.forEach(c => {
     const y0 = py(cum), y1 = py(cum + c.face), h = y0 - y1;
     if(c.tags && c.tags.length) tagRows.push({y: (y0 + y1) / 2, tags: c.tags});
@@ -2041,9 +2062,14 @@ function stackSvg(b){
     const mid = (y0 + y1) / 2 + 4;
     o.push(`<text x="${L-10}" y="${mid.toFixed(1)}" fill="#e9e9e4" font-size="11" text-anchor="end">${esc(c.name)}</text>`);
     if(h > 14){
-      o.push(`<text x="${L+10}" y="${mid.toFixed(1)}" fill="#0b0d13" font-size="11" font-weight="700">$${c.face.toFixed(0)}M</text>`);
+      // A halo in the block's own shade keeps the figures clear of the dashed value line
+      // when it runs through them.
+      const halo = `paint-order="stroke" stroke="${shade}" stroke-width="4" stroke-linejoin="round"`;
+      // Dark figures on the light senior shades, light ones on the dark junior shades.
+      const ink = STACK_SHADE.indexOf(shade) >= 3 ? '#e9e9e4' : '#0b0d13';
+      figs.push(`<text x="${L+10}" y="${mid.toFixed(1)}" fill="${ink}" font-size="11" font-weight="700" ${halo}>$${c.face.toFixed(0)}M</text>`);
       if(c.mark !== null && c.mark !== undefined)
-        o.push(`<text x="${W-R-10}" y="${mid.toFixed(1)}" fill="#0b0d13" font-size="11" font-weight="700" text-anchor="end">${c.mark.toFixed(2)}</text>`);
+        figs.push(`<text x="${W-R-10}" y="${mid.toFixed(1)}" fill="${ink}" font-size="11" font-weight="700" text-anchor="end" ${halo}>${c.mark.toFixed(2)}</text>`);
     }
     cum += c.face;
   });
@@ -2074,6 +2100,7 @@ function stackSvg(b){
     o.push(`<line x1="${L-4}" y1="${y}" x2="${W-R+4}" y2="${y}" stroke="#ff9e2c" stroke-width="2" stroke-dasharray="6 4"/>`,
       `<text x="${W-R+8}" y="${ye.toFixed(1)}" fill="#ff9e2c" font-size="10">${esc(b.ev.label)}</text>`);
   }
+  o.push(...figs);              // last, so the value line runs behind them
   const H = T + Hs + 14;
   return `<div class="lc">${b.title ? `<div class="t-head">${esc(b.title)}</div>` : ''}`+
     `<svg class="gfx lc-svg" viewBox="0 0 ${W} ${H}">${o.join('')}</svg>`+
