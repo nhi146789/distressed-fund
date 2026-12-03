@@ -406,7 +406,7 @@
   #lift .foot{position:absolute;left:0;right:0;bottom:5%;text-align:center;z-index:2;
          font:clamp(10px,.95vw,12px)/1 ui-monospace,Menlo,monospace;color:#7d808c;letter-spacing:.16em}
   #lift .foot b{color:#ff9e2c;font-weight:600}
-  /* INTRO: the first morning (once per campaign, INTRO replays it) and the title card. */
+  /* INTRO: the first morning (once per campaign, INTRO replays it). */
   #intro{position:fixed;inset:0;z-index:60;background:#05070b;display:none;opacity:0;
          transition:opacity .9s ease;cursor:default}
   #intro.on{display:block}
@@ -3985,7 +3985,7 @@ addEventListener('mousedown', (e) => {
    The first morning: a title, the fund, and Elena Vasquez telling you what the job is,
    ending at your desk's logon (where the guided case is already the default start).
    It plays once per campaign; the save remembers it through /api/intro, which goes to
-   career.actions.watch_intro. Later launches get a two-second title card; INTRO at the
+   career.actions.watch_intro. Later launches go straight to the floor; INTRO at the
    command line plays the whole thing again. ENTER, SPACE or a click moves on, S skips.
    ?nointro leaves it out, for checking other screens. Every figure in it is the
    engine's: the date, the hours in a day, the hours one name costs, the tape. */
@@ -4082,7 +4082,6 @@ const INTRO = {
     if(this.full === true) jfetch('/api/intro', {method:'POST',
         headers:{'Content-Type':'application/json'}, body:'{}'})
       .then(r => r.json()).then(st => { if(st && !st.error) S = st; }).catch(() => {});
-    try { sessionStorage.setItem('titled', '1'); } catch(e){}
     this.el.classList.remove('vis');
     setTimeout(() => { this.el.className = ''; this.el.innerHTML = ''; }, 950);
     if(this.done) this.done();
@@ -4123,16 +4122,15 @@ addEventListener('mousedown', (e) => {
   try { await document.fonts.ready; } catch(e){}
   setFont();
   await getState(); await getCase();
-  // INTRO: the first morning once per campaign; after that a title card once per sitting.
+  // INTRO: the first morning once per campaign, and nothing after it: a returning
+  // player goes straight to the floor (INTRO at the command line replays the cards).
   if(!SKY_OVERRIDE.has('nointro')){
-    let titled = false; try { titled = sessionStorage.getItem('titled') === '1'; } catch(e){}
     const walk = () => { if(window.TOUR && S && !S.tour_seen) TOUR.start(); };   // TOUR
     // A new campaign: the title, then SCENE (the offer, the lift, the floor) in place of
     // the set-up cards, which INTRO still replays. An older save keeps the cards.
     if(!S.intro_seen && !S.scene_seen && window.SCENE)
       INTRO.play('title').then(() => SCENE.play()).then(() => setTimeout(walk, 400));
     else if(!S.intro_seen) INTRO.play(true).then(() => setTimeout(walk, 900));
-    else if(!titled) INTRO.play(false).then(() => setTimeout(walk, 900));
     else setTimeout(walk, 600);
   }
   if(S.caught_up && S.caught_up.length){
