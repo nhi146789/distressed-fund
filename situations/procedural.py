@@ -114,38 +114,39 @@ class Archetype:
     margin_drift: float                        # change in EBITDA margin per year
     doc_weakness: float                        # 0 strong document, 1 wide open
     leverage: tuple[float, float]              # gross leverage when the debt was raised
-    paths: list[str]                           # candidate resolutions
+    paths: dict[str, float]                    # candidate resolutions and how often each is chosen
     difficulty: int
     headline: str
 
 
 ARCHETYPES = [
     Archetype("cyclical_trough", "Cyclical trough", (-0.12, -0.09, 0.08), -0.035, 0.35, (3.0, 4.4),
-              ["recovers", "recovers", "prepack"], 4,
+              {"recovers": 0.80, "nonprorata": 0.15, "prepack": 0.05}, 4,
               "trailing earnings at the bottom of a cycle that has turned four times before"),
     Archetype("secular_decline", "Deteriorating", (-0.06, -0.08, -0.07), -0.022, 0.55, (4.4, 6.0),
-              ["prepack", "freefall", "dropdown"], 3,
+              {"nonprorata": 0.35, "dropdown": 0.30, "prepack": 0.25, "freefall": 0.10}, 3,
               "a business losing a little ground every year, where the question is only how much time the balance sheet buys"),
     Archetype("levered_misfire", "Early stress", (0.01, -0.02, 0.0), -0.018, 0.70, (5.8, 7.4),
-              ["uptier", "dropdown", "nonprorata"], 3,
+              {"uptier": 0.35, "nonprorata": 0.30, "dropdown": 0.30, "prepack": 0.05}, 3,
               "a leveraged buyout that missed its plan, with a document written in the easy years"),
     Archetype("liquidity_wall", "Deteriorating", (-0.03, -0.04, -0.02), -0.012, 0.60, (4.6, 6.4),
-              ["uptier", "prepack", "dropdown"], 4,
+              {"uptier": 0.35, "nonprorata": 0.35, "dropdown": 0.15, "prepack": 0.15}, 4,
               "an adequate business with a maturity inside eighteen months and no obvious refinancing"),
     Archetype("covenant_breach", "Early stress", (-0.05, -0.07, -0.03), -0.025, 0.40, (4.0, 5.6),
-              ["prepack", "recovers", "uptier"], 2,
+              {"recovers": 0.30, "nonprorata": 0.30, "uptier": 0.20, "prepack": 0.20}, 2,
               "a maintenance covenant about to be tripped, which is the rare case where lenders have leverage early"),
     Archetype("post_lme", "Post-LME", (-0.04, -0.05, -0.04), -0.015, 0.85, (5.4, 7.4),
-              ["double_dip", "freefall", "prepack"], 5,
+              {"double_dip": 0.50, "prepack": 0.30, "freefall": 0.20}, 5,
               "a company that already did its liability management exercise and bought itself seventeen months"),
     Archetype("in_court", "In Chapter 11", (-0.09, -0.11, 0.02), -0.028, 0.50, (5.8, 8.4),
-              ["freefall", "prepack"], 5,
+              {"freefall": 0.55, "prepack": 0.45}, 5,
               "a filed case where the fight is about valuation and nothing else"),
 ]
 
 # Seeds the wording stream; any constant would do, so long as it never changes.
 PROSE_STREAM = 0x9E05
-STACK_STREAM = 0x57AC     # the capital structure's own stream: shape, coupons, prices, notes
+STACK_STREAM = 0x57AC
+PATH_STREAM = 0x9A7E      # which permitted resolution a name takes     # the capital structure's own stream: shape, coupons, prices, notes
 SOFR = 0.0435
 
 PATH_LABEL = {
@@ -422,6 +423,16 @@ def _stack(srng, arch: Archetype, sector: Sector) -> tuple[list, list]:
     return mix, [c for *_, c in layers]
 
 
+def _choose_path(seed: int, index: int, arch: Archetype, docs: DocTerms) -> str:
+    allowed = {p: w for p, w in arch.paths.items() if _permits(p, docs)}
+    if not allowed:
+        return "prepack"
+    prng = np.random.default_rng(np.random.SeedSequence([int(seed), int(index), PATH_STREAM]))
+    keys = list(allowed)
+    w = np.array([allowed[k] for k in keys])
+    return str(keys[int(prng.choice(len(keys), p=w / w.sum()))])
+
+
 def _price_from(wf, name: str) -> float:
     row = wf[wf["claim"] == name]
     if row.empty:
@@ -548,7 +559,11 @@ def generate(seed: int, index: int, cid: str | None = None) -> Situation:
     market_ev = round(true_ev * float(rng.uniform(0.70, 1.30)), 0)
 
     docs = _docs(rng, arch.doc_weakness, sector)
-    path = next((p for p in arch.paths if _permits(p, docs)), "prepack")
+    # The path is drawn from the archetype's candidates the document permits, weighted, on a
+    # stream of its own. Taking the first permitted candidate made a prepack, which needs no
+    # permission, win wherever it was listed first: twenty of forty-eight names, against one
+    # drop-down and one non-pro-rata exchange, the two transactions the game most wants met.
+    path = _choose_path(seed, index, arch, docs)
 
     # ---- prices today, from the market's enterprise value
     def claims_for(debt_mix, abl, trade) -> list[Claim]:

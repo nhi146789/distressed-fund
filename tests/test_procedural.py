@@ -320,3 +320,35 @@ def test_the_sources_and_uses_describe_the_buyout_not_the_exchange(s):
     debt = [(label, a) for label, a, _ in s.sources_uses if a and label != "Sponsor equity"]
     assert not [label for label, _ in debt if "Exchange" in label], debt
     assert sum(a for _, a in debt) == pytest.approx(sum(t.amount for t in s.tranches), abs=0.5)
+
+
+# --------------------------------------------------------------------------- the paths
+OUT_OF_COURT = ("uptier", "dropdown", "nonprorata")
+
+
+def test_the_paths_are_spread_and_the_lmes_are_met():
+    """Taking the first permitted path let a prepack, which needs no permission, win almost
+    everywhere: 20 of 48, with one drop-down and one non-pro-rata exchange in the universe."""
+    c = Counter(s.hidden.path for s in UNIVERSE)
+    for path in OUT_OF_COURT:
+        assert c[path] >= 3, c
+    assert max(c.values()) <= 0.40 * N, c
+    # Roughly 55-65% of defaults resolve out of court in the current regime (Calibration).
+    # Measured on names not already in a process, which is where that choice is still open.
+    open_ = [s for s in UNIVERSE if s.stage not in ("Post-LME", "In Chapter 11")
+             and s.hidden.path != "recovers"]
+    share = sum(s.hidden.path in OUT_OF_COURT for s in open_) / len(open_)
+    assert 0.45 <= share <= 0.75, round(share, 2)
+
+
+def test_the_path_stream_moves_nothing_but_the_outcome(monkeypatch):
+    import situations.procedural as p
+    base = [generate(20270111, i) for i in range(16)]
+    monkeypatch.setattr(p, "PATH_STREAM", p.PATH_STREAM + 1)
+    moved = [generate(20270111, i) for i in range(16)]
+    for a, b in zip(base, moved):
+        assert [y.ebitda for y in a.years] == [y.ebitda for y in b.years]
+        assert [(t.name, t.amount, t.bid, t.ask) for t in a.tranches] == \
+               [(t.name, t.amount, t.bid, t.ask) for t in b.tranches]
+        assert a.docs == b.docs and a.comps == b.comps
+    assert any(a.hidden.path != b.hidden.path for a, b in zip(base, moved))
