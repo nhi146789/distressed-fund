@@ -346,3 +346,77 @@ def test_the_debrief_stack_without_a_memo_draws_no_calls():
     assert b["band"] is None
     assert not any(t["t"] == "YOUR CALL" for c in b["claims"] for t in c["tags"])
     assert "never called" in b["note"]
+
+
+# ------------------------------------------------------------------------------ MACRO
+@pytest.fixture
+def midcycle(g):
+    """A week deep enough in that the cycle and the policy rate have both moved."""
+    old = g.career.clock.world_day
+    g.career.clock.world_day = 90 * 7
+    yield g
+    g.career.clock.world_day = old
+
+
+def test_the_cycle_chart_is_the_path_week_by_week(midcycle):
+    g = midcycle
+    hist = macro_path(g.world.seed).history(g.career.clock.week_index, 52)
+    assert len({round(x.cycle, 2) for x in hist}) > 5
+    b = _chart(g, "MACRO", None, "CYCLE")
+    cyc, pol = b["series"]
+    assert cyc["v"] == pytest.approx([x.cycle for x in hist], abs=1e-3)
+    assert cyc["c"] == [x.weather[2] for x in hist]
+    assert pol["v"] == pytest.approx([x.policy * 100 for x in hist], abs=1e-3)
+    assert pol["axis"] == 2
+    assert b["x"][-1] == "now"
+    # the lines sit where Macro.weather changes its word, and nowhere else
+    from situations.macro import Macro
+    for r in b["refs"]:
+        above, below = Macro(0, 0.04, r["v"] + 1e-6), Macro(0, 0.04, r["v"] - 1e-6)
+        assert above.weather[0] != below.weather[0], r
+
+
+def test_the_curve_chart_is_now_against_a_year_ago(midcycle):
+    g = midcycle
+    m = g.world.macro(g.career)
+    then = macro_path(g.world.seed).history(g.career.clock.week_index, 52)[0]
+    b = _chart(g, "MACRO", None, "GOVERNMENT CURVE")
+    assert b["x"] == [lab for lab, _ in m.curve()]
+    assert b["series"][0]["v"] == pytest.approx([y * 100 for _, y in m.curve()], abs=1e-3)
+    assert b["series"][1]["v"] == pytest.approx([y * 100 for _, y in then.curve()], abs=1e-3)
+    assert b["fit"], "a curve drawn from zero is a flat line"
+
+
+def test_a_fitted_scale_never_carries_bars(midcycle):
+    """A bar's height is its figure; starting the axis above zero would lie about it."""
+    from web.terminal import SCREENS, render
+    g = midcycle
+    for key in SCREENS:
+        for cid in (None, "CALD", "HALC"):
+            try:
+                out = render(g, key, cid)
+            except Exception:
+                continue
+            for b in walk(out.get("blocks", [])):
+                if b["type"] != "chart":
+                    continue
+                for sr in b["series"]:
+                    if sr["kind"] == "bar":
+                        assert not (b["fit"] if sr["axis"] == 1 else b["fit2"]), (key, b["title"])
+
+
+def test_the_spread_ladder_is_the_grid_with_the_screen_counted(midcycle):
+    from situations.macro import RATINGS, rating_of
+    g = midcycle
+    m = g.world.macro(g.career)
+    then = macro_path(g.world.seed).history(g.career.clock.week_index, 52)[0]
+    b = _chart(g, "MACRO", None, "SPREAD BY RATING")
+    assert b["series"][0]["v"] == pytest.approx([m.spread(r) for r in RATINGS], abs=0.05)
+    assert b["series"][1]["v"] == pytest.approx([then.spread(r) for r in RATINGS], abs=0.05)
+    counts = {}
+    for row in g.state()["screen"]:
+        r = rating_of(g.world.case(row["id"]))
+        counts[r] = counts.get(r, 0) + 1
+    assert sum(counts.values()) > 0
+    for x, r in zip(b["x"], RATINGS):
+        assert x == (f"{r}·{counts[r]}" if counts.get(r) else r)

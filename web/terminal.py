@@ -195,7 +195,7 @@ def flow(nodes, links, note_text=""):
 
 
 def chart(x, series, title="", note_text="", unit="", refs=None, bands=None, marks=None,
-          key="", unit2=""):
+          key="", unit2="", fit=False, fit2=False):
     """Bars and lines over labelled steps (years, quarters), with level lines and bands.
 
     The general picture for a screen whose table is a row of figures in order. `x` is the
@@ -204,7 +204,11 @@ def chart(x, series, title="", note_text="", unit="", refs=None, bands=None, mar
     lines [{v, label, c}]; `bands` shade between two per-label arrays
     [{lo, hi, c: colour or one colour per label, label}]; `marks` are events
     [{i, label, c}] at a label's index. A bar series with `base` floats from it (a
-    bridge); a line with `axis: 2` is read against its own scale, in `unit2`. Colours
+    bridge); a line with `axis: 2` is read against its own scale, in `unit2`; a
+    `quiet` series draws no figure or dot on each point, for long weekly runs.
+    `fit` lets the scale start at the data rather than zero, for lines whose movement
+    is small against their level (a yield curve); never for bars, whose height is the
+    figure. `fit2` does the same for the second axis. Colours
     follow the cell codes: green, amber and red only where they carry meaning.
     """
     def nums(v):
@@ -214,13 +218,15 @@ def chart(x, series, title="", note_text="", unit="", refs=None, bands=None, mar
                         "v": nums(sr["v"]), "c": sr.get("c", "w"),
                         "dash": bool(sr.get("dash")),
                         "base": nums(sr["base"]) if sr.get("base") else None,
-                        "axis": int(sr.get("axis", 1))} for sr in series],
+                        "axis": int(sr.get("axis", 1)),
+                        "quiet": bool(sr.get("quiet"))} for sr in series],
             "refs": [{"v": float(r["v"]), "label": r.get("label", ""), "c": r.get("c", "m")}
                      for r in (refs or [])],
             "bands": [{"lo": nums(bd["lo"]), "hi": nums(bd["hi"]), "c": bd.get("c", "m"),
                        "label": bd.get("label", "")} for bd in (bands or [])],
             "marks": marks or [], "title": title, "note": note_text, "unit": unit,
-            "unit2": unit2, "key": key}
+            "unit2": unit2, "key": key, "fit": bool(fit),
+            "fit2": bool(fit2)}
 
 
 def stack(claims, ev=None, title="", note_text="", band=None):
@@ -2639,54 +2645,117 @@ def scr_macro(g, s=None):
     blocks = [
         readout(cards, f"WEEK {c.clock.week_index}"),
         note(says),
-        spark([
-            sparkrow("Credit cycle, 52 weeks", [x.cycle for x in hist],
-                     f"{m.cycle:+.2f}", colour, bars_=True),
-            sparkrow("Policy rate, 52 weeks", [x.policy * 100 for x in hist],
-                     f"{m.policy * 100:.2f}%", "w"),
-        ], "", "Above the line credit is available; below it, refinancing gets hard. "
-                "Nothing here is forecastable \u2014 it is the weather, and the only thing "
-                "to do about it is notice which way it is going."),
-        rule(), head("THE GOVERNMENT CURVE"),
-        kv([[label, f"{y * 100:.2f}%"] for label, y in m.curve()], cols=5),
-        rule(), head("WHAT CREDIT PAYS OVER IT"),
-        table([col("RATING", "l", 8), col("", "l", 20), col("SPREAD", "r", 10),
-               col("ALL-IN, 5Y", "r", 12), col("NAMES ON YOUR SCREEN", "r", 22)],
-              _spread_rows(g, m)),
-        note("Investment grade is on the grid for scale, not because anything here earns "
-             "it. Every name in this universe sits in the bottom six rows \u2014 measured "
-             "across all fifty-four, the median reported leverage is 9.3x and the median "
-             "interest cover 1.1x. That is what a distressed screen is. The ladder is "
-             "there so a spread has somewhere to stand: eleven hundred over means nothing "
-             "until you can see that BBB pays a hundred and fifty."),
-        rule(), head("WHAT IT DOES TO YOU"),
-        kv([["Paper you hold", "marked to the cycle, by sector"],
-            ["Cyclical sectors", "chemicals, oil and gas, building products, lodging"],
-            ["Defensive sectors", "healthcare services, consumer packaged goods"],
-            ["Bid-ask", "widens as the market shuts \u2014 waiting costs twice"],
-            ["Refinancing", "a maturity inside a year is a problem in a shut market"],
-            ["What it never touches", "the recovery, the fulcrum, or whether you are right"]],
-           cols=1),
-        note("A rating here is computed from the reported numbers, so it is the market's "
-             "view and not yours. The gap between the rating the filed figures earn and "
-             "the one your own adjusted EBITDA would earn is a real part of the work, and "
-             "it is the reason the cohort is useful rather than decorative."),
+        macro_cycle_chart(hist),
+        macro_curve_chart(m, hist[0]),
+        macro_spread_chart(g, m, hist[0]),
+        fold("macro-grid", "THE GRID IN FULL", [
+            table([col("RATING", "l", 8), col("", "l", 20), col("SPREAD", "r", 10),
+                   col("ALL-IN, 5Y", "r", 12), col("NAMES ON YOUR SCREEN", "r", 22)],
+                  _spread_rows(g, m)),
+            kv([[label, f"{y * 100:.2f}%"] for label, y in m.curve()], cols=5),
+            note("Investment grade is on the grid for scale, not because anything here "
+                 "earns it. Every name in this universe sits in the bottom six rows \u2014 "
+                 "measured across all fifty-four, the median reported leverage is 9.3x "
+                 "and the median interest cover 1.1x. That is what a distressed screen "
+                 "is. The ladder is there so a spread has somewhere to stand: eleven "
+                 "hundred over means nothing until you can see that BBB pays a hundred "
+                 "and fifty.")], closed=True),
+        fold("macro-effects", "WHAT IT DOES TO YOU", [
+            kv([["Paper you hold", "marked to the cycle, by sector"],
+                ["Cyclical sectors", "chemicals, oil and gas, building products, lodging"],
+                ["Defensive sectors", "healthcare services, consumer packaged goods"],
+                ["Bid-ask", "widens as the market shuts \u2014 waiting costs twice"],
+                ["Refinancing", "a maturity inside a year is a problem in a shut market"],
+                ["What it never touches", "the recovery, the fulcrum, or whether you are right"]],
+               cols=1),
+            note("A rating here is computed from the reported numbers, so it is the "
+                 "market's view and not yours. The gap between the rating the filed "
+                 "figures earn and the one your own adjusted EBITDA would earn is a real "
+                 "part of the work, and it is the reason the cohort is useful rather "
+                 "than decorative.")], closed=True),
     ]
     return {"title": "MACRO \u00b7 THE MARKET EVERYTHING IS QUOTED AGAINST",
             "sub": f"week {c.clock.week_index} \u00b7 day {c.clock.world_day}",
             "blocks": blocks}
 
 
-def _spread_rows(g, m):
-    """The grid, with a count of how many names on the screen sit in each rating."""
-    from situations.macro import DISTRESSED, RATINGS, rating_of
+# Where the five words of the weather start, from `Macro.weather`'s own thresholds.
+_WEATHER_LINES = ((0.45, "WIDE OPEN"), (0.12, "OPEN"), (-0.12, "TIGHTENING"),
+                  (-0.45, "SHUT"))
+
+
+def macro_cycle_chart(hist):
+    """MACRO's first picture: the credit cycle week by week, each bar in its weather's
+    colour, the lines where the weather changes name, and the policy rate beside it."""
+    n = len(hist)
+    xs = []
+    for i in range(n):
+        back = n - 1 - i
+        xs.append("now" if back == 0 else (f"-{back}w" if back % 13 == 0 else ""))
+    return chart(xs, [
+        {"label": "CYCLE", "kind": "bar", "v": [round(x.cycle, 3) for x in hist],
+         "c": [x.weather[2] for x in hist], "quiet": True},
+        {"label": "POLICY", "kind": "line", "v": [round(x.policy * 100, 3) for x in hist],
+         "c": "m", "dash": True, "axis": 2, "quiet": True},
+    ], refs=[{"v": v, "label": lab, "c": "m"} for v, lab in _WEATHER_LINES],
+        unit="", unit2="%", fit2=True, title=f"THE CREDIT CYCLE \u00b7 {n} WEEKS",
+        note_text="A bar rises in a friendly week and falls in a hard one; the dashed "
+                  "levels are where the market changes its name. The dashed line is the "
+                  "policy rate, on its own scale. Nothing "
+                  "here is forecastable: it is the weather, and the thing to do about it "
+                  "is notice which way it is going.")
+
+
+def macro_curve_chart(m, then):
+    """The government curve today, against where it stood at the start of the window."""
+    now = m.curve()
+    old = dict(then.curve())
+    return chart([lab for lab, _ in now], [
+        {"label": "NOW", "kind": "line", "v": [round(y * 100, 3) for _, y in now], "c": "w"},
+        {"label": f"WEEK {then.week}", "kind": "line",
+         "v": [round(old[lab] * 100, 3) for lab, _ in now], "c": "m", "dash": True},
+    ], unit="%", fit=True, title="THE GOVERNMENT CURVE \u00b7 NOW AGAINST A YEAR AGO",
+        note_text="What the government pays at each maturity: the floor every credit "
+                  "yield is built on. A curve that slopes down is inverted, and inversion "
+                  "tends to lead the credit cycle down rather than follow it.")
+
+
+def macro_spread_chart(g, m, then):
+    """The ladder: what each rating pays over the curve now, against a year ago, and how
+    many names on your screen sit on each rung."""
+    from situations.macro import DISTRESSED, RATINGS
+    counts = _rating_counts(g)
+    xs = [f"{r}\u00b7{counts[r]}" if counts.get(r) else r for r in RATINGS]
+    cols = ["m" if r not in DISTRESSED else ("a" if r in ("B", "B-", "CCC+") else "r")
+            for r in RATINGS]
+    return chart(xs, [
+        {"label": "NOW", "kind": "bar", "v": [round(m.spread(r), 1) for r in RATINGS],
+         "c": cols},
+        {"label": f"WEEK {then.week}", "kind": "line",
+         "v": [round(then.spread(r), 1) for r in RATINGS], "c": "m", "dash": True},
+    ], unit="bp", title="WHAT CREDIT PAYS OVER IT \u00b7 SPREAD BY RATING",
+        note_text="Each bar is the cohort spread over government; the dashed line is the "
+                  "same ladder a year ago. The figure after a rating is how many names on "
+                  "your screen the reported numbers put there. Amber and red are where "
+                  "this game's names live.")
+
+
+def _rating_counts(g):
+    from situations.macro import rating_of
     counts = {}
     for row in g.state()["screen"]:
         try:
-            counts[rating_of(g.world.case(row["id"]))] = counts.get(
-                rating_of(g.world.case(row["id"])), 0) + 1
+            r = rating_of(g.world.case(row["id"]))
         except (KeyError, AttributeError, IndexError):
             continue
+        counts[r] = counts.get(r, 0) + 1
+    return counts
+
+
+def _spread_rows(g, m):
+    """The grid, with a count of how many names on the screen sit in each rating."""
+    from situations.macro import DISTRESSED, RATINGS, rating_of
+    counts = _rating_counts(g)
     rows = []
     for r in RATINGS:
         n = counts.get(r, 0)

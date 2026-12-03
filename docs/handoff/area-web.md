@@ -14,6 +14,9 @@
 
 - WEEK grid (new `days` block, `week_grid`/`daysSvg`: ten half-days and two late nights filled in order, burnout meter against TIRED/SPENT); DBRF `dbrf_stack` (stack at face with the resolution's prices, value line, your EV range as a band green/red, FULCRUM and YOUR CALL tags; `stack` gained `band` and per-claim `tags`); TABLE's rounds chart lifted out of the closed fold. `test_pictures.py` 74 tests (+6 mutations caught, done in the live tree and restored: use a copy next time). Full suite 2,085 passed, 8 skipped. Verified by drawing the blocks on a file tab (could not add a launch.json entry from a side session).
 
+- Committed `9a4a10b` (pictures) and `acec6ec` (fulcrum "NONE" fix from a side session).
+- MACRO redesigned around pictures (uncommitted): the cycle as 52 weekly bars in the weather's colours with the weather thresholds and policy rate; the government curve now against a year ago; the spread ladder now against a year ago with your names counted per rating; the grid and the teaching in folds. `chart` gained `quiet` (no per-point labels), `fit`/`fit2` (scale from the data, lines only; a test forbids it under bars). 8 tests, 8 mutations caught in a copy. Full suite 2,090 passed.
+
 **Next:** PORT after area-analysis finishes its benchmark lines. Possible bug for area-career: NRTH's `fulcrum_id` is "" (nothing breaks) but `judgement.mark` compares a "NONE" call to it, so the right call is marked wrong.
 
 **Sent to area-career, 2 Dec:** breakeven $132/$1,000 looks wrong; "line against outcome" ✗ for 820 vs 711; `tests/test_table.py:376` patches only SAVE_PATH.
