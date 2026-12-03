@@ -745,8 +745,21 @@ def _why_capital(rng, name, arch, tranches, ebitda, debt) -> str:
         f"you would be funding if you bought in here.")
 
 
+# What a post-exchange name's paper was at close. The exchange loan is the old term loan,
+# and both the second lien notes and the stub are the old unsecured bonds, swapped at par
+# for the holders who took part. The sources and uses describe the buyout, so they show
+# the stack the buyout raised, not the one the exchange left.
+_AT_CLOSE = {"First Lien Exchange Term Loan": "First Lien Term Loan B",
+             "Second Lien Exchange Notes": "Senior Unsecured Notes",
+             "Non-Exchanged Unsecured Notes": "Senior Unsecured Notes"}
+
+
 def _sources_uses(mix, total_debt, abl) -> list[tuple[str, float, float]]:
-    out = [(label, round(total_debt * share, 1), 0.0) for label, _, share, _ in mix]
+    raised: dict[str, float] = {}
+    for label, _, share, _ in mix:
+        k = _AT_CLOSE.get(label, label)
+        raised[k] = raised.get(k, 0.0) + total_debt * share
+    out = [(label, round(amt, 1), 0.0) for label, amt in raised.items()]
     out.append(("Sponsor equity", round(total_debt * 0.42, 1), 0.0))
     out.append((f"ABL revolver (${abl:,.0f}M commitment, undrawn at close)", 0.0, 0.0))
     total_sources = sum(s for _, s, _ in out)

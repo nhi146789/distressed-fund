@@ -311,3 +311,12 @@ def test_a_liquidity_wall_has_a_wall():
     assert walls
     for s in walls:
         assert min(t.months_to_maturity for t in s.tranches) <= 18, s.id
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_the_sources_and_uses_describe_the_buyout_not_the_exchange(s):
+    """Paper created by a later exchange cannot have been raised at close, and the debt the
+    buyout raised is the debt outstanding: an exchange at par moves claims, not their sum."""
+    debt = [(label, a) for label, a, _ in s.sources_uses if a and label != "Sponsor equity"]
+    assert not [label for label, _ in debt if "Exchange" in label], debt
+    assert sum(a for _, a in debt) == pytest.approx(sum(t.amount for t in s.tranches), abs=0.5)
