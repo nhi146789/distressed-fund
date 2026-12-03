@@ -8,7 +8,7 @@ Used by the UserPromptSubmit hook in .claude/settings.json, and by hand:
 import json, sys
 from pathlib import Path
 
-WARN, STOP = 180_000, 250_000   # tokens of context
+WARN, STOP = 300_000, 400_000   # tokens of context
 
 
 def context_tokens(path):
