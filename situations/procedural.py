@@ -28,7 +28,7 @@ import numpy as np
 
 from credit.lme import available_structures
 from credit.recovery import Claim, waterfall
-from situations import prose
+from situations import endings, prose
 from situations.reporting import segments
 from situations.model import (Comp, DocTerms, Equity, Hidden, NewsItem, Situation, Tranche,
                               YearInput, build_year)
@@ -124,16 +124,16 @@ ARCHETYPES = [
               {"recovers": 0.80, "nonprorata": 0.15, "prepack": 0.05}, 4,
               "trailing earnings at the bottom of a cycle that has turned four times before"),
     Archetype("secular_decline", "Deteriorating", (-0.06, -0.08, -0.07), -0.022, 0.55, (4.4, 6.0),
-              {"nonprorata": 0.35, "dropdown": 0.30, "prepack": 0.25, "freefall": 0.10}, 3,
+              {"dropdown": 0.40, "nonprorata": 0.30, "prepack": 0.20, "freefall": 0.10}, 3,
               "a business losing a little ground every year, where the question is only how much time the balance sheet buys"),
     Archetype("levered_misfire", "Early stress", (0.01, -0.02, 0.0), -0.018, 0.70, (5.8, 7.4),
-              {"uptier": 0.35, "nonprorata": 0.30, "dropdown": 0.30, "prepack": 0.05}, 3,
+              {"uptier": 0.40, "dropdown": 0.40, "nonprorata": 0.15, "prepack": 0.05}, 3,
               "a leveraged buyout that missed its plan, with a document written in the easy years"),
     Archetype("liquidity_wall", "Deteriorating", (-0.03, -0.04, -0.02), -0.012, 0.60, (4.6, 6.4),
-              {"uptier": 0.35, "nonprorata": 0.35, "dropdown": 0.15, "prepack": 0.15}, 4,
+              {"uptier": 0.45, "nonprorata": 0.30, "dropdown": 0.15, "prepack": 0.10}, 4,
               "an adequate business with a maturity inside eighteen months and no obvious refinancing"),
     Archetype("covenant_breach", "Early stress", (-0.05, -0.07, -0.03), -0.025, 0.40, (4.0, 5.6),
-              {"recovers": 0.30, "nonprorata": 0.30, "uptier": 0.20, "prepack": 0.20}, 2,
+              {"recovers": 0.30, "uptier": 0.35, "nonprorata": 0.35, "prepack": 0.30}, 2,
               "a maintenance covenant about to be tripped, which is the rare case where lenders have leverage early"),
     Archetype("post_lme", "Post-LME", (-0.04, -0.05, -0.04), -0.015, 0.85, (5.4, 7.4),
               {"double_dip": 0.50, "prepack": 0.30, "freefall": 0.20}, 5,
@@ -146,6 +146,7 @@ ARCHETYPES = [
 # Seeds the wording stream; any constant would do, so long as it never changes.
 PROSE_STREAM = 0x9E05
 STACK_STREAM = 0x57AC
+ENDING_STREAM = 0xE7D5     # a name's consequences: DIP, group share, the gap
 PATH_STREAM = 0x9A7E      # which permitted resolution a name takes     # the capital structure's own stream: shape, coupons, prices, notes
 SOFR = 0.0435
 
@@ -423,8 +424,10 @@ def _stack(srng, arch: Archetype, sector: Sector) -> tuple[list, list]:
     return mix, [c for *_, c in layers]
 
 
-def _choose_path(seed: int, index: int, arch: Archetype, docs: DocTerms) -> str:
-    allowed = {p: w for p, w in arch.paths.items() if _permits(p, docs)}
+def _choose_path(seed: int, index: int, arch: Archetype, docs: DocTerms, impaired: bool) -> str:
+    if not impaired:
+        return "recovers"
+    allowed = {p: w for p, w in arch.paths.items() if p != "recovers" and _permits(p, docs)}
     if not allowed:
         return "prepack"
     prng = np.random.default_rng(np.random.SeedSequence([int(seed), int(index), PATH_STREAM]))
@@ -554,16 +557,19 @@ def generate(seed: int, index: int, cid: str | None = None) -> Situation:
         mid_cycle = honest_ltm * float(rng.uniform(1.6, 2.4))     # the whole point of a trough
     elif arch.key == "in_court":
         mid_cycle = honest_ltm * float(rng.uniform(1.05, 1.25))
+    else:
+        # Not a cycle, so the trailing year is not the bottom: a business losing ground is
+        # worth what it will earn next year, on the archetype's own forward revenue path
+        # and margin drift. Valuing it on the trailing year as if the decline had stopped
+        # let every maturity-wall name and most decliners end with every class at par.
+        g = arch.rev_path[2]
+        mid_cycle = max(honest_ltm * 0.3,
+                        honest_ltm * (1 + g) + revs[2] * (1 + g) * arch.margin_drift)
     mult = _pick(rng, sector.multiple) * float(rng.uniform(0.80, 1.00))
     true_ev = round(mid_cycle * mult, 0)
     market_ev = round(true_ev * float(rng.uniform(0.70, 1.30)), 0)
 
     docs = _docs(rng, arch.doc_weakness, sector)
-    # The path is drawn from the archetype's candidates the document permits, weighted, on a
-    # stream of its own. Taking the first permitted candidate made a prepack, which needs no
-    # permission, win wherever it was listed first: twenty of forty-eight names, against one
-    # drop-down and one non-pro-rata exchange, the two transactions the game most wants met.
-    path = _choose_path(seed, index, arch, docs)
 
     # ---- prices today, from the market's enterprise value
     def claims_for(debt_mix, abl, trade) -> list[Claim]:
@@ -598,6 +604,17 @@ def generate(seed: int, index: int, cid: str | None = None) -> Situation:
            for (label, rank, share, sec), d in zip(mix, dues)]
 
     claims = claims_for(mix, abl_drawn, trade_claims)
+
+    # Whether anyone is impaired decides whether there is a restructuring at all: at what the
+    # business is truly worth, a company whose value covers its debt refinances. Only an
+    # impaired company draws a path, from the archetype's candidates its document permits,
+    # weighted, on a stream of its own. Taking the first permitted candidate once made a
+    # prepack, which needs no permission, win twenty of forty-eight names; drawing blind and
+    # correcting afterwards left eight names in an LME that paid every class in full.
+    wf_true = waterfall(true_ev, max(build_year(years[2]).cash, 0.0), claims,
+                        admin_costs=PATH_ADMIN["prepack"] * true_ev)
+    impaired = any(_price_from(wf_true, label) < 99 for label, *_ in mix)
+    path = _choose_path(seed, index, arch, docs, impaired)
     wf_now = waterfall(market_ev, max(build_year(years[2]).cash, 0.0), claims,
                        admin_costs=0.03 * market_ev)
 
@@ -641,13 +658,15 @@ def generate(seed: int, index: int, cid: str | None = None) -> Situation:
     eq_px = max(0.12, round(eq_resid / shares * float(rng.uniform(0.6, 1.5)), 2))
 
     # ---- the resolution, computed
-    def resolve(p: str):
+    def resolve(p: str, dip: float = 0.0):
         ev = round(true_ev * PATH_EV[p], 0)
         adm = round(PATH_ADMIN[p] * ev, 1)
         # The balance-sheet cash the player's own waterfall uses (analysis.metrics.recovery_at).
         # It was once halved here with no stated reason, which left a thin junior class up to
         # thirty points from the waterfall the player can run.
-        return ev, adm, waterfall(ev, max(build_year(years[2]).cash, 0.0), claims, admin_costs=adm)
+        # A DIP is new money ranking ahead of every prepetition claim, as recovery_at ranks it.
+        return ev, adm, waterfall(ev, max(build_year(years[2]).cash, 0.0), claims,
+                                  admin_costs=adm + dip)
 
     res_ev, admin, wf_end = resolve(path)
     # A company only "recovers" if the recovered value actually covers its debt. Where it does
@@ -655,6 +674,18 @@ def generate(seed: int, index: int, cid: str | None = None) -> Situation:
     if path == "recovers" and _price_from(wf_end, tranches[-1].name) < 92:
         path = "prepack"
         res_ev, admin, wf_end = resolve(path)
+    # A dividing transaction needs a class with something to divide: partly paid, not wiped
+    # out. Where the only impaired class is worthless the structure is fixed by a plan that
+    # cancels it, not by priming anyone.
+    if path in endings.DIVIDING and not any(2 < _price_from(wf_end, t.name) < 99 for t in tranches):
+        path = "prepack"
+        res_ev, admin, wf_end = resolve(path)
+    # The consequences — a DIP's size, the group's share and its price against the rest —
+    # come from a stream of their own, so they can change without moving anything else.
+    erng = np.random.default_rng(np.random.SeedSequence([int(seed), int(index), ENDING_STREAM]))
+    dip = endings.dip_for(path, res_ev, erng)
+    if dip:
+        res_ev, admin, wf_end = resolve(path, dip)
     final = {t.id: round(min(100.0, _price_from(wf_end, t.name)), 1) for t in tranches}
     if path == "recovers":
         # No restructuring: the paper is refinanced rather than distributed, so it returns
@@ -664,6 +695,7 @@ def generate(seed: int, index: int, cid: str | None = None) -> Situation:
     fulcrum_row = wf_end[wf_end["fulcrum"]]
     fulcrum_name = str(fulcrum_row["claim"].iloc[0]) if not fulcrum_row.empty else tranches[-1].name
     fulcrum_id = next((t.id for t in tranches if t.name == fulcrum_name), tranches[-1].id)
+    group = endings.split(path, tranches, final, fulcrum_id, erng)
     eq_final = 0.0 if path != "recovers" else round(
         max(0.0, res_ev + build_year(years[2]).cash - total_debt - abl_drawn - trade_claims) / shares, 2)
 
@@ -694,19 +726,41 @@ def generate(seed: int, index: int, cid: str | None = None) -> Situation:
         news=_news(rng, name, arch, sector, tranches, honest_ltm),
         hidden=Hidden(
             path=path, path_label=PATH_LABEL[path],
-            narrative=_narrative(name, path, res_ev, true_ev, market_ev, fulcrum_name, admin),
+            narrative="",
             weeks_to_resolution=PATH_WEEKS[path] + int(rng.integers(-4, 9)),
-            ev_at_resolution=res_ev, admin_costs=admin, dip_new_money=0.0,
+            ev_at_resolution=res_ev, admin_costs=admin, dip_new_money=dip,
             final_prices=final, equity_final=eq_final, fulcrum_id=fulcrum_id,
-            lesson=_lesson(path, arch, market_ev, true_ev),
-            plan_flows=_plan_flows(path, tranches, final, wf_end)),
+            lesson="",
+            plan_flows=_plan_flows(path, tranches, final, wf_end, group),
+            participated_bonus={group.tranche_id: group.inside} if group else {},
+            excluded_penalty={group.tranche_id: group.outside} if group else {}),
         teaches=[arch.stage, PATH_LABEL[path], sector.name])
 
     prng = np.random.default_rng(np.random.SeedSequence([int(seed), int(index), PROSE_STREAM]))
     figs = sit.years
     segs, corporate = segments(sit)
+    # The ending, written from what was built: the transaction and the clause behind it, the
+    # value and where it broke, every class from its price today to what it received, and
+    # the group against the outsiders.
+    h = sit.hidden
+    ltm = sit.years[-1]
+    upto = next(i for i, t in enumerate(tranches) if t.id == fulcrum_id)
+    break_turns = (abl_drawn + sum(t.amount for t in tranches[: upto + 1])) / max(ltm.honest_ebitda, 1)
+    eq_mid = (sit.equity.bid + sit.equity.ask) / 2
+    told = dict(path=path, docs=docs, tranches=tranches, final=final, group=group,
+                fulcrum_name=fulcrum_name, true_ev=true_ev, market_ev=market_ev,
+                cyclical=arch.key == "cyclical_trough",
+                honest=ltm.honest_ebitda, adjusted=ltm.adjusted_ebitda, prng=erng)
+    h = replace(h,
+                narrative=endings.narrative(name=name, weeks=h.weeks_to_resolution, res_ev=res_ev,
+                                            admin=admin, dip=dip, flows=h.plan_flows,
+                                            break_turns=break_turns, reported=ltm.ebitda,
+                                            headline=arch.headline,
+                                            debt=abl_drawn + total_debt + trade_claims,
+                                            cash=ltm.cash, equity_value=eq_final * shares, **told),
+                lesson=endings.lesson(equity_mid=eq_mid, equity_final=eq_final, **told))
     return replace(
-        sit,
+        sit, hidden=h,
         industry=prose.industry(prng, sector, arch, *ind_draws, figs),
         business=prose.business(prng, name, sector, figs, segs, corporate, *bus_draws),
         management=prose.management(prng, arch, *mgmt_draws, figs, docs, tranches))
@@ -970,66 +1024,29 @@ def _news(rng, name, arch, sector, tranches, ebitda) -> list[NewsItem]:
     return items
 
 
-def _narrative(name, path, res_ev, true_ev, market_ev, fulcrum, admin) -> str:
-    gap = (true_ev - market_ev) / max(market_ev, 1)
-    read = ("The market was marking this business too cheaply. Enterprise value supported more than the "
-            f"prices implied, by about {gap:.0%}." if gap > 0.08 else
-            "The market was marking this business too generously. Enterprise value came in below what the "
-            f"prices implied, by about {-gap:.0%}." if gap < -0.08 else
-            "The market had this roughly right. The return came from the structure rather than the view.")
-    detail = {
-        "recovers": "No restructuring. Earnings recovered, the maturity was refinanced, and the paper went "
-                    "back towards par. The money was made by buying a recovery instrument that turned out "
-                    "to be a yield instrument.",
-        "prepack": "A consensual prepackaged plan. Lenders equitised, the business stayed intact, and "
-                   "administrative costs were small because the plan was agreed before the filing.",
-        "freefall": "A contested filing. Eleven months in court, two valuation experts $400M apart, and "
-                    "administrative costs that came out of the juniors before anyone argued about value.",
-        "uptier": "An uptier exchange. A majority amended the credit agreement, took new senior paper, and "
-                  "left the non-participating lenders behind it. The pool did not grow; it was redivided.",
-        "dropdown": "A drop-down. Collateral moved to an unrestricted subsidiary, was financed there, and "
-                    "the estate the original lenders had a claim on was smaller afterwards.",
-        "nonprorata": "A non-pro-rata exchange. Some lenders were offered a discounted exchange into better "
-                      "paper and others were not offered anything.",
-        "double_dip": "A double-dip financing bought fourteen months, then the company filed anyway. The new "
-                      "money had two claims on the same estate and the original lenders had one.",
-    }[path]
-    return (f"{detail}\n\nEnterprise value at resolution: ${res_ev:,.0f}M, with ${admin:,.0f}M of "
-            f"administrative and professional costs ahead of every creditor. Value broke at {fulcrum}.\n\n"
-            f"{read}")
+OUT_OF_COURT = ("uptier", "dropdown", "nonprorata")
 
 
-def _lesson(path, arch, market_ev, true_ev) -> str:
-    base = {
-        "recovers": "Distressed is not defaulted. A business at the bottom of its cycle generates ratios "
-                    "that look like a default and is often the best risk on the screen.",
-        "prepack": "A consensual deal preserves value. The same business, restructured by agreement rather "
-                   "than by litigation, is worth materially more to every class.",
-        "freefall": "Administrative costs are senior to you. In a contested case they run 5 to 8 per cent of "
-                    "enterprise value, and they come entirely out of the impaired classes.",
-        "uptier": "The documents override the credit analysis. Being right about the business does not help "
-                  "if a majority of your fellow lenders can move ahead of you.",
-        "dropdown": "Analyse the estate, not the company. A trapdoor and an unrestricted subsidiary basket "
-                    "let value leave the entity you lent to.",
-        "nonprorata": "Being in the room is part of the return. The same instrument pays two different "
-                      "prices depending on which side of the signature page you are on.",
-        "double_dip": "Liability management mostly buys time. On the record, 40 per cent file within a year "
-                      "and 71 per cent within three; the mean is 17.5 months.",
-    }[path]
-    gap = (true_ev - market_ev) / max(market_ev, 1)
-    second = ("The second lesson is the mispricing: the market was marking this at a materially lower "
-              "enterprise value than the business supported, and the work would have found it."
-              if gap > 0.12 else
-              "The second lesson is that the mispricing ran the other way. The prices implied more value "
-              "than the business had, and the discipline was to pass."
-              if gap < -0.12 else
-              "There was no valuation edge here. The return had to come from the structure.")
-    return f"{base}\n\n{second}"
-
-
-def _plan_flows(path, tranches, final, wf_end) -> list[tuple[str, str, float]]:
+def _plan_flows(path, tranches, final, wf_end, group=None) -> list[tuple[str, str, float]]:
     if path == "recovers":
         return []
+    if path in OUT_OF_COURT:
+        # No plan and no new equity: an out-of-court transaction leaves each class holding
+        # paper, some of it new and ranking ahead, some of it old and now behind. The divided
+        # class's two halves sum to its aggregate recovery.
+        flows = []
+        for t in tranches:
+            got = t.amount * final.get(t.id, 0.0) / 100
+            if group and t.id == group.tranche_id:
+                flows.append((t.name, "New priority debt, for the group",
+                              round(t.amount * group.share * group.inside / 100, 1)))
+                flows.append((t.name, "Old paper, left behind the new debt",
+                              round(t.amount * (1 - group.share) * group.outside / 100, 1)))
+            elif final[t.id] > 99:
+                flows.append((t.name, "Unaffected, paid at par", round(got, 1)))
+            else:
+                flows.append((t.name, "Left in place, behind the new debt", round(got, 1)))
+        return flows
     flows = []
     for t in tranches:
         got = t.amount * final.get(t.id, 0.0) / 100

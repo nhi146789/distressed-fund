@@ -176,6 +176,9 @@ def test_nobody_on_the_floor_says_how_a_case_ends(all_cases):
         s = get_case(cid)
         h = s.hidden
         public = set().union(*(_shingles(f"{n.headline} {n.body}") for n in s.news))
+        # The stack is public (CAP): a class's name, six words long with its article, is not
+        # a secret because an ending also uses it.
+        public |= set().union(*(_shingles(f"the {t.name} and the {t.name}") for t in s.tranches))
         secret = set().union(*(_shingles(p) for p in (h.narrative, h.lesson))) - public
         for upto in range(len(s.news) + 1):
             said = _everything_said(_with_news(cid, upto))

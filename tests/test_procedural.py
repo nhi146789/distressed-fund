@@ -79,7 +79,9 @@ def test_stated_recoveries_are_supported_by_a_waterfall(s):
     if h.path == "recovers":
         pytest.skip("no distribution: the paper is refinanced, not restructured")
     admin_pct = h.admin_costs / max(h.ev_at_resolution, 1)
-    wf = recovery_at(s, h.ev_at_resolution, admin_pct=admin_pct).set_index("claim")
+    # The DIP ranks ahead of every prepetition claim, as it does for the authored six.
+    wf = recovery_at(s, h.ev_at_resolution, admin_pct=admin_pct,
+                     dip=h.dip_new_money).set_index("claim")
     for t in s.tranches:
         if t.name in wf.index:
             assert abs(wf.loc[t.name, "recovery_pct"] - h.final_prices[t.id]) <= 20, \
@@ -352,3 +354,122 @@ def test_the_path_stream_moves_nothing_but_the_outcome(monkeypatch):
                [(t.name, t.amount, t.bid, t.ask) for t in b.tranches]
         assert a.docs == b.docs and a.comps == b.comps
     assert any(a.hidden.path != b.hidden.path for a, b in zip(base, moved))
+
+
+# --------------------------------------------------------------------------- the endings
+# Every generated name ends in a story of its own, at the authored six's depth: the
+# transaction and the clause behind it, the value and where it broke, every class from its
+# price today to what it received, the group against the outsiders, and a lesson naming
+# the trade. These hold it to that.
+
+def _words(t):
+    return len(t.split())
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_the_ending_is_long_enough_to_be_a_story(s):
+    assert _words(s.hidden.narrative) >= 180, _words(s.hidden.narrative)
+    assert _words(s.hidden.lesson) >= 70, _words(s.hidden.lesson)
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_the_ending_tells_this_names_own_facts(s):
+    h, n = s.hidden, s.hidden.narrative
+    assert f"${h.ev_at_resolution:,.0f}M" in n
+    for t in s.tranches:
+        assert f"The {t.name}, quoted at {t.mid:.0f}" in n, t.name
+        assert f"finished at {h.final_prices[t.id]:.0f}" in n, t.name
+    if h.path == "nonprorata":
+        assert s.docs.repurchase_quote.strip().rstrip(".") in n
+    if h.path == "uptier":
+        assert s.docs.sacred_rights_quote.strip().rstrip(".") in n
+    if h.dip_new_money:
+        assert f"${h.dip_new_money:,.0f}M" in n
+
+
+def test_no_ending_is_a_template():
+    """With the name masked, no sentence of an ending appears in more than a quarter of names."""
+    c = Counter()
+    for s in UNIVERSE:
+        txt = f"{s.hidden.narrative} {s.hidden.lesson}".replace(s.name, "X").replace(s.name.split()[0], "X")
+        for sent in {x for x in re.split(r"(?<=[.])\s+", txt) if x}:
+            c[sent] += 1
+    sent, k = c.most_common(1)[0]
+    assert k <= N // 4, f"{k} names share: {sent}"
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_a_restructuring_impairs_someone_and_a_recovery_does_not(s):
+    """An LME or a filing that paid every class in full was no restructuring; eight names once
+    ended that way. A recovery is a refinancing, near par for every class."""
+    finals = [s.hidden.final_prices[t.id] for t in s.tranches]
+    if s.hidden.path == "recovers":
+        assert min(finals) >= 94
+    else:
+        assert min(finals) < 99
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_the_group_and_the_outsiders(s):
+    """Where the path divides a class, joining the group is worth the cited 11-15 points, the
+    split conserves the class's recovery, and the ending says both prices. Elsewhere there is
+    no group to join."""
+    h = s.hidden
+    if h.path not in ("uptier", "dropdown", "nonprorata", "double_dip"):
+        assert not h.participated_bonus and not h.excluded_penalty
+        return
+    (tid, inside), = h.participated_bonus.items()
+    outside = h.excluded_penalty[tid]
+    assert inside > outside
+    if inside < 100:
+        assert 11 <= inside - outside <= 15.05, inside - outside
+    t = s.tranche(tid)
+    assert 2 < h.final_prices[tid] < 99, "a divided class has something to divide"
+    flows = [v for name, form, v in h.plan_flows if name == t.name]
+    if h.path in ("uptier", "dropdown", "nonprorata"):
+        assert sum(flows) == pytest.approx(t.amount * h.final_prices[tid] / 100, abs=0.6 + 0.01 * t.amount)
+    assert f"Inside the group it was worth {inside:.0f}; outside it, {outside:.0f}" in h.narrative
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_court_needs_new_money_and_an_lme_has_no_plan(s):
+    h = s.hidden
+    if h.path in ("freefall", "double_dip"):
+        assert h.dip_new_money > 0
+    if h.path in ("uptier", "dropdown", "nonprorata", "recovers"):
+        assert h.dip_new_money == 0
+        assert not [f for f in h.plan_flows if "equity" in f[1].lower() or "exit" in f[1].lower()]
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_the_lesson_names_the_best_trade_on_the_numbers(s):
+    """Computed here from the prices and the outcome, not from the generator's own choice."""
+    h = s.hidden
+    rows = [(t.name, t.mid, h.final_prices[t.id]) for t in s.tranches if t.mid >= 3]
+    eq = (s.equity.bid + s.equity.ask) / 2
+    if eq >= 3:
+        rows.append(("equity", eq, h.equity_final))
+    best = max(rows, key=lambda r: r[2] / r[1])
+    assert best[0] in h.lesson.split("\n\n")[1], best
+
+
+def test_the_ending_stream_moves_nothing_but_the_consequences(monkeypatch):
+    import situations.procedural as p
+    base = [generate(20270111, i) for i in range(24)]
+    monkeypatch.setattr(p, "ENDING_STREAM", p.ENDING_STREAM + 1)
+    moved = [generate(20270111, i) for i in range(24)]
+    for a, b in zip(base, moved):
+        assert [y.ebitda for y in a.years] == [y.ebitda for y in b.years]
+        assert [(t.name, t.bid, t.ask) for t in a.tranches] == [(t.name, t.bid, t.ask) for t in b.tranches]
+        assert a.hidden.path == b.hidden.path and a.docs == b.docs
+    assert any((a.hidden.dip_new_money, a.hidden.participated_bonus) !=
+               (b.hidden.dip_new_money, b.hidden.participated_bonus) for a, b in zip(base, moved))
+
+
+def test_recovery_is_mostly_a_cyclical_story():
+    """Valued on the trailing year as if its decline had stopped, every maturity-wall name and
+    most decliners recovered: 18 of 48. A business losing ground is worth next year's
+    earnings, so recoveries are now mostly cyclicals, where recovering is the lesson."""
+    rec = [s for s in UNIVERSE if s.hidden.path == "recovers"]
+    assert len(rec) <= 0.30 * N, len(rec)
+    assert sum(s.stage == "Cyclical trough" for s in rec) * 2 >= len(rec)
