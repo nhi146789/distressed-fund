@@ -222,11 +222,36 @@ def test_the_stacks_are_deep_and_varied():
     counts = sorted(len(s.tranches) for s in UNIVERSE)
     assert counts[len(counts) // 2] >= 4, f"median {counts[len(counts) // 2]} classes"
     assert sum(c >= 5 for c in counts) >= 6
+    # Deep layers have to look different from shallow ones on the screen, or the depth
+    # teaches nothing: below the first class, prices spread out down the stack.
+    gaps = [s.tranches[0].mid - s.tranches[-1].mid for s in UNIVERSE if len(s.tranches) >= 4]
+    assert sorted(gaps)[len(gaps) // 2] >= 25, "the bottom of a deep stack should not trade with the top"
+    # Priced off par, every early-stress class sat above 52 whatever it could recover. Priced
+    # off what it promises, a long junior note trades like one.
+    juniors = sorted(s.tranches[-1].mid for s in UNIVERSE
+                     if len(s.tranches) >= 3 and s.stage == "Early stress" and s.tranches[-1].rank >= 5)
+    assert juniors and juniors[len(juniors) // 2] < 50, juniors
     assert sum(any(t.rank == 6 for t in s.tranches) for s in UNIVERSE) >= 8, "a layer below the senior notes"
     assert sum(any(t.rank == 4 for t in s.tranches) for s in UNIVERSE) >= 15, "second liens"
     pari = sum(any(c >= 2 for c in Counter(t.rank for t in s.tranches if not t.secured).values())
                for s in UNIVERSE)
     assert pari >= 6, "two unsecured series of one rank, maturing apart"
+
+
+# Yield each seniority demands while performing: the spread grid by rating (situations/
+# CLAUDE.md, Calibration), the issuer at B and a notch per step down. Written out here, and
+# the bond valued by summing its cash flows, so the check does not lean on the generator's
+# own formula.
+_GRID = {2: 450, 3: 450, 4: 800, 5: 950, 6: 1250}
+
+
+def _promised(s, t):
+    y = 0.0435 + _GRID[t.rank] / 10000
+    T = max(t.months_to_maturity / 12, 0.25)
+    if "PIK" in t.coupon:
+        return 100 * (1 + t.cash_coupon) ** T / (1 + y) ** T
+    times = [T - k for k in range(int(T) + 1) if T - k > 0]
+    return sum(100 * t.cash_coupon / (1 + y) ** u for u in times) + 100 / (1 + y) ** T
 
 
 @pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
@@ -244,7 +269,11 @@ def test_the_stack_is_ordered_and_honest(s):
                 assert b.months_to_maturity >= a.months_to_maturity
             if b.rank == a.rank:
                 assert s.hidden.final_prices[a.id] == s.hidden.final_prices[b.id], "pari passu"
-                assert abs(a.mid - b.mid) < 0.01, "pari passu classes trade off one recovery"
+                # Equal claims in a default, so any gap in price is what each promises while
+                # the company keeps paying: the richer promise never quotes lower.
+                pa, pb = (_promised(s, a), _promised(s, b))
+                if pa > pb + 3:
+                    assert a.mid >= b.mid - 0.01, f"{a.name} promises more and quotes less"
     for t in ts:
         assert ("PIK" in t.coupon) == ("PIK" in t.name), t.name
 

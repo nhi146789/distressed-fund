@@ -325,6 +325,27 @@ def _legacy_stack_draws(rng) -> None:
             rng.uniform(6.0, 10.5)
 
 
+# The yield each seniority demands while the company is still paying, from the spread grid
+# by rating below (situations/CLAUDE.md, Calibration): the issuer at B, and each step down
+# the stack a notch lower, as the agencies notch subordinated debt below the issuer.
+REQUIRED_SPREAD = {2: 0.0450, 3: 0.0450, 4: 0.0800, 5: 0.0950, 6: 0.1250}
+
+
+def _promised_value(rate: float, pik: bool, years: float, y: float) -> float:
+    """Price per 100 of the promised coupons and principal at yield `y`, annual compounding.
+
+    A PIK note pays nothing until maturity, when its accreted principal falls due. Capped at
+    101: stressed paper is callable and nobody pays far above the call price for it.
+    """
+    years = max(years, 0.25)
+    disc = (1 + y) ** -years
+    if pik:
+        v = 100 * (1 + rate) ** years * disc
+    else:
+        v = 100 * rate * (1 - disc) / y + 100 * disc
+    return min(101.0, v)
+
+
 def _floating(srng, lo: int, hi: int) -> tuple[str, float]:
     bps = int(srng.integers(lo, hi))
     return f"S+{bps}", round(SOFR + bps / 10000, 5)
@@ -572,11 +593,17 @@ def generate(seed: int, index: int, cid: str | None = None) -> Situation:
     for n, (label, rank, share, sec) in enumerate(mix):
         amt = round(total_debt * share, 1)
         implied = _price_from(wf_now, label)
-        # Market prices sit between par and implied recovery: paper does not trade straight
-        # to its recovery until the outcome is close.
+        # A risky bond is worth what it pays if the company muddles through, weighted by the
+        # chance it does, plus what it recovers if it does not. The stage sets that chance.
+        # "What it pays" is the class's own promised coupons and principal discounted at the
+        # yield its seniority demands, not par: a HoldCo PIK due in nine years is not worth
+        # par even if nothing goes wrong, and pricing every class off par put a floor near 55
+        # under the whole stack, however deep and however worthless in the waterfall.
         nearness = {"Early stress": 0.45, "Deteriorating": 0.68, "Cyclical trough": 0.55,
                     "Post-LME": 0.78, "In Chapter 11": 0.92}[arch.stage]
-        px = implied * nearness + 100 * (1 - nearness)
+        coupon, rate = coupons[n]
+        performing = _promised_value(rate, "PIK" in coupon, dues[n] / 12, SOFR + REQUIRED_SPREAD[rank])
+        px = implied * nearness + performing * (1 - nearness)
         if rank not in noise:
             noise[rank] = float(srng.uniform(0.95, 1.05))
         px = min(101.0, max(4.0, px * noise[rank]))
@@ -586,7 +613,6 @@ def generate(seed: int, index: int, cid: str | None = None) -> Situation:
         if senior_px:
             px = min(px, min(senior_px))
         spread = max(0.25, min(4.0, (100 - px) * 0.06))
-        coupon, rate = coupons[n]
         due = dues[n]
         tranches.append(Tranche(
             f"{cid}_{['R','T','N','S','U','J'][rank - 1]}{n}", label, rank, amt, coupon, rate,
