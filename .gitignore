@@ -19,3 +19,7 @@ reference/*
 # which game is holding the save, and a save mid-write; both belong to the running game
 data/career.lock
 data/*.tmp
+
+# the guided case's separate save
+data/practice.json
+data/practice.lock
