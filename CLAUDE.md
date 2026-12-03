@@ -33,6 +33,8 @@ Other folders: `models/` holds the player's graded workbooks; `data/` holds the 
 
 `python3 tools/chat_size.py` lists every chat in this project by size.
 
+**GitHub.** The project is at `github.com/nhi146789/distressed-fund` (`origin`, branch `master`). Vinh has said (3 December 2026) to keep it up to date without asking: after every commit on `master`, run `git push origin master` and say in the reply that it was pushed. Never push `data/` or `.claude/launch.json`, and never force-push.
+
 ---
 
 ## 1. The objective
