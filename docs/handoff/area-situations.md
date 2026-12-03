@@ -1,35 +1,25 @@
-# Handoff — area-situations (Cases & market)
+# Handoff: area-situations (3 December 2026)
 
-**Role.** The standing chat for `situations/`: the six authored cases, the 48 generated names, filings and quarters, segments, the macro layer, calibration. Read `situations/CLAUDE.md` first. Run only this area's tests while working (list at the foot of that file), the full suite once at the end. Commit only when Vinh says so; never commit `data/` or `.claude/launch.json`; never push.
+## Done and committed (all pushed to origin/master)
+- 0e9be74, ea21c77: deeper stacks (2–6 classes by archetype, own `STACK_STREAM`); each class priced off what it promises (`REQUIRED_SPREAD` by rank), not off par.
+- 71d231f: a post-exchange name's sources and uses show the buyout stack (`_AT_CLOSE`).
+- a1e1b7a: path drawn from weighted, permitted candidates on `PATH_STREAM`; only impaired names restructure.
+- 756c000: `situations/endings.py`. Every generated name has its own narrative and lesson at the authored six's depth: a DIP in court, a group/outsider split (11–15 pts, conserving) on dividing paths, and the best trade named. Non-cyclicals are valued on forward EBITDA, so recoveries fell from 18 to 13 (7 cyclicals). A dividing path with no partly-paid class falls back to a prepack.
+- Universe: recovers 13, prepack 14, dropdown 5, freefall 5, nonprorata 5, uptier 3, double_dip 3. Suite: 2,541 passed, 13 skipped.
 
-**Done and committed — `39cf6e1`** ("Case write-ups at 300 words; segment notes and prose agree"), not pushed. Full suite at the commit: 1,871 passed, 8 skipped.
-- `situations/prose.py` (new) builds the generated names' industry, business and management write-ups from sector, archetype and stage banks. All 48 are now 300+ words.
-- The authored six's write-ups were expanded to 302–361 words, every figure checked against each case's statements.
-- Three contradictions fixed: Calderon adjusted EBITDA $138M→$162M; Pinewell margin 28%→about 35%; Meridian "break-even at the operating line, after depreciation", with its February news item to match. Northwind's industry write-up now says "base product".
-- `reporting.py`: `CASE_SEGMENTS` gives Calderon, Pinewell, Halcyon and Meridian their own segment notes, keyed by company name. Trucking, CPG and Leisure now have real sector shapes.
-- `procedural.py`:
-  - `generate(seed, index, cid=None)`: `universe()` passes a de-duplicated ticker in instead of patching the id afterwards.
-  - `_headline` stops a covenant-breach one-liner promising a covenant the document lacks.
-- `web/terminal.py`: in `scr_des`, `_para(body, limit=None)`, because the three-paragraph cap hid the longer write-ups.
-- Tests: in `test_procedural.py`, a 300-word floor, no sentence in more than half the names, the segment note quoted, and no answer and no false covenant. In `test_situations.py`, a 300-word floor, the segment note quoted, adjusted EBITDA tying to the statements, and no "EBITDA break-even" when EBITDA is positive. Every test was mutation-checked and fails when its bug is reintroduced.
-- `tests/fixtures/density_before.json`: five lines edited by hand, all deliberate corrections; nothing regenerated or lost.
+## Uncommitted
+- Nothing of this chat's. `.claude/launch.json` is untracked and must never be committed.
 
-**Uncommitted.** Nothing of this chat's. The working tree's other changes belong to other chats: root `CLAUDE.md`, `drills/*`, `tests/test_drills.py`, `tests/test_extraction_drills.py`, `tools/chat_size.py` and `.claude/settings.json`.
+## Next (Vinh picks)
+1. News chains per name and per stack (HoldCo PIK election, skipped coupon and grace period, an exchange offered to one series), with nothing carrying the resolution before COMMIT. The floor leak test (`tests/test_floor.py`) checks news against the endings.
+2. One planted trap per generated name, findable in its filing and named in its lesson.
+3. Other areas: more generated names (`N_PROCEDURAL` in `web/server.py` plus the arrival schedule in `career/`), and deeper stacks for the authored six (Halcyon first).
 
-**Open threads / next.** None pending. Candidates if Vinh asks:
-- give the remaining authored cases (Northwind, Tamarind) their own `CASE_SEGMENTS`;
-- more wording variants in `prose.py` if repetition shows in play.
-
-**Decisions Vinh took.**
-- "Deepen generated prose".
-- "Yes, authored six": the authored write-ups held to the same 300-word floor.
-- "Yes, fix them": the three contradictions.
-- "Yes, check and commit".
-
-**Gotchas.**
-- **The main random stream is sacred.** Each name's numbers come from `SeedSequence([seed, index])`, drawn in a fixed order. Wording uses its own stream, `SeedSequence([seed, index, PROSE_STREAM=0x9E05])`. Add a variant there, never a draw on the main stream; otherwise prices and resolutions move.
-- **Write-ups show before COMMIT.** They may not carry the resolution or honest EBITDA (Step 3(a)'s answer). Quote reported EBITDA only, and ask a covenant question only when `docs.maintenance_covenant` exists.
-- **The segment note is keyed on `s.id`** (`random.Random(f"seg::{s.id}")`). Anything that changes an id after generation breaks the prose/10-K tie.
-- **The density fixture** (`tests/test_density.py`): never regenerate it to pass. Edit only the strings a deliberate content change touched, and justify each one. A case text change can trip it: the Pinewell comp note was reverted for that reason.
-- **Mutation checks** run in a scratchpad copy (rsync excluding `.venv`, `data`, `models`, `.git` and `_attic`), never in the live tree.
-- **Verify the DES render** with the density test's `EVERYTHING` unlock; otherwise the gated sections don't show.
+## Decisions and gotchas
+- The main random stream is sacred. New randomness gets its own stream: `PROSE 0x9E05`, `STACK 0x57AC`, `PATH 0x9A7E`, `ENDING 0xE7D5`.
+- The waterfall pays a rank's secured claims in list order, not pari passu, so two secured classes never share a rank.
+- Resolutions use the full balance-sheet cash, as the player's `recovery_at` does; the DIP is passed in as `admin_costs`.
+- Class names are at most 30 characters (the CAP column). The floor test counts class names as public.
+- Already sent to the web chat: the CAP picture crowds thin blocks, and the PIK current yield was overstated (since fixed in c6c324f).
+- Mutation checks run in the scratchpad copy (rsync excluding `.venv`, `data`, `models`, `.git` and `_attic`), never in the live tree.
+- Sandbox screens: the existing web sandbox on a temp save, curl `/api/advance` and `/api/do`. Do not patch `Knowledge.has`.
