@@ -195,9 +195,15 @@
   .t-login .opt.on b{color:#ff9e2c}
   .t-err{color:#ff5b4d;padding:4px 0}
   body.term #hint{display:none}
-  #hint{position:fixed;bottom:6px;left:0;right:0;text-align:center;color:#4a5570;
-        font:var(--hs,11px) ui-monospace,Menlo,monospace;letter-spacing:.08em;
-        text-shadow:0 1px 0 #070a14;pointer-events:none}
+  /* The office's key line. It was #4a5570 on a dark floor and could not be read: now a
+     dark pill under it, the words in light ink and each key in the amber accent. */
+  #hint{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);width:max-content;
+        max-width:calc(100vw - 24px);text-align:center;color:#c9cedb;
+        font:var(--hs,12px) ui-monospace,Menlo,monospace;letter-spacing:.06em;
+        background:rgba(7,10,20,.78);border:1px solid #262c3d;border-radius:6px;
+        padding:.35em .9em;pointer-events:none}
+  #hint b{color:#ff9e2c;font-weight:700}
+  #hint span{white-space:nowrap}
   /* The negotiating table (TABLE): the room, the track, the hand. Drawn by negHtml. */
   .neg{max-width:min(var(--gw,860px), 900px);margin:4px 0 10px;user-select:none}
   .neg-room{position:relative;border:1px solid #23262f;overflow:hidden;background:#b98f8f}
@@ -299,7 +305,7 @@
     <span class="go">&lt;GO&gt;</span></div>
   <div class="t-fk" id="t-fk"></div>
 </div>
-<div id="hint">WASD / ARROWS MOVE &nbsp;·&nbsp; E INTERACT &nbsp;·&nbsp; 1-9 CHOOSE &nbsp;·&nbsp; TAB THE SCREEN &nbsp;·&nbsp; ` BACK &nbsp;·&nbsp; M MUTE &nbsp;·&nbsp; N MUSIC &nbsp;·&nbsp; F FULL SCREEN</div>
+<div id="hint"><span><b>WASD / ARROWS</b> MOVE</span> &nbsp;·&nbsp; <span><b>E</b> INTERACT</span> &nbsp;·&nbsp; <span><b>1-9</b> CHOOSE</span> &nbsp;·&nbsp; <span><b>TAB</b> THE SCREEN</span> &nbsp;·&nbsp; <span><b>`</b> BACK</span> &nbsp;·&nbsp; <span><b>M</b> MUTE</span> &nbsp;·&nbsp; <span><b>N</b> MUSIC</span> &nbsp;·&nbsp; <span><b>F</b> FULL SCREEN</span></div>
 <script>
 let W = 480;              // ISO: the demo widens this to the window's shape (fit)
 const H = 270;
@@ -389,7 +395,7 @@ const ISO = !SKY_OVERRIDE.has('classic');
 if(ISO && !SKY_OVERRIDE.has('nodesk')){ const el = document.createElement('script'); el.src = 'desk.js'; document.head.appendChild(el); }
 if(ISO){ const el = document.createElement('script'); el.src = 'iso.js'; document.head.appendChild(el);
          addEventListener('DOMContentLoaded', () => { const h = document.getElementById('hint');   // ISO
-           if(h) h.innerHTML = h.innerHTML.replace('F FULL SCREEN', 'Z ZOOM &nbsp;\u00b7&nbsp; F FULL SCREEN'); }); }
+           if(h) h.innerHTML = h.innerHTML.replace('<span><b>F</b> FULL SCREEN</span>', '<span><b>Z</b> ZOOM</span> &nbsp;\u00b7&nbsp; <span><b>F</b> FULL SCREEN</span>'); }); }
 // ISO: the demo draws smooth, not pixel art, so it gets three canvas pixels per game
 // pixel (ISO); the top bar and dialogs are drawn through the same transform (ISO).
 const ISO_K = Math.min(6, Math.max(3, Math.ceil(innerHeight * (devicePixelRatio || 1) / H)));  // ISO
@@ -3403,7 +3409,7 @@ function fit(){
   // the hint stays the same size relative to the pixels; the terminal follows the screen
   // height, because what matters there is how many rows of a table you can read at once.
   const r = document.documentElement.style;
-  r.setProperty('--hs', clamp(Math.round(s*3.1), 11, 22) + 'px');
+  r.setProperty('--hs', clamp(Math.round(s*3.4), 12, 22) + 'px');
   r.setProperty('--tfs', clamp(Math.round(innerHeight/64), 14, 24) + 'px');
   r.setProperty('--gw', clamp(Math.round(innerWidth*0.62), 860, 1600) + 'px');
 }

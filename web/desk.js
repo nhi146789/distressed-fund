@@ -463,8 +463,26 @@ DESK.draw = (dt) => {
     T(ctx, h.label, lx + 15, ly + 4.2, COL.ink, 5.5, true);
     T(ctx, h.sub, lx + 5, ly + 12, COL.mute, 4.6);
   }
-  T(ctx, '1–4  a screen     P  phone     W  week     E  full terminal     `  stand up',
-    W / 2, 255, 'rgba(232,230,223,0.55)', 4.8, false, 'center');
+  // The keys, on a dark strip: each key a small amber chip, its word in full ink. It sat
+  // at 55% opacity on the desk wood and could not be read.
+  {
+    const keys = [['1–4', 'a screen'], ['P', 'phone'], ['W', 'week'], ['E', 'full terminal'], ['`', 'stand up']];
+    ctx.font = '600 5.4px ' + FONT;
+    const parts = keys.map(([k, l]) => {
+      const kw = ctx.measureText(k).width + 5;
+      ctx.font = '5.4px ' + FONT; const lw = ctx.measureText(l).width; ctx.font = '600 5.4px ' + FONT;
+      return {k, l, kw, lw, w: kw + 3 + lw};
+    });
+    const kgap = 10, total = parts.reduce((a, p) => a + p.w, 0) + kgap * (parts.length - 1);
+    let kx = W / 2 - total / 2;
+    rrect(ctx, kx - 7, 251, total + 14, 12, 3); ctx.fillStyle = 'rgba(8,10,18,.82)'; ctx.fill();
+    for(const p of parts){
+      rrect(ctx, kx, 253, p.kw, 8, 1.5); ctx.fillStyle = COL.head; ctx.fill();
+      T(ctx, p.k, kx + p.kw / 2, 254.3, '#1a1206', 5.4, true, 'center');
+      T(ctx, p.l, kx + p.kw + 3, 254.3, '#ecebe5', 5.4);
+      kx += p.w + kgap;
+    }
+  }
 };
 
 /* ------------------------------------------------------------------ input */
