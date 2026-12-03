@@ -217,7 +217,9 @@ def mark(s, calls: Calls, pnl: float) -> tuple[list[Finding], int]:
     out: list[Finding] = []
     h = s.hidden
 
-    truth = fulcrum_truth(s.id)
+    # A case where nothing breaks stores "" as its fulcrum; the call for it is "NONE",
+    # as in analysis/scorecard.py and _fulcrum_at.
+    truth = fulcrum_truth(s.id) or "NONE"
     if calls.fulcrum is None:
         out.append(Finding("fulcrum", "The fulcrum", None, "you never called it", 30))
     else:

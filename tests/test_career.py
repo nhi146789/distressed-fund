@@ -272,6 +272,24 @@ def test_a_better_memo_buys_more_size_than_more_hours():
     assert approved(full, "good", 90) > approved(full, "good", 20), "credibility still flexes"
 
 
+def test_calling_nothing_breaks_is_marked_right_where_every_claim_is_paid():
+    """NRTH pays every claim: its hidden fulcrum is "", and the right call is "NONE".
+    The committee's correctness marking must agree with the scorecard on that."""
+    from career.judgement import Calls, mark
+    from situations.library import get_case
+    s = get_case("NRTH")
+    assert s.hidden.fulcrum_id == "", "the case this test is about must be one where nothing breaks"
+
+    def finding(call):
+        return next(f for f in mark(s, Calls(fulcrum=call), 0.0)[0] if f.key == "fulcrum")
+
+    right = finding("NONE")
+    assert right.ok is True, right.detail
+    assert right.detail.endswith("it was nothing breaks")
+    for tid in ("NRTH_SN", "NRTH_UN"):
+        assert finding(tid).ok is False, f"{tid} does not break at NRTH"
+
+
 def test_a_hearing_is_only_offered_in_a_filed_case():
     c = Career()
     do(c, "MERI", "Meridian Freight", "screen")
