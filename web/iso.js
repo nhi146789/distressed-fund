@@ -766,7 +766,6 @@ function scenery(){
 
   // the background staff, scenery only
   for(const [x, y, facing, pose, shirt, hair, skin] of STAFF){
-    if(SCENE.on && x === SCENE.you[0] && y === SCENE.you[1]) continue;    // SCENE: your chair
     const n = {shirt, hair, skin};
     if(pose === 'sit') push(seated(x, y, facing, n));
     else push(item(x + y, [], g => {
@@ -1047,18 +1046,27 @@ const TOUR = window.TOUR = {
 
 
 /* ----------------------------------------------------------------- SCENE
-   The opening cutscene, once per campaign, between the title card and TOUR: the offer
-   in the committee room, the lift up to 31, and the floor seen whole before the camera
-   closes in on you at the lifts. You have no control; ENTER moves on a line, S skips
-   the lot. Elena's lines are spoken (SND.say). The lift is a DOM overlay (#lift in
-   index.html); the room and the reveal are the office's own drawing. Nothing in it
-   carries a price, a name on the screen or an answer. */
-const YOU_LOOK = {shirt: '#e0a93b', hair: '#241a12', skin: '#e0b78f', trousers: '#2b3350'};
+   The opening cutscene, once per campaign, between the title card and TOUR. First a
+   short film seen through your eyes (#film in index.html, drawn here on a 256 by 144
+   canvas scaled up square-pixelled, letterboxed, subtitled): Elena across the committee
+   table, backlit by the morning window behind her, talking, then standing and reaching over to shake your
+   hand. Then the lift up to 31 (#lift), and the floor seen whole before the camera
+   closes in on you at the lifts. You have no control; ENTER moves on a line, S skips the
+   lot. She murmurs her lines (SND.phrase), as she does on the floor. Nothing in it carries a price, a name on the
+   screen or an answer. */
+const FW = 256, FH = 144, FS = 5;          // drawn in 256 by 144 units, at five pixels each
+// The city through the glass: fixed, so every playing shows the same skyline.
+const SKYLINE = (() => { let s = 7, out = [], x = -6;
+  const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  while(x < FW + 6){ const w = 8 + Math.floor(r() * 16), h = 14 + Math.floor(r() * 46);
+    const lit = []; for(let i = 0; i < w * h / 26; i++) lit.push([2 + Math.floor(r() * (w - 4)), 3 + Math.floor(r() * (h - 4))]);
+    out.push({x, w, h, c: r() < 0.5 ? '#3b3552' : '#463e60', lit}); x += w + Math.floor(r() * 3); }
+  return out; })();
+
 const SCENE = window.SCENE = {
-  on: false, phase: '', i: 0, cam: null, seated: true, her: null, me: null, path: [],
-  hpath: [], waiting: false, last: 0, done: null, box: null, timers: [],
-  you: [2.7, 3.45],                       // your chair, across the table from her
-  seat: [2.7, 1.05],                      // hers, between two of the committee
+  on: false, phase: '', i: 0, waiting: false, path: [], last: 0, done: null, timers: [],
+  el: null, cv: null, g: null, buf: null, b: null, t0: 0, stand: 0, reach: 0, shakeAt: 0,
+  raf: 0,
   lines(){
     const day = S.hours_max || 8, cost = S.cover_hours || 0;
     return [
@@ -1069,10 +1077,10 @@ const SCENE = window.SCENE = {
       `You will get ${day} hours a day. One name done properly, screened, worked, written up
        and taken to committee, costs ${cost}. More names will cross your screen than you can
        cover. Choosing which to drop is the job.`,
-      null,                                  // she stands, comes round the table, and you shake hands
+      null,                                  // she stands and reaches across the table
       `The committee met this morning. Congratulations. Welcome to Howe & Partners.`,
-      `Thirty-first floor. I will meet you off the lift, and we will start with one name
-       together: Calderon Stores.`,
+      `Thirty-first floor, tomorrow at seven. I will meet you off the lift, and we will start
+       with one name together: Calderon Stores.`,
     ];
   },
 
@@ -1080,92 +1088,231 @@ const SCENE = window.SCENE = {
     return new Promise(res => {
       if(!S || !S.boss){ res(); return; }
       this.done = res; this.on = true; this.list = this.lines(); this.i = -1;
-      this.phase = 'room'; this.seated = true; this.her = {at: this.seat.slice(), facing: 's', sit: true};
-      this.cam = [2.7, 2.3]; this.path = []; this.hpath = [];
-      [player.x, player.y] = F(this.you[0], this.you[1]);
-      CAM.tz = 3.0; CAM.ready = false; STATIC = null;
-      this.box = document.getElementById('tour');
-      this.after(900, () => this.next());
+      this.phase = 'film'; this.stand = 0; this.reach = 0; this.shakeAt = 0; this.path = [];
+      this.el = document.getElementById('film');
+      this.el.innerHTML = `<canvas></canvas><div class="bar top"></div><div class="bar bot">
+          <div class="sub"></div><div class="foot"><b>ENTER</b> CONTINUE &nbsp;·&nbsp; <b>S</b> SKIP</div></div>`;
+      this.cv = this.el.querySelector('canvas'); this.cv.width = FW * FS; this.cv.height = FH * FS;
+      this.g = this.cv.getContext('2d');
+      this.el.className = 'on';
+      requestAnimationFrame(() => this.el.classList.add('vis'));
+      this.t0 = performance.now();
+      const frame = () => { if(!this.on || this.phase !== 'film') return; this.paint(); this.raf = requestAnimationFrame(frame); };
+      this.raf = requestAnimationFrame(frame);
+      this.after(1300, () => this.next());
     });
   },
   after(ms, fn){ this.timers.push(setTimeout(() => { if(this.on) fn(); }, ms)); },
 
+  /* Her line types out a letter at a time, with a blip every other letter, as old games
+     did; a stop or a comma holds a beat. ENTER while it types shows the rest at once. */
   say(line){
-    const boss = S.boss.name.toUpperCase(), n = this.list.filter(Boolean).length;
-    const k = this.list.slice(0, this.i + 1).filter(Boolean).length;
-    this.box.innerHTML = `<div class="tk">THE COMMITTEE ROOM <span>· HOWE &amp; PARTNERS</span><em>${k} / ${n}</em></div>
-      <div class="tw">${boss}</div><p>${line.replace(/\s+/g, ' ')}</p>
-      <div class="tf"><b>ENTER</b> ${k < n ? 'CONTINUE' : 'LEAVE'} &nbsp;·&nbsp; <b>S</b> SKIP</div>`;
-    this.box.className = 'on'; this.waiting = true;
-    SND.say(line.replace(/\s+/g, ' '));
+    const text = line.replace(/\s+/g, ' ');
+    const sub = this.el.querySelector('.sub');
+    sub.innerHTML = `<b>${S.boss.name.toUpperCase()}</b><span></span>`;
+    const out = sub.querySelector('span');
+    let n = 0; this.waiting = true; this.typing = true;
+    const type = () => {
+      if(!this.on || !this.typing) return;
+      const ch = text[n++]; out.textContent = text.slice(0, n);
+      if(n >= text.length){ this.typing = false; return; }
+      if(/[a-z0-9]/i.test(ch) && n % 2) SND.blip('elena');
+      this.typer = setTimeout(type, /[.,:;?]/.test(ch) ? 200 : 34);
+    };
+    this.typeAll = () => { this.typing = false; clearTimeout(this.typer); out.textContent = text; };
+    type();
   },
 
   next(){
-    if(!this.on || this.phase !== 'room') return;
-    this.i++; this.waiting = false; this.box.className = ''; SND.hush();
-    if(this.i >= this.list.length) return this.lift();
+    if(!this.on || this.phase !== 'film') return;
+    this.i++; this.waiting = false;
+    this.el.querySelector('.sub').innerHTML = '';
+    if(this.i >= this.list.length){
+      this.el.classList.add('black');                     // cut to black, then the lift
+      return this.after(1100, () => this.lift());
+    }
     const line = this.list[this.i];
     if(line) return this.say(line);
-    // the handshake: both of you up, round the end of the table, face to face
-    this.seated = false; this.her.sit = false; STATIC = null;
-    SND.noise(0.12, 260, 0.02); SND.noise(0.12, 240, 0.02, 0.35);         // two chairs back
-    this.her.path = [[4.45, 1.05], [4.45, 2.45]];
-    this.path = [[2.7, 3.95], [4.45, 3.95], [4.45, 3.0]];
-    this.cam = [3.6, 2.6];
+    // she closes the folder, stands, and reaches across; your hand comes up to meet hers
+    SND.noise(0.14, 260, 0.025); SND.noise(0.2, 200, 0.02, 0.3);          // the chair goes back
+    this.ease('stand', 1300);
+    this.after(1500, () => this.ease('reach', 1100));
+    this.after(2700, () => { this.shakeAt = performance.now(); SND.shake(); });
+    this.after(3700, () => { this.i++; this.say(this.list[this.i]); });
+  },
+  ease(k, ms){
+    const t0 = performance.now();
+    const go = () => { if(!this.on) return; const u = Math.min(1, (performance.now() - t0) / ms);
+      this[k] = u * u * (3 - 2 * u); if(u < 1) requestAnimationFrame(go); };
+    requestAnimationFrame(go);
   },
 
-  /* Every frame: whoever has somewhere to be walks there. */
+  /* One frame of the film. She sits against the morning window, so she is a soft dark
+     shape with a warm rim of light: no face to stare back at you, as in a real shot. */
+  paint(){
+    const g = this.g, now = performance.now(), T = (now - this.t0) / 1000;
+    const R = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+    g.setTransform(FS, 0, 0, FS, 0, 0); g.clearRect(0, 0, FW, FH);
+    // the camera: a slow push in, a breath of handheld sway, a tilt up as she stands
+    const z = 1 + Math.min(T, 40) * 0.0025 + this.stand * 0.04;
+    const sx = Math.sin(T * 0.7) * 0.8, sy = Math.sin(T * 0.53) * 0.5 - this.stand * 10;
+    g.setTransform(z * FS, 0, 0, z * FS, (FW / 2 * (1 - z) + sx) * FS, (FH / 2 * (1 - z) - sy) * FS);
+    // the room: back wall, the window and the city, bright with the morning
+    R(-20, -40, FW + 40, FH + 80, '#241d30');
+    const sky = g.createLinearGradient(0, -30, 0, 92);
+    sky.addColorStop(0, '#8aa0d0'); sky.addColorStop(0.55, '#f2c49a'); sky.addColorStop(1, '#fde3b8');
+    g.fillStyle = sky; g.fillRect(14, -30, FW - 28, 122);
+    for(const b of SKYLINE){ const top = 92 - b.h;
+      R(b.x + 14, top, b.w, b.h, b.c === '#3b3552' ? '#8a7f9c' : '#9a8aa6');           // hazy in the light
+      for(const [lx, ly] of b.lit) R(b.x + 14 + lx, top + ly, 1, 1, '#fff0c8'); }
+    for(let x = 14; x <= FW - 14; x += 38) R(x - 1, -30, 3, 122, '#1e1a2a');          // mullions
+    R(14, 90, FW - 28, 3, '#1e1a2a');
+    // the fund's name, lettered in gold leaf across the glass
+    g.textAlign = 'center'; g.textBaseline = 'top';
+    g.font = '600 11px Georgia, "Times New Roman", serif';
+    if(g.letterSpacing !== undefined) g.letterSpacing = '2.2px';
+    g.fillStyle = 'rgba(255,243,214,.8)'; g.fillText('HOWE & PARTNERS', FW / 2, 5.6);
+    g.fillStyle = '#4e3210'; g.fillText('HOWE & PARTNERS', FW / 2, 6);
+    g.font = '600 4.6px ui-monospace, Menlo, monospace';
+    if(g.letterSpacing !== undefined) g.letterSpacing = '1.4px';
+    g.fillStyle = '#5e3e16'; g.fillText('CREDIT OPPORTUNITIES', FW / 2, 21);
+    if(g.letterSpacing !== undefined) g.letterSpacing = '0px';
+    R(FW / 2 - 34, 19, 68, 0.4, '#5e3e16');
+    R(-20, 93, FW + 40, 60, '#2e2638');                                             // below the sill
+    R(197, 74, 14, 20, '#2a2230');                                                  // a plant, backlit
+    for(const [px, py, rx, ry, c] of [[204, 62, 13, 12, '#2f3a34'], [196, 56, 8, 9, '#35423a'], [211, 54, 8, 10, '#33403a'], [204, 47, 7, 8, '#3a4a40']]){
+      g.fillStyle = c; g.beginPath(); g.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2); g.fill(); }
+    // the light behind her
+    const cx = 128 + Math.sin(T * 0.9) * 0.3, rise = this.stand * 30;
+    const by = 34 - rise + Math.sin(T * 1.6) * 0.5;                                  // the top of her head
+    const glow = g.createRadialGradient(cx, by + 30, 4, cx, by + 30, 90);
+    glow.addColorStop(0, 'rgba(255,236,200,.55)'); glow.addColorStop(1, 'rgba(255,236,200,0)');
+    g.fillStyle = glow; g.fillRect(cx - 100, by - 70, 200, 200);
+    // her outline: drawn first in the rim colour, nudged up and out, so the window light edges her
+    const rim = '#ffd9a0';
+    const shape = (col, dx, dy) => {
+      g.fillStyle = col; g.beginPath();
+      g.ellipse(cx + dx, by + 20 + dy, 13, 17, 0, 0, Math.PI * 2);                  // head
+      g.ellipse(cx + 2 + dx, by + 1 + dy, 6, 5, 0, 0, Math.PI * 2);                 // the bun
+      g.fill();
+      g.fillRect(cx - 6 + dx, by + 32 + dy, 12, 12);                                // neck
+      g.beginPath();                                                                // shoulders and suit
+      g.moveTo(cx - 14 + dx, by + 42 + dy);
+      g.lineTo(cx - 30 + dx, by + 47 + dy);
+      g.quadraticCurveTo(cx - 37 + dx, by + 50 + dy, cx - 37 + dx, by + 60 + dy);
+      g.lineTo(cx - 39 + dx, by + 140 + dy); g.lineTo(cx + 39 + dx, by + 140 + dy);
+      g.lineTo(cx + 37 + dx, by + 60 + dy);
+      g.quadraticCurveTo(cx + 37 + dx, by + 50 + dy, cx + 30 + dx, by + 47 + dy);
+      g.closePath(); g.fill();
+    };
+    shape(rim, -1, -1); shape(rim, 1, -1); shape('rgba(255,217,160,.35)', 0, -2);
+    // her, in her own colours (floor.py's look for her), lit softly from the room
+    const L = Object.assign({skin: '#d9b08c', hair: '#2b2118', streak: '#8d8f99', shirt: '#1f2f52', glasses: '#e0a93b'},
+                            (S.floor && S.floor.elena && S.floor.elena.look) || {});
+    const ell = (x, y, rx, ry, col, rot = 0) => { g.fillStyle = col; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); g.fill(); };
+    const line = (pts, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round';
+      g.beginPath(); g.moveTo(pts[0], pts[1]); for(let k = 2; k < pts.length; k += 4) g.quadraticCurveTo(pts[k], pts[k + 1], pts[k + 2], pts[k + 3]); g.stroke(); };
+    const suit = L.shirt, hair = L.hair, skin = L.skin;
+    shape(suit, 0, 0);                                                               // suit and the shape of her
+    ell(cx + 2, by + 1, 6, 5, hair); ell(cx, by + 19, 13.6, 17.2, hair);             // bun, and the hair behind her face
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(cx - 6, by + 32, 12, 12);            // neck in the shade of her jaw
+    g.fillStyle = skin; g.fillRect(cx - 5.5, by + 31, 11, 13);
+    g.fillStyle = '#f2efe8'; g.beginPath(); g.moveTo(cx - 9, by + 43); g.lineTo(cx, by + 58); g.lineTo(cx + 9, by + 43); g.fill();   // shirt
+    g.fillStyle = 'rgba(0,0,0,.22)';                                                // lapels
+    g.beginPath(); g.moveTo(cx - 9, by + 43); g.lineTo(cx - 2, by + 66); g.lineTo(cx - 15, by + 46); g.fill();
+    g.beginPath(); g.moveTo(cx + 9, by + 43); g.lineTo(cx + 2, by + 66); g.lineTo(cx + 15, by + 46); g.fill();
+    ell(cx - 12.2, by + 22, 2, 3, skin); ell(cx + 12.2, by + 22, 2, 3, skin);       // ears
+    ell(cx, by + 21, 12, 15.4, skin);                                                // face
+    g.save(); g.beginPath(); g.ellipse(cx, by + 21, 12, 15.4, 0, 0, Math.PI * 2); g.clip();
+    g.fillStyle = 'rgba(90,45,30,.14)'; g.fillRect(cx + 3, by + 4, 12, 34);          // the side away from the window light
+    g.fillStyle = hair; g.beginPath();                                              // her hair, swept back from a side parting
+    g.moveTo(cx - 14, by + 22); g.quadraticCurveTo(cx - 13, by + 3, cx - 2, by + 4);
+    g.quadraticCurveTo(cx + 14, by + 4, cx + 14, by + 22);
+    g.quadraticCurveTo(cx + 11, by + 10, cx + 2, by + 10);
+    g.quadraticCurveTo(cx - 8, by + 10, cx - 14, by + 22); g.fill();
+    g.restore();
+    line([cx - 2, by + 4.5, cx + 5, by + 5, cx + 10, by + 10], L.streak || '#8d8f99', 1.1);   // the grey streak
+    // her face: brows, eyes behind the gold glasses, a nose, and a mouth that moves while she talks
+    const blink = (now % 4300) < 140, talking = this.typing && Math.floor(now / 95) % 2 === 0;
+    const pleased = !!this.shakeAt;
+    line([cx - 7.5, by + 17.2, cx - 5.5, by + 16.4, cx - 3, by + 17], hair, 0.9);
+    line([cx + 3, by + 17, cx + 5.5, by + 16.4, cx + 7.5, by + 17.2], hair, 0.9);
+    if(blink){ line([cx - 6.5, by + 21, cx - 5, by + 21.6, cx - 3.5, by + 21], '#2a1d18', 0.7);
+               line([cx + 3.5, by + 21, cx + 5, by + 21.6, cx + 6.5, by + 21], '#2a1d18', 0.7); }
+    else { ell(cx - 5, by + 20.8, 1.25, 1.55, '#2a1d18'); ell(cx + 5, by + 20.8, 1.25, 1.55, '#2a1d18');
+           ell(cx - 4.6, by + 20.3, 0.4, 0.4, 'rgba(255,255,255,.8)'); ell(cx + 5.4, by + 20.3, 0.4, 0.4, 'rgba(255,255,255,.8)'); }
+    g.strokeStyle = L.glasses || '#e0a93b'; g.lineWidth = 0.65;
+    g.beginPath(); g.ellipse(cx - 5, by + 21, 3.6, 3, 0, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.ellipse(cx + 5, by + 21, 3.6, 3, 0, 0, Math.PI * 2); g.stroke();
+    line([cx - 1.4, by + 20.6, cx, by + 19.9, cx + 1.4, by + 20.6], L.glasses || '#e0a93b', 0.6);
+    line([cx + 0.2, by + 23.5, cx + 1.4, by + 27, cx - 0.4, by + 27.6], 'rgba(120,70,50,.5)', 0.6);   // nose
+    ell(cx - 7, by + 27, 2.2, 1.2, 'rgba(210,110,90,.16)'); ell(cx + 7, by + 27, 2.2, 1.2, 'rgba(210,110,90,.16)');
+    if(talking) ell(cx, by + 31, 2.2, 1.3, '#6a2f2a');
+    else if(pleased) line([cx - 3, by + 30.4, cx, by + 32.2, cx + 3, by + 30.4], '#8a4038', 0.75);
+    else line([cx - 2.6, by + 31, cx, by + 31.5, cx + 2.6, by + 31], '#8a4038', 0.75);
+    const glint = 0.5 * Math.max(0, Math.sin(T * 0.6) - 0.6) / 0.4;               // now and then, a lens catches the light
+    if(glint > 0.02) line([cx + 3, by + 19.4, cx + 4, by + 18.6, cx + 5.2, by + 18.6], `rgba(255,240,210,${glint})`, 0.5);
+    // the table, catching the window, with her folder and a glass of water
+    const top = g.createLinearGradient(0, 112, 0, 144);
+    top.addColorStop(0, '#d9c6ae'); top.addColorStop(0.2, '#a8957f'); top.addColorStop(1, '#4a3e3a');
+    g.fillStyle = top; g.fillRect(-20, 112, FW + 40, 50);
+    R(-20, 112, FW + 40, 1, '#fde3b8');
+    R(cx - 30, 113, 60, 3, 'rgba(255,230,190,.25)');                                 // the window's reflection
+    if(this.stand < 0.5){ R(104, 109, 48, 6, '#241e2c'); R(106, 108, 44, 1, '#e8d8c0'); }
+    else R(150, 111, 34, 4, '#241e2c');
+    R(70, 98, 9, 14, 'rgba(230,240,250,.35)'); R(71, 104, 7, 8, 'rgba(250,230,190,.45)'); R(70, 98, 9, 1, '#fff6e0');
+    // the handshake: her arm out of the light, yours out of the foreground; then two pumps
+    const sh = this.shakeAt ? Math.max(0, 1 - (now - this.shakeAt) / 900) : 0;
+    const pump = Math.sin((now - this.shakeAt) / 1000 * 14) * 3 * sh;
+    const youSkin = '#a57c5e', youSleeve = '#1e2436', youCuff = '#b08440';         // you, lit from behind too
+    if(this.reach > 0){
+      const r = this.reach, arm = (x0, y0, x1, y1, w, col) => { g.strokeStyle = col; g.lineWidth = w;
+        g.lineCap = 'round'; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
+      const mx = 126, my = 104 + pump;
+      const hx = cx - 36 + (mx - 4 - (cx - 36)) * r, hy = by + 70 + (my - (by + 70)) * r;
+      arm(cx - 30, by + 57, hx - 6, hy, 12, suit); arm(cx - 30, by + 57, hx - 6, hy, 12, 'rgba(0,0,0,.12)');
+      g.fillStyle = rim; g.beginPath(); g.ellipse(hx + 1.5, hy - 0.6, 7, 5, 0.15, 0, Math.PI * 2); g.fill();
+      R(hx - 9, hy - 4, 4, 8, '#f2efe8');                                            // her cuff
+      g.fillStyle = skin; g.beginPath(); g.ellipse(hx + 1.5, hy, 7, 5, 0.15, 0, Math.PI * 2); g.fill();   // her hand
+      const yx = 250 + (mx + 14 - 250) * r, yy = 190 + (my + 4 - 190) * r;
+      arm(262, 200, yx + 12, yy + 4, 20, youSleeve);
+      g.fillStyle = youCuff; g.beginPath(); g.ellipse(yx + 4, yy + 2, 3, 8, -0.3, 0, Math.PI * 2); g.fill();
+      g.fillStyle = youSkin; g.beginPath(); g.ellipse(yx - 4, yy + 1, 9, 7, -0.2, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(255,217,160,.6)'; g.lineWidth = 0.8; g.beginPath(); g.ellipse(yx - 4, yy + 1, 9, 7, -0.2, Math.PI * 1.1, Math.PI * 1.7); g.stroke();   // light along your knuckles
+    } else {
+      // your hands, resting on the table
+      g.fillStyle = youSkin;
+      g.beginPath(); g.ellipse(62, 136, 12, 6, 0.1, 0, Math.PI * 2); g.ellipse(194, 136, 12, 6, -0.1, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(255,217,160,.5)'; g.lineWidth = 0.8; g.beginPath(); g.ellipse(62, 136, 12, 6, 0.1, Math.PI * 1.15, Math.PI * 1.85); g.stroke();
+      g.beginPath(); g.ellipse(194, 136, 12, 6, -0.1, Math.PI * 1.15, Math.PI * 1.85); g.stroke();
+      R(40, 140, 30, 8, youSleeve); R(186, 140, 30, 8, youSleeve);
+    }
+    // grain and a vignette
+    g.setTransform(FS, 0, 0, FS, 0, 0);
+    for(let k = 0; k < 220; k++){ g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.04)' : 'rgba(0,0,0,.06)';
+      g.fillRect(Math.random() * FW, Math.random() * FH, 0.4, 0.4); }
+    const v = g.createRadialGradient(FW / 2, FH / 2, FH * 0.4, FW / 2, FH / 2, FW * 0.62);
+    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.5)');
+    g.fillStyle = v; g.fillRect(0, 0, FW, FH);
+  },
+
+  /* Every frame of the office: in the reveal, you walk out from the lift. */
   step(){
     const dt = Math.min(0.05, Math.max(0, t - this.last)); this.last = t;
-    if(!this.on) return;
-    const sp = 1.7 * dt;
-    const walk = (at, path) => {
-      if(!path || !path.length) return null;
-      const [tx, ty] = path[0], dx = tx - at[0], dy = ty - at[1], d = Math.hypot(dx, dy);
-      if(d <= sp){ at[0] = tx; at[1] = ty; path.shift(); }
-      else { at[0] += dx / d * sp; at[1] += dy / d * sp; }
-      return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'e' : 'w') : (dy > 0 ? 's' : 'n');
-    };
-    let moving = false;
-    if(this.her && this.her.path && this.her.path.length){
-      this.her.facing = walk(this.her.at, this.her.path) || 's'; this.her.moving = true;
-      if(!this.her.path.length){ this.her.facing = 's'; this.her.moving = false; }
-    }
-    if(this.path.length){
-      const me = G(player.x, player.y);
-      walk(me, this.path); [player.x, player.y] = F(me[0], me[1]); moving = true;
-      if(t - (player.lastStep || 0) > 0.36){ player.lastStep = t; SND.step(); }
-      if(!this.path.length && this.phase === 'out') this.finish();
-    }
-    player.moving = moving; player.bob = moving ? Math.floor(t * 9) % 2 : 0;
-    // both arrived at the end of the table: the handshake, then her line
-    if(this.phase === 'room' && !this.seated && !this.waiting && !this.path.length
-       && !this.her.path.length && !this.shook){
-      this.shook = true; SND.shake();
-      this.after(700, () => { this.i++; this.say(this.list[this.i]); });
-    }
-  },
-
-  /* You, still in your chair. */
-  mine(){
-    const [x, y] = this.you;
-    return item(x + y, [], g => { seated(x, y, 'n', YOU_LOOK).draw(g); });
-  },
-  /* Her, in her chair or on her feet. */
-  draw(){
-    const h = this.her, [x, y] = h.at;
-    if(h.sit) return item(x + y, [], g => seated(x, y, 's', S.boss).draw(g));
-    return item(x + y, [], g => {
-      const [sx, sy] = P(x, y, 0);
-      g.save(); g.globalAlpha = 0.25; g.fillStyle = SHADE; g.beginPath(); g.ellipse(sx, sy, 4, 2, 0, 0, Math.PI * 2); g.fill(); g.restore();
-      const head = standingBody(g, x, y, S.boss, h.facing, h.moving ? Math.floor(t * 8) % 2 : 0);
-      PLATES.push({n: S.boss, at: [x, y], head});
-    });
+    if(!this.on || !this.path.length) return;
+    const sp = 1.7 * dt, me = G(player.x, player.y);
+    const [tx, ty] = this.path[0], dx = tx - me[0], dy = ty - me[1], d = Math.hypot(dx, dy);
+    if(d <= sp){ me[0] = tx; me[1] = ty; this.path.shift(); }
+    else { me[0] += dx / d * sp; me[1] += dy / d * sp; }
+    [player.x, player.y] = F(me[0], me[1]);
+    player.moving = !!this.path.length; player.bob = player.moving ? Math.floor(t * 9) % 2 : 0;
+    if(t - (player.lastStep || 0) > 0.36){ player.lastStep = t; SND.step(); }
+    if(!this.path.length && this.phase === 'out') this.finish();
   },
 
   /* The lift: doors shut, the floors count up to 31, a ding, the doors open on the floor. */
   lift(){
-    this.phase = 'lift'; this.box.className = ''; SND.hush();
+    this.phase = 'lift'; cancelAnimationFrame(this.raf);
     const el = document.getElementById('lift');
     const when = `${(S.date || '').toUpperCase()} &nbsp;·&nbsp; 7.12 AM`;
     el.innerHTML = `<div class="shaft"><div class="panel">
@@ -1174,6 +1321,7 @@ const SCENE = window.SCENE = {
       <div class="foot"><b>S</b> SKIP</div>`;
     el.className = 'on';
     requestAnimationFrame(() => el.classList.add('vis'));
+    this.after(950, () => { this.el.className = ''; this.el.innerHTML = ''; });     // the film, gone under it
     const n = el.querySelector('.n'), shaft = el.querySelector('.shaft');
     this.after(900, () => { shaft.classList.add('shut'); SND.doors(1.0); });
     this.after(2100, () => {
@@ -1186,7 +1334,7 @@ const SCENE = window.SCENE = {
     this.after(6900, () => {
       SND.ding(); n.textContent = '31'; el.querySelector('.arrow').style.visibility = 'hidden';
       // behind the closed doors the floor is set out, whole, with you at the lifts
-      [player.x, player.y] = F(19.2, 8.55); this.her = null; this.cam = null; STATIC = null;
+      [player.x, player.y] = F(19.2, 8.55);
       CAM.tz = 1; CAM.ready = false;
     });
     this.after(7900, () => { el.classList.add('open'); shaft.classList.remove('shut'); SND.doors(1.1); });
@@ -1210,12 +1358,10 @@ const SCENE = window.SCENE = {
 
   finish(){
     if(!this.on) return;
-    this.on = false; this.phase = ''; SND.hush();
+    this.on = false; this.phase = '';
     for(const id of this.timers) clearTimeout(id);
-    this.timers = []; this.her = null; this.cam = null; this.shook = false; this.seated = true;
-    this.path = []; STATIC = null; CAM.tz = ZOOM;
-    if(this.box) this.box.className = '';
-    const el = document.getElementById('lift'); if(el){ el.className = ''; el.innerHTML = ''; }
+    this.timers = []; this.path = []; this.typing = false; clearTimeout(this.typer); cancelAnimationFrame(this.raf); CAM.tz = ZOOM;
+    for(const id of ['lift', 'film']){ const el = document.getElementById(id); if(el){ el.className = ''; el.innerHTML = ''; } }
     // The cutscene stood in for the set-up cards, so both parts of the morning are marked.
     const mark = part => jfetch('/api/intro', {method: 'POST', headers: {'Content-Type': 'application/json'},
                                                body: JSON.stringify({part})}).then(r => r.json());
@@ -1233,7 +1379,9 @@ const SCENE = window.SCENE = {
     const k = e.key.toLowerCase();
     e.preventDefault();
     if(k === 's' || k === '`') this.skip();
-    else if((k === 'enter' || k === ' ' || k === 'e') && this.phase === 'room' && this.waiting) this.next();
+    else if((k === 'enter' || k === ' ' || k === 'e') && this.phase === 'film' && this.waiting){
+      if(this.typing) this.typeAll(); else this.next();
+    }
   },
 };
 
@@ -1243,7 +1391,7 @@ let KEY = '', BASE = null, GLOW = null, ITEMS = null, STATIC = null, PLATES = []
 function build(){
   STATIC = scenery();
   for(const n of S.npcs){ const st = SEAT[n.key]; if(st) STATIC.push(seated(st[0], st[1], st[2], n)); }
-  if(S.boss && !TOUR.on && !SCENE.on) STATIC.push(seated(SEAT.elena[0], SEAT.elena[1], 's', S.boss));   // TOUR: up and walking
+  if(S.boss && !TOUR.on) STATIC.push(seated(SEAT.elena[0], SEAT.elena[1], 's', S.boss));   // TOUR: up and walking
   SOLIDS = [];
   for(const it of STATIC){
     if(it.solid) SOLIDS.push(it.solid);
@@ -1283,21 +1431,20 @@ function rebuild(h, phase, weather){
 window.isoDraw = function(){
   if(!S) return;
   const h = skyHour(), phase = skyPhase(h), weather = skyWeather();
+  TOUR.step(); SCENE.step();            // first: either may clear STATIC when it ends
   if(!STATIC) build();
   isoPlace();
   if(!SPAWNED){ [player.x, player.y] = F(15.0, 5.6); SPAWNED = true; }     // off the lift
   const key = Math.round(h * 10) + '|' + weather;
   if(key !== KEY){ KEY = key; rebuild(h, phase, weather); }
-  TOUR.step(); SCENE.step();
-  if(SCENE.on && SCENE.cam) follow(P(SCENE.cam[0], SCENE.cam[1], 12));
-  else { const [pgx0, pgy0] = G(player.x, player.y); follow(P(pgx0, pgy0, 12)); }
+  { const [pgx0, pgy0] = G(player.x, player.y); follow(P(pgx0, pgy0, 12)); }
   ctx.fillStyle = '#1b1722'; ctx.fillRect(0, 0, W, H);
   const world = (fn) => { ctx.save(); ctx.scale(CAM.z, CAM.z); ctx.translate(-CAM.x, -CAM.y); fn(); ctx.restore(); };
   world(() => { ctx.drawImage(BASE, WR.x, WR.y, WR.w, WR.h); rainOnGlass(ctx, weather); });
   SND.weather(weather);                  // the rain you can hear, when the sky says rain
 
   const [pgx, pgy] = G(player.x, player.y);
-  const dyn = SCENE.on && SCENE.seated ? [SCENE.mine()] : [item(pgx + pgy, [], g => {
+  const dyn = [item(pgx + pgy, [], g => {
     const [sx, sy] = P(pgx, pgy, 0);
     g.save(); g.globalAlpha = 0.25; g.fillStyle = SHADE; g.beginPath(); g.ellipse(sx, sy, 4, 2, 0, 0, Math.PI * 2); g.fill(); g.restore();
     const [hx, hy] = standingBody(g, pgx, pgy, {shirt: '#e0a93b', hair: '#241a12', skin: '#e0b78f', trousers: '#2b3350'}, 's', player.bob);
@@ -1307,7 +1454,6 @@ window.isoDraw = function(){
     YOU = {x: ux, top: uy, at: [pgx, pgy]};
   })];
   if(TOUR.on) dyn.push(TOUR.draw());
-  if(SCENE.on && SCENE.her) dyn.push(SCENE.draw());
   if(S.intern){
     const n = S.intern, [ix, iy] = SEAT.intern;
     dyn.push(item(ix + iy, [], g => {
@@ -1325,8 +1471,7 @@ window.isoDraw = function(){
   boardBars(f);
   // Anything tall between you and the camera goes see-through, so you never lose
   // yourself behind a pillar or a wall of the lifts.
-  const fx = SCENE.on && SCENE.cam ? SCENE.cam : [pgx, pgy];      // SCENE: keep the table in view
-  const you0 = P(fx[0], fx[1], 12), myKey = fx[0] + fx[1];
+  const you0 = P(pgx, pgy, 12), myKey = pgx + pgy;
   const hides = it => {
     if(it.key <= myKey) return false;
     for(const [x, y, w, d, z0, h] of it.boxes.concat(it.solid ? [[it.solid[0], it.solid[1], it.solid[2] - it.solid[0], it.solid[3] - it.solid[1], 0, GLASS]] : [])){

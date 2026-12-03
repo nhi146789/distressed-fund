@@ -365,6 +365,24 @@
   @media (prefers-reduced-motion: reduce){ .t-sec.t-new,.t-fk button.pt{animation:none} }
   .tt-hi{outline:2px solid #ff9e2c !important;outline-offset:3px;position:relative;z-index:54;
          box-shadow:0 0 0 9999px rgba(0,0,0,.45)}
+  /* SCENE's film (iso.js): the interview through your eyes, letterboxed and subtitled. */
+  #film{position:fixed;inset:0;z-index:59;display:none;opacity:0;transition:opacity 1s ease;background:#000}
+  #film.on{display:block}
+  #film.vis{opacity:1}
+  #film canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+        width:min(100vw,135.1vh);height:min(56.25vw,76vh);
+        transition:opacity 1s ease}
+  #film.black canvas,#film.black .sub{opacity:0}
+  #film .bar{position:absolute;left:0;right:0;height:12vh;background:#000}
+  #film .bar.top{top:0}
+  #film .bar.bot{bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  #film .sub{max-width:min(46em,86vw);text-align:center;font:clamp(14px,1.45vw,19px)/1.5 var(--prose);
+        color:#e9e9e4;transition:opacity .6s ease;min-height:3em}
+  #film .sub b{display:block;font:600 clamp(10px,.9vw,11px)/1 ui-monospace,Menlo,monospace;color:#ff9e2c;
+        letter-spacing:.2em;margin-bottom:.5em}
+  #film .foot{position:absolute;right:2.5vw;bottom:1.6vh;font:10px/1 ui-monospace,Menlo,monospace;
+        color:#4e515c;letter-spacing:.16em}
+  #film .foot b{color:#ff9e2c;font-weight:600}
   /* SCENE's lift (iso.js): steel doors, the floor counting up to 31. */
   #lift{position:fixed;inset:0;z-index:58;display:none;opacity:0;transition:opacity .9s ease;
         background:#05070b}
@@ -445,6 +463,7 @@
 <div id="intro"></div>
 <div id="tour"></div>
 <div id="lift"></div>
+<div id="film"></div>
 <div id="ttour"></div>
 <div id="coach"></div>
 <div id="lesson"></div>
@@ -3062,7 +3081,7 @@ const SND = {
   },
 
   toggle(){
-    this.on = !this.on; if(!this.on) this.hush();
+    this.on = !this.on;
     this.save();
     if(this.master) this.master.gain.linearRampToValueAtTime(
       this.on ? 0.5 : 0.0, this.ctx.currentTime + 0.12);
@@ -3423,10 +3442,12 @@ const SND = {
     }
   },
 
-  /* ------------------------------------------------------------- the murmur
-     Colleagues talking among themselves at the other desks: not words, a low warm
-     walla. Each syllable is a buzzy voice at that person's pitch shaped by two vowel
-     formants, and the whole bus is muffled as if heard across the room. Phrases come
+  /* ------------------------------------------------------------- the talking
+     Two kinds. Colleagues talking among themselves at the other desks: not words, a low
+     warm walla, each syllable a buzzy voice at that person's pitch shaped by two vowel
+     formants, the whole bus muffled as if heard across the room. Anyone talking to you
+     talks in blips, as old 2D games did: short square-wave notes at their pitch, clear.
+     Phrases come
      in turns from different desks and overlap a little, the way a floor sounds when
      nobody is shouting. Calmer markets talk more; a panic goes quiet and the phones
      take over. Quieter again at the terminal. */
@@ -3441,7 +3462,8 @@ const SND = {
     this.talk.connect(hp).connect(lp).connect(this.master);
     return this.talk;
   },
-  syllable(f0, t0, dur, vol, pan){
+  /* One syllable of the floor's murmur: a buzzy voice through two vowel formants. */
+  murmur(f0, t0, dur, vol, pan){
     const c = this.ctx, [f1, f2] = this.VOWELS[Math.floor(Math.random() * this.VOWELS.length)];
     const o = c.createOscillator(); o.type = 'sawtooth';
     o.frequency.setValueAtTime(f0, t0);
@@ -3461,22 +3483,47 @@ const SND = {
     o.connect(a).connect(g); o.connect(b).connect(g); g.connect(dest);
     o.start(t0); o.stop(t0 + dur + 0.03);
   },
-  /* One person saying one thing: a run of syllables with the pitch drifting down
-     towards the end, as sentences do. Returns how long it lasts. */
+  /* One talking blip, for someone talking to you: a short square-wave note an octave and
+     a bit above their pitch, softened a little at the top, heard clearly. */
+  syllable(f0, t0, dur, vol, pan){
+    const c = this.ctx, len = Math.min(dur, 0.055);
+    const o = c.createOscillator(); o.type = 'square';
+    o.frequency.setValueAtTime(f0 * 2.4, t0);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.004);
+    g.gain.setValueAtTime(vol, t0 + len * 0.6);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+    o.connect(lp).connect(g).connect(this.out(pan || 0));
+    o.start(t0); o.stop(t0 + len + 0.02);
+  },
+  /* One person saying one thing, with the pitch drifting down towards the end, as
+     sentences do: murmured at the desks around you, blips when it is said to you.
+     Returns how long it lasts. */
   phrase(who, pan, at){
     const base = 95 + (this.pitch(who) - 150) * 0.8;   // speaking pitch, 95–223 Hz
-    const n = 4 + Math.floor(Math.random() * 9);
     let t = at;
-    for(let i=0;i<n;i++){
-      const dur = 0.09 + Math.random() * 0.13;
-      const fall = 1 - 0.12 * (i / n);
-      this.syllable(base * fall * (0.94 + Math.random() * 0.14), t, dur,
+    if(String(who).startsWith('desk')){
+      const n = 4 + Math.floor(Math.random() * 9);
+      for(let i=0;i<n;i++){
+        const dur = 0.09 + Math.random() * 0.13;
+        const fall = 1 - 0.12 * (i / n);
+        this.murmur(base * fall * (0.94 + Math.random() * 0.14), t, dur,
                     0.016 + Math.random() * 0.01, pan);
-      t += dur + (Math.random() < 0.18 ? 0.12 + Math.random() * 0.2 : 0.01);
+        t += dur + (Math.random() < 0.18 ? 0.12 + Math.random() * 0.2 : 0.01);
+      }
+      if(Math.random() < 0.08){                    // now and then, a soft laugh
+        for(let i=0;i<4;i++) this.murmur(base * 1.25, t + 0.1 + i * 0.13, 0.08, 0.012, pan);
+        t += 0.65;
+      }
+      return t - at;
     }
-    if(Math.random() < 0.08){                      // now and then, a soft laugh
-      for(let i=0;i<4;i++) this.syllable(base * 1.25, t + 0.1 + i * 0.13, 0.08, 0.012, pan);
-      t += 0.65;
+    const n = 8 + Math.floor(Math.random() * 14);
+    for(let i=0;i<n;i++){
+      const fall = 1 - 0.1 * (i / n);
+      this.syllable(base * fall * (0.93 + Math.random() * 0.14), t, 0.05, 0.04, pan);
+      t += 0.075 + (Math.random() < 0.12 ? 0.16 + Math.random() * 0.14 : 0);
     }
     return t - at;
   },
@@ -3485,6 +3532,8 @@ const SND = {
   floor(mood, pans, phonePan){
     this.mood = mood;               // the music follows the floor
     if(!this.ctx || !this.on) return;
+    // The title, the film and the lift are not on the floor: nobody there is talking.
+    if(INTRO.on || (window.SCENE && SCENE.on && SCENE.phase !== 'out')) return;
     const now = this.ctx.currentTime;
     if(now > this.nextPhrase && pans.length){
       const i = Math.floor(Math.random() * pans.length);
@@ -3514,6 +3563,13 @@ const SND = {
   /* ---- the vocabulary. Each one is a thing that happened, not decoration. */
   key(){      this.noise(0.012, 2600 + Math.random()*700, 0.022); },
   step(){     this.noise(0.045, 220 + Math.random()*90, 0.016); },
+  /* A talking blip, as old games voiced their text: a short square-wave note at the
+     speaker's own pitch, a little different each time. */
+  blip(who){
+    if(!this.ctx || !this.on) return;
+    this.syllable((95 + (this.pitch(who) - 150) * 0.8) * (0.93 + Math.random() * 0.14),
+                  this.ctx.currentTime, 0.05, 0.045, 0);
+  },
   /* SCENE's sounds. A handshake: two soft palms and a settle. */
   shake(){ this.noise(0.05, 900, 0.03); this.noise(0.05, 650, 0.026, 0.1); this.noise(0.14, 420, 0.012, 0.18, 0, 0.8); },
   /* Lift doors: a long slide, then the soft stop of the rubber edges. */
@@ -3537,32 +3593,6 @@ const SND = {
     this.tone(1318.5, 1.6, 'sine', 0.05); this.tone(2637, 0.5, 'sine', 0.01);
     this.tone(1046.5, 2.0, 'sine', 0.05, 0.45); this.tone(2093, 0.5, 'sine', 0.008, 0.45);
   },
-  /* Elena's lines spoken in the browser's own voice: British and female when the machine
-     has one, any English female voice, then any English. With no voice, the murmur;
-     muted, nothing. */
-  voice(){
-    const ss = window.speechSynthesis; if(!ss) return null;
-    if(this._voice) return this._voice;
-    const vs = ss.getVoices().filter(v => /^en/i.test(v.lang)); if(!vs.length) return null;
-    const gb = v => /en[-_]GB/i.test(v.lang);
-    const fem = v => /female|serena|kate|martha|stephanie|libby|sonia|hazel|susan|fiona|moira|tessa|karen|samantha|victoria|zira|aria|jenny/i.test(v.name);
-    this._voice = vs.find(v => gb(v) && fem(v)) || vs.find(fem) || vs.find(gb) || vs[0];
-    return this._voice;
-  },
-  say(text){
-    if(!this.on) return;
-    const v = this.voice();
-    if(v){
-      try {
-        speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        u.voice = v; u.lang = v.lang; u.rate = 0.97; u.pitch = 1; u.volume = 0.9;
-        speechSynthesis.speak(u); return;
-      } catch(e){}
-    }
-    if(this.ctx) this.phrase('elena', 0, this.ctx.currentTime + 0.1);
-  },
-  hush(){ try { if(window.speechSynthesis) speechSynthesis.cancel(); } catch(e){} },
   screen(){   this.tone(880, 0.045, 'square', 0.022); },
   bump(){     this.tone(300, 0.05, 'sine', 0.03); },           // refused
   tick(){     this.noise(0.02, 3200, 0.014); },                 // news on the tape
@@ -4026,7 +4056,7 @@ const INTRO = {
       + pips + `<div class="foot">${foot}</div>`;
     const c = this.el.querySelector('.card');
     requestAnimationFrame(() => requestAnimationFrame(() => c.classList.add('vis')));
-    if(card.voice) SND.say(card.html.replace(/<[^>]+>/g, ' ').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim());
+    if(card.voice && SND.ctx && SND.on) SND.phrase('elena', 0, SND.ctx.currentTime + 0.4);
     clearTimeout(this.timer);
     if(card.hold) return;
     // Long enough to read twice at an easy pace, then it moves on by itself.
@@ -4039,7 +4069,6 @@ const INTRO = {
     this.i++;
     if(this.i >= this.cards.length) return this.end();
     if(this.i > 0) SND.noise(0.08, 700, 0.012);
-    SND.hush();
     const c = this.el.querySelector('.card'), card = this.cards[this.i];
     // The card is taken now, not when the fade ends: pressing on during the fade moved
     // the index past the last card and showed nothing (a TypeError on `hold`).
@@ -4079,9 +4108,6 @@ const INTRO = {
     SND.noise(0.6, 180, 0.03, 0, 0, 0.7);
   },
 };
-// The browser lists its voices late; ask early, and choose again when the list arrives.
-if(window.speechSynthesis){ try { speechSynthesis.getVoices();
-  speechSynthesis.addEventListener('voiceschanged', () => { SND._voice = null; }); } catch(e){} }
 // Before the office's own key handler, so nothing behind the intro moves while it plays.
 addEventListener('keydown', (e) => { if(INTRO.on) INTRO.key(e); }, true);
 addEventListener('mousedown', (e) => {
