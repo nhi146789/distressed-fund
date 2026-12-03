@@ -145,6 +145,8 @@ ARCHETYPES = [
 
 # Seeds the wording stream; any constant would do, so long as it never changes.
 PROSE_STREAM = 0x9E05
+STACK_STREAM = 0x57AC     # the capital structure's own stream: shape, coupons, prices, notes
+SOFR = 0.0435
 
 PATH_LABEL = {
     "recovers": "Recovers without a restructuring",
@@ -301,6 +303,104 @@ def _permits(path: str, d: DocTerms) -> bool:
     return next((s.available for s in available_structures(d) if s.key == key), False)
 
 
+# --------------------------------------------------------------------------- the stack
+def _legacy_stack_draws(rng) -> None:
+    """The draws the old one-to-three-class shape made on the main stream, made and discarded.
+
+    Every name's statements, valuation, document and path come from the main stream after
+    this point. Dropping these draws would shift all of them, so they are kept, in the order
+    and with the generators they always used, and nothing reads the result.
+    """
+    shape = rng.random()
+    old = ([(2, True)] if shape < 0.34 else
+           [(2, True), (4, True)] if shape < 0.60 else
+           [(2, True), (5, False)] if shape < 0.82 else
+           [(2, True), (3, True), (5, False)])
+    for rank, sec in old:
+        if sec and rank <= 3:
+            rng.integers(325, 650)
+        elif sec:
+            rng.integers(650, 950)
+        else:
+            rng.uniform(6.0, 10.5)
+
+
+def _floating(srng, lo: int, hi: int) -> tuple[str, float]:
+    bps = int(srng.integers(lo, hi))
+    return f"S+{bps}", round(SOFR + bps / 10000, 5)
+
+
+def _fixed(srng, lo: float, hi: float, suffix: str = "") -> tuple[str, float]:
+    c = round(float(srng.uniform(lo, hi)) * 8) / 8          # bonds price in eighths
+    return f"{c:.3f}%{suffix}", round(c / 100, 5)
+
+
+def _stack(srng, arch: Archetype, sector: Sector) -> tuple[list, list]:
+    """The classes of debt, as (label, rank, share of funded debt, secured), with coupons.
+
+    Two to six classes, shaped by how the company came to be levered:
+
+    - a buyout that missed its plan, or one living on borrowed time, carries the full
+      sponsor stack: term loan B, a second lien, unsecured notes and often a holding company
+      PIK note above the equity, which is where value first runs out;
+    - a cyclical or secular decliner financed itself in the bond market, so behind the term
+      loan sit secured or unsecured notes, sometimes two series of the same unsecured paper
+      with different maturities, which rank together and are paid pro rata;
+    - a name after its exchange holds the paper that went in at the top, a second lien the
+      old bonds were swapped into, and the stub of bonds that did not take part;
+    - a covenant name is a smaller, loan-only club deal.
+
+    Two secured classes never share a rank: the waterfall pays a rank's secured claims in
+    list order (credit/CLAUDE.md, Known limit). Unsecured classes may share one, and do.
+    """
+    k = arch.key
+    software = sector.name == "Enterprise software"
+    layers: list[tuple[str, int, float, bool, tuple[str, float]]] = []
+
+    def add(label, rank, weight, sec, coupon):
+        layers.append((label, rank, weight, sec, coupon))
+
+    if k == "post_lme":
+        add("First Lien Exchange Term Loan", 2, 0.55, True, _floating(srng, 450, 700))
+        add("Second Lien Exchange Notes", 4, 0.25, True, _fixed(srng, 9.0, 11.5))
+        add("Non-Exchanged Unsecured Notes", 5, 0.12, False, _fixed(srng, 5.5, 8.0))
+        if srng.random() < 0.5:
+            add("HoldCo PIK Toggle Notes", 6, 0.08, False, _fixed(srng, 10.5, 13.5, " PIK toggle"))
+    elif k == "covenant_breach":
+        add("First Lien Term Loan B", 2, 0.78, True, _floating(srng, 375, 600))
+        if srng.random() < 0.8:
+            add("Second Lien Term Loan", 4, 0.22, True, _floating(srng, 700, 925))
+    else:
+        sponsor = k in ("levered_misfire", "liquidity_wall", "in_court")
+        add("First Lien Term Loan B", 2, 0.55 if sponsor else 0.50, True, _floating(srng, 325, 600))
+        if not sponsor and srng.random() < 0.6:
+            add("Senior Secured Notes", 3, 0.20, True, _fixed(srng, 6.25, 9.0))
+        if sponsor and srng.random() < 0.85:
+            add("Second Lien Term Loan", 4, 0.18, True, _floating(srng, 650, 925))
+        elif not sponsor and srng.random() < 0.25:
+            add("Second Lien Notes", 4, 0.14, True, _fixed(srng, 8.5, 11.0))
+        if software and srng.random() < 0.6:
+            add("Convertible Senior Notes", 5, 0.14, False, _fixed(srng, 0.75, 3.5))
+        two_series = srng.random() < (0.35 if sponsor else 0.50)
+        if two_series:
+            add("Unsecured Notes due {due}", 5, 0.12, False, _fixed(srng, 5.5, 8.5))
+            add("Unsecured Notes due {due}", 5, 0.12, False, _fixed(srng, 6.5, 10.0))
+        elif srng.random() < 0.9:
+            add("Senior Unsecured Notes", 5, 0.20, False, _fixed(srng, 6.0, 10.5))
+        if sponsor and srng.random() < 0.65:
+            add("HoldCo PIK Toggle Notes", 6, 0.08, False, _fixed(srng, 10.5, 13.5, " PIK toggle"))
+        elif not sponsor and srng.random() < 0.3:
+            add("Senior Subordinated Notes", 6, 0.08, False, _fixed(srng, 8.5, 11.5))
+
+    # Each weight moves by up to a fifth, then they are scaled to the funded debt.
+    layers.sort(key=lambda x: x[1])                           # stable: senior first
+    w = [wt * float(srng.uniform(0.8, 1.2)) for _, _, wt, _, _ in layers]
+    tot = sum(w)
+    mix = [(lab, rank, round(wi / tot, 4), sec) for (lab, rank, _, sec, _), wi in zip(layers, w)]
+    mix[0] = (mix[0][0], mix[0][1], round(1 - sum(m[2] for m in mix[1:]), 4), mix[0][3])
+    return mix, [c for *_, c in layers]
+
+
 def _price_from(wf, name: str) -> float:
     row = wf[wf["claim"] == name]
     if row.empty:
@@ -351,28 +451,13 @@ def generate(seed: int, index: int, cid: str | None = None) -> Situation:
     abl_commitment = round(revs[2] * float(rng.uniform(0.05, 0.12)), 0)
     abl_drawn = round(abl_commitment * float(rng.uniform(0.0, 0.85)), 0) if rng.random() < 0.6 else 0.0
 
-    shape = rng.random()
-    if shape < 0.34:
-        mix = [("First Lien Term Loan B", 2, 1.0, True)]
-    elif shape < 0.60:
-        mix = [("First Lien Term Loan B", 2, 0.74, True), ("Second Lien Term Loan", 4, 0.26, True)]
-    elif shape < 0.82:
-        mix = [("First Lien Term Loan B", 2, 0.62, True), ("Senior Unsecured Notes", 5, 0.38, False)]
-    else:
-        mix = [("First Lien Term Loan B", 2, 0.50, True), ("Senior Secured Notes", 3, 0.24, True),
-               ("Senior Unsecured Notes", 5, 0.26, False)]
-
-    coupons = []
-    for label, rank, share, sec in mix:
-        if sec and rank <= 3:
-            bps = int(rng.integers(325, 650))
-            coupons.append((f"S+{bps}", round(0.0435 + bps / 10000, 5)))
-        elif sec:
-            bps = int(rng.integers(650, 950))
-            coupons.append((f"S+{bps}", round(0.0435 + bps / 10000, 5)))
-        else:
-            c = float(rng.uniform(6.0, 10.5))
-            coupons.append((f"{c:.3f}%", round(c / 100, 5)))
+    # The stack's shape, coupons, prices and notes come from a stream of their own, so the
+    # structure can be deepened without moving the statements, the valuation or the path.
+    # The main stream still makes the draws the old one-to-three-class shape made here, in
+    # the same order, purely to keep every later main-stream draw where it was.
+    _legacy_stack_draws(rng)
+    srng = np.random.default_rng(np.random.SeedSequence([int(seed), int(index), STACK_STREAM]))
+    mix, coupons = _stack(srng, arch, sector)
     interest_run_rate = sum(total_debt * share * rate for (_, _, share, _), (_, rate) in zip(mix, coupons))
     interest_run_rate += abl_drawn * 0.0785
 
@@ -456,12 +541,33 @@ def generate(seed: int, index: int, cid: str | None = None) -> Situation:
         return cl
 
     trade_claims = round(revs[2] * float(rng.uniform(0.04, 0.10)), 0)
+    months = int(rng.integers(9, 68))
+    rng.integers(len(MONTHS))       # once the maturity month; kept so later draws stay put
+    if arch.key == "liquidity_wall":
+        # A wall is a maturity the company cannot refinance: the first class falls due
+        # inside eighteen months, which is what the archetype's description promises.
+        months = 9 + months % 10
+
+    # Maturities run later down the stack. A class's date is counted from the as-of month,
+    # December 2026, so the date printed and the months to maturity are one fact. Two series
+    # of the same notes carry their year in the name, because that is how the market tells
+    # them apart.
+    dues = []
+    for label, *_ in mix:
+        if "{due}" in label and dues and (11 + dues[-1]) // 12 == (11 + months) // 12:
+            months += 12          # two series of one bond never share a year, or a name
+        dues.append(months)
+        months += int(srng.integers(6, 16))
+    mix = [(label.format(due=2026 + (11 + d) // 12), rank, share, sec)
+           for (label, rank, share, sec), d in zip(mix, dues)]
+
     claims = claims_for(mix, abl_drawn, trade_claims)
     wf_now = waterfall(market_ev, max(build_year(years[2]).cash, 0.0), claims,
                        admin_costs=0.03 * market_ev)
 
-    months = int(rng.integers(9, 68))
-    mat_i = int(rng.integers(len(MONTHS)))
+    # Classes of one rank are paid pro rata, so the market prices them off one recovery:
+    # one draw of noise per rank, not per class.
+    noise = {}
     tranches = []
     for n, (label, rank, share, sec) in enumerate(mix):
         amt = round(total_debt * share, 1)
@@ -471,16 +577,23 @@ def generate(seed: int, index: int, cid: str | None = None) -> Situation:
         nearness = {"Early stress": 0.45, "Deteriorating": 0.68, "Cyclical trough": 0.55,
                     "Post-LME": 0.78, "In Chapter 11": 0.92}[arch.stage]
         px = implied * nearness + 100 * (1 - nearness)
-        px = min(101.0, max(4.0, px * float(rng.uniform(0.95, 1.05))))
+        if rank not in noise:
+            noise[rank] = float(srng.uniform(0.95, 1.05))
+        px = min(101.0, max(4.0, px * noise[rank]))
+        # A junior class never quotes above a senior one: what it can recover is capped by
+        # what the class ahead of it can.
+        senior_px = [t.mid for t in tranches if t.rank < rank]
+        if senior_px:
+            px = min(px, min(senior_px))
         spread = max(0.25, min(4.0, (100 - px) * 0.06))
         coupon, rate = coupons[n]
+        due = dues[n]
         tranches.append(Tranche(
             f"{cid}_{['R','T','N','S','U','J'][rank - 1]}{n}", label, rank, amt, coupon, rate,
-            f"{MONTHS[mat_i]} {2027 + months // 12}", months + n * 7, sec,
+            f"{MONTHS[(11 + due) % 12]} {2026 + (11 + due) // 12}", due, sec,
             round(px - spread / 2, 2), round(px + spread / 2, 2),
-            borrowable=px > 20 and rng.random() < 0.8,
-            note=_tranche_note(rng, label, px, rank, arch)))
-        months += int(rng.integers(5, 16))
+            borrowable=px > 20 and srng.random() < 0.8,
+            note=_tranche_note(srng, label, px, rank, arch)))
 
     eq_resid = max(0.0, market_ev + build_year(years[2]).cash - total_debt - abl_drawn - trade_claims)
     shares = round(float(rng.uniform(28, 220)), 1)
@@ -490,7 +603,10 @@ def generate(seed: int, index: int, cid: str | None = None) -> Situation:
     def resolve(p: str):
         ev = round(true_ev * PATH_EV[p], 0)
         adm = round(PATH_ADMIN[p] * ev, 1)
-        return ev, adm, waterfall(ev, max(build_year(years[2]).cash * 0.5, 0.0), claims, admin_costs=adm)
+        # The balance-sheet cash the player's own waterfall uses (analysis.metrics.recovery_at).
+        # It was once halved here with no stated reason, which left a thin junior class up to
+        # thirty points from the waterfall the player can run.
+        return ev, adm, waterfall(ev, max(build_year(years[2]).cash, 0.0), claims, admin_costs=adm)
 
     res_ev, admin, wf_end = resolve(path)
     # A company only "recovers" if the recovered value actually covers its debt. Where it does

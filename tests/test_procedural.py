@@ -208,3 +208,77 @@ def test_the_one_liner_promises_no_covenant_the_document_lacks(s):
     names were covenant-lite and still described 'a maintenance covenant about to be tripped'."""
     if s.docs.maintenance_covenant is None:
         assert "covenant about to be tripped" not in s.one_liner, s.id
+
+
+# --------------------------------------------------------------------------- the stack
+# A real distressed name carries four to seven classes, and most of the hard questions —
+# where value runs out, who is primed, what pari passu means when two bonds mature years
+# apart — live in the middle of the stack. These hold the generated stacks to that.
+
+MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def test_the_stacks_are_deep_and_varied():
+    counts = sorted(len(s.tranches) for s in UNIVERSE)
+    assert counts[len(counts) // 2] >= 4, f"median {counts[len(counts) // 2]} classes"
+    assert sum(c >= 5 for c in counts) >= 6
+    assert sum(any(t.rank == 6 for t in s.tranches) for s in UNIVERSE) >= 8, "a layer below the senior notes"
+    assert sum(any(t.rank == 4 for t in s.tranches) for s in UNIVERSE) >= 15, "second liens"
+    pari = sum(any(c >= 2 for c in Counter(t.rank for t in s.tranches if not t.secured).values())
+               for s in UNIVERSE)
+    assert pari >= 6, "two unsecured series of one rank, maturing apart"
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_the_stack_is_ordered_and_honest(s):
+    ts = s.tranches
+    assert len({t.name for t in ts}) == len(ts), "the waterfall keys on the name"
+    assert all(len(t.name) <= 30 for t in ts), "the CAP name column is 30 wide; a cut name loses its year"
+    assert [t.rank for t in ts] == sorted(t.rank for t in ts), "senior first: tranches[0] is read as senior"
+    secured = [t.rank for t in ts if t.secured]
+    assert len(secured) == len(set(secured)), "the waterfall pays one rank's secured claims in list order"
+    for a in ts:
+        for b in ts:
+            if b.rank > a.rank:
+                assert b.mid <= a.mid + 1e-9, f"{b.name} quoted above {a.name}"
+                assert b.months_to_maturity >= a.months_to_maturity
+            if b.rank == a.rank:
+                assert s.hidden.final_prices[a.id] == s.hidden.final_prices[b.id], "pari passu"
+                assert abs(a.mid - b.mid) < 0.01, "pari passu classes trade off one recovery"
+    for t in ts:
+        assert ("PIK" in t.coupon) == ("PIK" in t.name), t.name
+
+
+@pytest.mark.parametrize("s", UNIVERSE, ids=[s.id for s in UNIVERSE])
+def test_a_printed_maturity_is_its_months_to_maturity(s):
+    """Counted from December 2026, the as-of month. One fact, not two."""
+    for t in s.tranches:
+        k = 11 + t.months_to_maturity
+        assert t.maturity == f"{MONTH[k % 12]} {2026 + k // 12}", t.name
+        m = re.search(r"due (\d{4})", t.name)
+        if m:
+            assert int(m.group(1)) == 2026 + k // 12, t.name
+
+
+def test_the_stack_stream_moves_nothing_but_the_stack(monkeypatch):
+    """The structure has a random stream of its own, so it can change without moving the
+    statements, the valuation, the document or the resolution path."""
+    import situations.procedural as p
+    base = [generate(20270111, i) for i in range(12)]
+    monkeypatch.setattr(p, "STACK_STREAM", p.STACK_STREAM + 1)
+    moved = [generate(20270111, i) for i in range(12)]
+    for a, b in zip(base, moved):
+        assert [y.revenue for y in a.years] == [y.revenue for y in b.years]
+        assert [y.ebitda for y in a.years] == [y.ebitda for y in b.years]
+        assert a.docs == b.docs and a.comps == b.comps and a.hidden.path == b.hidden.path
+        assert a.equity.shares == b.equity.shares
+        assert sum(t.amount for t in a.tranches) == pytest.approx(sum(t.amount for t in b.tranches), abs=1)
+    assert any([t.name for t in a.tranches] != [t.name for t in b.tranches] for a, b in zip(base, moved))
+
+
+def test_a_liquidity_wall_has_a_wall():
+    """The archetype promises a maturity inside eighteen months; the stack has to keep it."""
+    walls = [s for s in UNIVERSE if "maturity inside eighteen months" in s.one_liner]
+    assert walls
+    for s in walls:
+        assert min(t.months_to_maturity for t in s.tranches) <= 18, s.id
