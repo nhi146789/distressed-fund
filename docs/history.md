@@ -1002,6 +1002,26 @@ status now shows the whole reason instead of the first forty characters. Checked
 sweeping every screen, on the desk and in practice, for sideways overflow at both widths:
 none.
 
+**Handed over a step at a time (2 Dec 2026).** Vinh wanted the guided case to read as the
+intro carried on, not as a list. A strip on top of every screen, with GUIDE showing all
+thirteen steps, meant the whole route was laid out from the start. Now the MD sits in the
+corner (`COACH`, `web/index.html`) with her floor portrait. She arrives right after the
+terminal tour's "Let's see." and says only the step in hand. When a step is done she says
+so, then gives you the next one. `guided.strip` gained what the card needs (position, brief,
+part of the step, the previous step's closing line, her look), and still nothing past the
+current step. GUIDE lists only the steps reached ("n more, one at a time"). Held by three
+tests in `test_guided.py`, each confirmed by reintroducing its bug.
+
+**A blank page (3 Dec 2026).** Still not guided enough: the corner card said what to do
+next, but every screen, key and piece of work was on the desk from the first minute.
+Vinh asked that a new analyst be treated as a blank page. Now a screen exists only once a
+step has brought it in (NOT YET otherwise, and it does not count as read). The function
+keys, HELP and ACT show only what has been brought in. The first time a screen opens,
+Elena builds it in front of you, one section at a time, saying what each section is and
+how to read it (`guided.LESSONS`). Her words are general, never what this name's section
+shows, and are run through the same no-leak probe as the script. Held by five tests, each
+confirmed by reintroducing its bug. The same sitting fixed a race in `INTRO`: pressing on
+during a card's fade showed nothing and threw on `hold`.
 ### 1.1c-ter The covenant over time
 
 A compliance table says the company passed on five dates. It cannot show the quarter the

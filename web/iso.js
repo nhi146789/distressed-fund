@@ -766,6 +766,7 @@ function scenery(){
 
   // the background staff, scenery only
   for(const [x, y, facing, pose, shirt, hair, skin] of STAFF){
+    if(SCENE.on && x === SCENE.you[0] && y === SCENE.you[1]) continue;    // SCENE: your chair
     const n = {shirt, hair, skin};
     if(pose === 'sit') push(seated(x, y, facing, n));
     else push(item(x + y, [], g => {
@@ -914,13 +915,335 @@ window.isoBlocked = function(fx, fy){
   return false;
 };
 
+/* ------------------------------------------------------------------ TOUR
+   Elena Vasquez's walk round the floor, once per campaign, straight after the intro.
+   She gets up from her office, meets you off the lift, and walks you past every station,
+   saying what each one is for; you follow her trail. ENTER moves on, S skips. While she
+   walks she is drawn standing here and left out of STATIC; at the end she goes back to
+   her desk. Lines are written here; each station's name and sub-line are server.py's.
+   It carries no price, name on the screen or answer, like everything else in the room. */
+const TOUR = window.TOUR = {
+  on: false, i: -1, at: null, trail: [], path: [], waiting: false, facing: 's',
+  last: 0, done: null, box: null,
+  // [station key or null, where she stands, the way there, what she says]
+  stops(){
+    const who = k => { const n = (S.npcs || []).find(p => p.key === k); return n ? n.name : null; };
+    const marcus = who('marcus'), hana = who('hana'), ade = who('ade'), tom = who('tom');
+    const staff = [marcus, hana, tom].filter(Boolean);
+    return [
+      ['exit', [15.0, 4.85], [[15.0, 4.85]],
+       `Morning. Walk with me. Those are the lifts: taking them ends your day. The market keeps
+        moving while you are out, but nothing that needs your decision is decided without you.`],
+      ['phones', [12.5, 4.95], [[14.2, 5.35], [12.5, 4.95]],
+       `The dealers' desk. The sell side calls here with paper to show, and you call them
+        for colour on a name. Lender calls come in here too.${marcus ? ` ${marcus} runs trading; he hears everything first.` : ''}`],
+      ['group', [12.0, 6.5], [[12.4, 5.5], [12.0, 6.5]],
+       `The group room. When creditors organise, the ad hoc group meets in there. It is
+        restricted: you go in only when they ask for you, and they ask people they trust.`],
+      ['legal', [9.15, 5.6], [[11.0, 5.6], [9.15, 5.6]],
+       `Documents. Credit agreements, indentures, and restructuring counsel on the phone.${hana ? ` ${hana} knows every covenant in the building.` : ''}
+        Most mistakes on this floor start with somebody not reading these.`],
+      ['research', [6.9, 5.6], [[6.9, 5.6]],
+       `Research. Industry work and comparables.${ade ? ` ${ade} sits over here; ask him what a sector looks like before you model it.` : ''}`],
+      ['boardroom', [4.0, 5.6], [[4.0, 5.6]],
+       `The committee room. Nothing goes on the book until the committee approves the size,
+        and they read your memo before they read anything else.`],
+      ['board', [10.9, 2.55], [[5.6, 5.8], [5.6, 2.55], [10.9, 2.55]],
+       `The screen. Every name being shown today and where it trades. TAB brings it up from
+        anywhere on the floor. There are more names on it than you will ever cover.`],
+      ['desk', [7.4, 5.3], [[5.6, 2.55], [5.6, 5.3], [7.4, 5.3]],
+       `And this is you.${staff.length ? ` ${staff.length > 1 ? staff.slice(0, -1).join(', ') + ' and ' + staff[staff.length - 1] : staff[0]} sit around you; talk to anyone with E, it costs a quarter of an hour.` : ''}
+        Filings, the model and the memo are all at your desk. Sit down with E and log on.`],
+    ];
+  },
+
+  start(){
+    return new Promise(res => {
+      if(!S || !S.boss){ res(); return; }
+      this.done = res; this.on = true; this.i = -1; this.waiting = false;
+      this.at = [15.0, 2.3];                     // up from her desk this.trail = [];
+      this.list = this.stops(); STATIC = null;              // she stands up: rebuilt without her
+      this.box = document.getElementById('tour');
+      this.next();
+    });
+  },
+
+  next(){
+    if(!this.on) return;
+    this.i++;
+    this.hide();
+    if(this.i >= this.list.length) return this.end();
+    this.path = this.list[this.i][2].slice();
+    this.waiting = false;
+  },
+
+  arrive(){
+    this.waiting = true; this.facing = 's';
+    const [key, , , line] = this.list[this.i];
+    const st = (S.stations || []).find(s => s.key === key) || {};
+    const boss = S.boss.name.toUpperCase(), n = this.list.length;
+    this.box.innerHTML = `<div class="tk">${(st.name || '').toUpperCase()}
+        ${st.sub ? `<span>· ${st.sub}</span>` : ''}<em>${this.i + 1} / ${n}</em></div>
+      <div class="tw">${boss}</div><p>${line.replace(/\s+/g, ' ')}</p>
+      <div class="tf"><b>ENTER</b> ${this.i + 1 < n ? 'WALK ON' : 'DONE'} &nbsp;·&nbsp; <b>S</b> SKIP THE TOUR</div>`;
+    this.box.className = 'on';
+    if(SND.ctx && SND.on) SND.phrase('elena', 0, SND.ctx.currentTime + 0.1);
+  },
+  hide(){ if(this.box) this.box.className = ''; },
+
+  end(){
+    if(!this.on) return;
+    this.on = false; this.hide(); STATIC = null;           // back to her desk
+    jfetch('/api/intro', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                          body: JSON.stringify({part: 'tour'})})
+      .then(r => r.json()).then(st => { if(st && !st.error) S = st; }).catch(() => {});
+    if(this.done) this.done();
+  },
+
+  key(e){
+    const k = e.key.toLowerCase();
+    e.preventDefault();
+    if(k === 's' || k === '`') this.end();
+    else if((k === 'enter' || k === ' ' || k === 'e') && this.waiting) this.next();
+  },
+
+  /* Every frame: she walks the path; you walk her trail a step and a bit behind. */
+  step(){
+    const dt = Math.min(0.05, Math.max(0, t - this.last)); this.last = t;
+    if(!this.on) return;
+    const sp = 2.6 * dt;
+    if(!this.waiting && this.path.length){
+      const [tx, ty] = this.path[0], dx = tx - this.at[0], dy = ty - this.at[1], d = Math.hypot(dx, dy);
+      if(d <= sp){ this.at = [tx, ty]; this.path.shift(); if(!this.path.length) this.arrive(); }
+      else {
+        this.at = [this.at[0] + dx / d * sp, this.at[1] + dy / d * sp];
+        this.facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'e' : 'w') : (dy > 0 ? 's' : 'n');
+      }
+      const lt = this.trail[this.trail.length - 1];
+      if(!lt || tileDist(lt, this.at) > 0.08) this.trail.push(this.at.slice());
+    }
+    // you: along her trail, stopping about a tile and a quarter behind her
+    const me = G(player.x, player.y);
+    while(this.trail.length > 1 && tileDist(me, this.trail[0]) < 0.12) this.trail.shift();
+    const goal = this.trail[0];
+    if(goal && tileDist(me, this.at) > 1.25){
+      const dx = goal[0] - me[0], dy = goal[1] - me[1], d = Math.hypot(dx, dy) || 1, s2 = Math.min(d, sp * 1.1);
+      [player.x, player.y] = F(me[0] + dx / d * s2, me[1] + dy / d * s2);
+      player.bob = Math.floor(t * 9) % 2; player.moving = true;
+      if(t - (player.lastStep || 0) > 0.34){ player.lastStep = t; SND.step(); }
+    } else { player.bob = 0; player.moving = false; }
+  },
+
+  draw(){
+    const [x, y] = this.at, moving = !this.waiting && this.path.length;
+    return item(x + y, [], g => {
+      const [sx, sy] = P(x, y, 0);
+      g.save(); g.globalAlpha = 0.25; g.fillStyle = SHADE; g.beginPath(); g.ellipse(sx, sy, 4, 2, 0, 0, Math.PI * 2); g.fill(); g.restore();
+      const head = standingBody(g, x, y, S.boss, this.facing, moving ? Math.floor(t * 8) % 2 : 0);
+      PLATES.push({n: S.boss, at: [x, y], head});
+    });
+  },
+};
+
+
+/* ----------------------------------------------------------------- SCENE
+   The opening cutscene, once per campaign, between the title card and TOUR: the offer
+   in the committee room, the lift up to 31, and the floor seen whole before the camera
+   closes in on you at the lifts. You have no control; ENTER moves on a line, S skips
+   the lot. Elena's lines are spoken (SND.say). The lift is a DOM overlay (#lift in
+   index.html); the room and the reveal are the office's own drawing. Nothing in it
+   carries a price, a name on the screen or an answer. */
+const YOU_LOOK = {shirt: '#e0a93b', hair: '#241a12', skin: '#e0b78f', trousers: '#2b3350'};
+const SCENE = window.SCENE = {
+  on: false, phase: '', i: 0, cam: null, seated: true, her: null, me: null, path: [],
+  hpath: [], waiting: false, last: 0, done: null, box: null, timers: [],
+  you: [2.7, 3.45],                       // your chair, across the table from her
+  seat: [2.7, 1.05],                      // hers, between two of the committee
+  lines(){
+    const day = S.hours_max || 8, cost = S.cover_hours || 0;
+    return [
+      `Thank you for coming back in. I will keep this short.`,
+      `We buy the debt of companies that cannot pay what they owe. When the price is wrong,
+       it is usually because nobody read the credit agreement, or nobody worked out who gets
+       paid first.`,
+      `You will get ${day} hours a day. One name done properly, screened, worked, written up
+       and taken to committee, costs ${cost}. More names will cross your screen than you can
+       cover. Choosing which to drop is the job.`,
+      null,                                  // she stands, comes round the table, and you shake hands
+      `The committee met this morning. Congratulations. Welcome to Howe & Partners.`,
+      `Thirty-first floor. I will meet you off the lift, and we will start with one name
+       together: Calderon Stores.`,
+    ];
+  },
+
+  play(){
+    return new Promise(res => {
+      if(!S || !S.boss){ res(); return; }
+      this.done = res; this.on = true; this.list = this.lines(); this.i = -1;
+      this.phase = 'room'; this.seated = true; this.her = {at: this.seat.slice(), facing: 's', sit: true};
+      this.cam = [2.7, 2.3]; this.path = []; this.hpath = [];
+      [player.x, player.y] = F(this.you[0], this.you[1]);
+      CAM.tz = 3.0; CAM.ready = false; STATIC = null;
+      this.box = document.getElementById('tour');
+      this.after(900, () => this.next());
+    });
+  },
+  after(ms, fn){ this.timers.push(setTimeout(() => { if(this.on) fn(); }, ms)); },
+
+  say(line){
+    const boss = S.boss.name.toUpperCase(), n = this.list.filter(Boolean).length;
+    const k = this.list.slice(0, this.i + 1).filter(Boolean).length;
+    this.box.innerHTML = `<div class="tk">THE COMMITTEE ROOM <span>· HOWE &amp; PARTNERS</span><em>${k} / ${n}</em></div>
+      <div class="tw">${boss}</div><p>${line.replace(/\s+/g, ' ')}</p>
+      <div class="tf"><b>ENTER</b> ${k < n ? 'CONTINUE' : 'LEAVE'} &nbsp;·&nbsp; <b>S</b> SKIP</div>`;
+    this.box.className = 'on'; this.waiting = true;
+    SND.say(line.replace(/\s+/g, ' '));
+  },
+
+  next(){
+    if(!this.on || this.phase !== 'room') return;
+    this.i++; this.waiting = false; this.box.className = ''; SND.hush();
+    if(this.i >= this.list.length) return this.lift();
+    const line = this.list[this.i];
+    if(line) return this.say(line);
+    // the handshake: both of you up, round the end of the table, face to face
+    this.seated = false; this.her.sit = false; STATIC = null;
+    SND.noise(0.12, 260, 0.02); SND.noise(0.12, 240, 0.02, 0.35);         // two chairs back
+    this.her.path = [[4.45, 1.05], [4.45, 2.45]];
+    this.path = [[2.7, 3.95], [4.45, 3.95], [4.45, 3.0]];
+    this.cam = [3.6, 2.6];
+  },
+
+  /* Every frame: whoever has somewhere to be walks there. */
+  step(){
+    const dt = Math.min(0.05, Math.max(0, t - this.last)); this.last = t;
+    if(!this.on) return;
+    const sp = 1.7 * dt;
+    const walk = (at, path) => {
+      if(!path || !path.length) return null;
+      const [tx, ty] = path[0], dx = tx - at[0], dy = ty - at[1], d = Math.hypot(dx, dy);
+      if(d <= sp){ at[0] = tx; at[1] = ty; path.shift(); }
+      else { at[0] += dx / d * sp; at[1] += dy / d * sp; }
+      return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'e' : 'w') : (dy > 0 ? 's' : 'n');
+    };
+    let moving = false;
+    if(this.her && this.her.path && this.her.path.length){
+      this.her.facing = walk(this.her.at, this.her.path) || 's'; this.her.moving = true;
+      if(!this.her.path.length){ this.her.facing = 's'; this.her.moving = false; }
+    }
+    if(this.path.length){
+      const me = G(player.x, player.y);
+      walk(me, this.path); [player.x, player.y] = F(me[0], me[1]); moving = true;
+      if(t - (player.lastStep || 0) > 0.36){ player.lastStep = t; SND.step(); }
+      if(!this.path.length && this.phase === 'out') this.finish();
+    }
+    player.moving = moving; player.bob = moving ? Math.floor(t * 9) % 2 : 0;
+    // both arrived at the end of the table: the handshake, then her line
+    if(this.phase === 'room' && !this.seated && !this.waiting && !this.path.length
+       && !this.her.path.length && !this.shook){
+      this.shook = true; SND.shake();
+      this.after(700, () => { this.i++; this.say(this.list[this.i]); });
+    }
+  },
+
+  /* You, still in your chair. */
+  mine(){
+    const [x, y] = this.you;
+    return item(x + y, [], g => { seated(x, y, 'n', YOU_LOOK).draw(g); });
+  },
+  /* Her, in her chair or on her feet. */
+  draw(){
+    const h = this.her, [x, y] = h.at;
+    if(h.sit) return item(x + y, [], g => seated(x, y, 's', S.boss).draw(g));
+    return item(x + y, [], g => {
+      const [sx, sy] = P(x, y, 0);
+      g.save(); g.globalAlpha = 0.25; g.fillStyle = SHADE; g.beginPath(); g.ellipse(sx, sy, 4, 2, 0, 0, Math.PI * 2); g.fill(); g.restore();
+      const head = standingBody(g, x, y, S.boss, h.facing, h.moving ? Math.floor(t * 8) % 2 : 0);
+      PLATES.push({n: S.boss, at: [x, y], head});
+    });
+  },
+
+  /* The lift: doors shut, the floors count up to 31, a ding, the doors open on the floor. */
+  lift(){
+    this.phase = 'lift'; this.box.className = ''; SND.hush();
+    const el = document.getElementById('lift');
+    const when = `${(S.date || '').toUpperCase()} &nbsp;·&nbsp; 7.12 AM`;
+    el.innerHTML = `<div class="shaft"><div class="panel">
+        <div class="kick">${when}</div><div class="n">G</div><div class="arrow">&#9650;</div></div>
+        <div class="doors"><i class="l"></i><i class="r"></i></div></div>
+      <div class="foot"><b>S</b> SKIP</div>`;
+    el.className = 'on';
+    requestAnimationFrame(() => el.classList.add('vis'));
+    const n = el.querySelector('.n'), shaft = el.querySelector('.shaft');
+    this.after(900, () => { shaft.classList.add('shut'); SND.doors(1.0); });
+    this.after(2100, () => {
+      SND.hum(4.6);
+      let f = 1;
+      const tick = () => { if(!this.on || this.phase !== 'lift') return;
+        n.textContent = f; if(f++ < 31) this.timers.push(setTimeout(tick, 60 + f * f * 0.12)); };
+      tick();
+    });
+    this.after(6900, () => {
+      SND.ding(); n.textContent = '31'; el.querySelector('.arrow').style.visibility = 'hidden';
+      // behind the closed doors the floor is set out, whole, with you at the lifts
+      [player.x, player.y] = F(19.2, 8.55); this.her = null; this.cam = null; STATIC = null;
+      CAM.tz = 1; CAM.ready = false;
+    });
+    this.after(7900, () => { el.classList.add('open'); shaft.classList.remove('shut'); SND.doors(1.1); });
+    this.after(9300, () => { el.classList.remove('vis'); this.reveal(); });
+    this.after(10300, () => { el.className = ''; el.innerHTML = ''; });
+  },
+
+  /* The floor whole, then the camera eases in on you, and you step out to meet her. */
+  reveal(){
+    this.phase = 'reveal';
+    const t0 = performance.now(), dur = 2800;
+    const ease = () => {
+      if(!this.on) return;
+      const u = Math.min(1, (performance.now() - t0) / dur), e = u * u * (3 - 2 * u);
+      CAM.tz = 1 + (ZOOM - 1) * e;
+      if(u < 1) requestAnimationFrame(ease);
+    };
+    this.after(1400, () => { requestAnimationFrame(ease);
+      this.phase = 'out'; this.path = [[18.9, 8.65], [15.3, 8.6], [15.0, 5.6]]; });
+  },
+
+  finish(){
+    if(!this.on) return;
+    this.on = false; this.phase = ''; SND.hush();
+    for(const id of this.timers) clearTimeout(id);
+    this.timers = []; this.her = null; this.cam = null; this.shook = false; this.seated = true;
+    this.path = []; STATIC = null; CAM.tz = ZOOM;
+    if(this.box) this.box.className = '';
+    const el = document.getElementById('lift'); if(el){ el.className = ''; el.innerHTML = ''; }
+    // The cutscene stood in for the set-up cards, so both parts of the morning are marked.
+    const mark = part => jfetch('/api/intro', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                               body: JSON.stringify({part})}).then(r => r.json());
+    mark('intro').then(() => mark('scene')).then(st => { if(st && !st.error) S = st; }).catch(() => {});
+    if(this.done) this.done();
+  },
+
+  /* S skips the whole of it: you are put off the lift, as TOUR expects. */
+  skip(){
+    [player.x, player.y] = F(15.0, 5.6); CAM.ready = false;
+    this.finish();
+  },
+
+  key(e){
+    const k = e.key.toLowerCase();
+    e.preventDefault();
+    if(k === 's' || k === '`') this.skip();
+    else if((k === 'enter' || k === ' ' || k === 'e') && this.phase === 'room' && this.waiting) this.next();
+  },
+};
+
 /* --------------------------------------------------------------- the frame */
 let KEY = '', BASE = null, GLOW = null, ITEMS = null, STATIC = null, PLATES = [], YOU = null, SPAWNED = false;
 
 function build(){
   STATIC = scenery();
   for(const n of S.npcs){ const st = SEAT[n.key]; if(st) STATIC.push(seated(st[0], st[1], st[2], n)); }
-  if(S.boss) STATIC.push(seated(SEAT.elena[0], SEAT.elena[1], 's', S.boss));
+  if(S.boss && !TOUR.on && !SCENE.on) STATIC.push(seated(SEAT.elena[0], SEAT.elena[1], 's', S.boss));   // TOUR: up and walking
   SOLIDS = [];
   for(const it of STATIC){
     if(it.solid) SOLIDS.push(it.solid);
@@ -965,14 +1288,16 @@ window.isoDraw = function(){
   if(!SPAWNED){ [player.x, player.y] = F(15.0, 5.6); SPAWNED = true; }     // off the lift
   const key = Math.round(h * 10) + '|' + weather;
   if(key !== KEY){ KEY = key; rebuild(h, phase, weather); }
-  { const [pgx0, pgy0] = G(player.x, player.y); follow(P(pgx0, pgy0, 12)); }
+  TOUR.step(); SCENE.step();
+  if(SCENE.on && SCENE.cam) follow(P(SCENE.cam[0], SCENE.cam[1], 12));
+  else { const [pgx0, pgy0] = G(player.x, player.y); follow(P(pgx0, pgy0, 12)); }
   ctx.fillStyle = '#1b1722'; ctx.fillRect(0, 0, W, H);
   const world = (fn) => { ctx.save(); ctx.scale(CAM.z, CAM.z); ctx.translate(-CAM.x, -CAM.y); fn(); ctx.restore(); };
   world(() => { ctx.drawImage(BASE, WR.x, WR.y, WR.w, WR.h); rainOnGlass(ctx, weather); });
   SND.weather(weather);                  // the rain you can hear, when the sky says rain
 
   const [pgx, pgy] = G(player.x, player.y);
-  const dyn = [item(pgx + pgy, [], g => {
+  const dyn = SCENE.on && SCENE.seated ? [SCENE.mine()] : [item(pgx + pgy, [], g => {
     const [sx, sy] = P(pgx, pgy, 0);
     g.save(); g.globalAlpha = 0.25; g.fillStyle = SHADE; g.beginPath(); g.ellipse(sx, sy, 4, 2, 0, 0, Math.PI * 2); g.fill(); g.restore();
     const [hx, hy] = standingBody(g, pgx, pgy, {shirt: '#e0a93b', hair: '#241a12', skin: '#e0b78f', trousers: '#2b3350'}, 's', player.bob);
@@ -981,6 +1306,8 @@ window.isoDraw = function(){
     const [ux, uy] = onScreen([hx, hy]);
     YOU = {x: ux, top: uy, at: [pgx, pgy]};
   })];
+  if(TOUR.on) dyn.push(TOUR.draw());
+  if(SCENE.on && SCENE.her) dyn.push(SCENE.draw());
   if(S.intern){
     const n = S.intern, [ix, iy] = SEAT.intern;
     dyn.push(item(ix + iy, [], g => {
@@ -998,7 +1325,8 @@ window.isoDraw = function(){
   boardBars(f);
   // Anything tall between you and the camera goes see-through, so you never lose
   // yourself behind a pillar or a wall of the lifts.
-  const you0 = P(pgx, pgy, 12), myKey = pgx + pgy;
+  const fx = SCENE.on && SCENE.cam ? SCENE.cam : [pgx, pgy];      // SCENE: keep the table in view
+  const you0 = P(fx[0], fx[1], 12), myKey = fx[0] + fx[1];
   const hides = it => {
     if(it.key <= myKey) return false;
     for(const [x, y, w, d, z0, h] of it.boxes.concat(it.solid ? [[it.solid[0], it.solid[1], it.solid[2] - it.solid[0], it.solid[3] - it.solid[1], 0, GLASS]] : [])){
@@ -1039,7 +1367,7 @@ window.isoDraw = function(){
     if(plate && tileDist(me, plate.at) < 5){ const [hx, hy] = onScreen(plate.head);
       CHAT.who = {...w, x: hx, y: hy + 40}; drawChatter(); CHAT.who = w; }
   }
-  if((who || near) && !dialog && YOU){
+  if((who || near) && !dialog && YOU && !TOUR.on && !SCENE.on){
     const fl = who && S.floor[who.key];
     const lbl = who ? '[E] TALK TO ' + fl.name.split(' ')[0].toUpperCase() + (fl.talked ? ' · SPOKE TODAY' : '')
               : '[E] ' + (near.key === 'board' ? 'THE SCREEN' : near.key === 'exit' ? 'END THE DAY' : near.name.toUpperCase());
@@ -1049,9 +1377,18 @@ window.isoDraw = function(){
     text(lbl, x + 4, y + 2, C.gold);
   }
   if(CASE){
+    // Just above the key line (#hint), which now has a solid backing and would cover a
+    // label drawn in the last rows. Measured each frame: the line wraps on a narrow window.
     const l = CASE.id + ' ' + CASE.name;
-    px(6, H - 14, Math.min(W - 12, CW * (l.length + 1) + 6), 12, 'rgba(10,15,30,.75)');
-    text(l, 9, H - 12, C.mute);
+    let ly = H - 14;
+    const hb = document.getElementById('hint'), cr = cv.getBoundingClientRect();
+    // Not offsetParent: it is always null for a fixed element, which #hint is.
+    if(hb && getComputedStyle(hb).display !== 'none' && cr.height){
+      const top = (hb.getBoundingClientRect().top - cr.top) * H / cr.height;
+      ly = Math.min(ly, Math.floor(top) - 16);
+    }
+    px(6, ly, Math.min(W - 12, CW * (l.length + 1) + 6), 12, 'rgba(10,15,30,.75)');
+    text(l, 9, ly + 2, C.mute);
   }
 };
 })();

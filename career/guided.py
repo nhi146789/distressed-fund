@@ -80,14 +80,16 @@ class PracticeCareer(Career):
         d = Career.to_dict(self)
         d["practice"] = True
         d["guide"] = {"seen": list(self.guide.get("seen", [])),
-                      "called": list(self.guide.get("called", []))}
+                      "called": list(self.guide.get("called", [])),
+                      "toured": list(self.guide.get("toured", []))}
         return d
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "PracticeCareer":
         c = super().from_dict(d)
         g = d.get("guide") or {}
-        c.guide = {"seen": list(g.get("seen", [])), "called": list(g.get("called", []))}
+        c.guide = {"seen": list(g.get("seen", [])), "called": list(g.get("called", [])),
+                   "toured": list(g.get("toured", []))}
         return c
 
 
@@ -551,6 +553,8 @@ def _guide(c: Career) -> dict:
 def note_seen(c: Career, fn: str) -> bool:
     """Record that a screen was opened, unlocked. True if this is new."""
     fn = (fn or "").upper()
+    if not introduced(c, fn):
+        return False
     seen = _guide(c).setdefault("seen", [])
     if fn in seen:
         return False
@@ -585,13 +589,30 @@ def strip(c: Career) -> dict:
         return {"who": MENTOR, "step": "DONE", "title": "The case is walked",
                 "line": "That is the whole process, once. PRACTICE EXIT returns you to your "
                         "campaign; PRACTICE RESTART runs Calderon again.",
-                "next": "PRACTICE EXIT"}
+                "next": "PRACTICE EXIT", "flag": "", "key": "done",
+                "n": len(SCRIPT), "of": len(SCRIPT), "brief": "", "part": 1, "parts": 1,
+                "prev": SCRIPT[-1].done, "look": mentor_look()}
     todo = [t for t in st.needs if not met(c, t)]
+    i = SCRIPT.index(st)
     return {"who": MENTOR,
             "step": (f"STEP {st.number}" if st.number
-                     else f"{SCRIPT.index(st) + 1} OF {len(SCRIPT)}"),
+                     else f"{i + 1} OF {len(SCRIPT)}"),
             "title": st.title, "line": _next_line(st, todo),
-            "next": next_command(c, st), "flag": flag(c)}
+            "next": next_command(c, st), "flag": flag(c),
+            # What the corner card needs to hand the case over one piece at a time: which
+            # step and which part of it, the step's brief for when it first arrives, and
+            # what she said on finishing the one before. Nothing later than the current
+            # step is in here, so nothing ahead can be shown.
+            "key": st.key, "n": i + 1, "of": len(SCRIPT), "brief": st.brief,
+            "part": len(st.needs) - len(todo) + 1, "parts": len(st.needs),
+            "prev": SCRIPT[i - 1].done if i > 0 else "", "look": mentor_look()}
+
+
+def mentor_look() -> dict:
+    """Elena's portrait, from the floor's own record of her, so there is one face."""
+    from career.floor import COLLEAGUES
+    p = COLLEAGUES.get("elena")
+    return dict(p.look) if p else {}
 
 
 def flag(c: Career) -> str:
@@ -761,3 +782,357 @@ def debrief_facts(c: Career) -> list[tuple[str, str]]:
                      f"{h.excluded_penalty.get(t.id, final):,.1f} outside it")
         rows.append((f"{t.name}, final", line))
     return rows
+
+
+
+# ------------------------------------------------------------------ one thing at a time
+# A new analyst is a blank page. In practice nothing is on the desk until the MD has put
+# it there: a screen opens only once a step has reached it, the work list shows only the
+# work of the steps reached, and the first time a screen opens she goes through it a
+# section at a time, each one appearing as she explains it. What she says is general
+# (what a section is and how to read it), never what this name's section shows.
+
+ALWAYS = ("GUIDE", "HELP", "SCRN")
+
+
+def _reached(c: Career) -> list[Step]:
+    st = current(c)
+    return list(SCRIPT) if st is None else list(SCRIPT[:SCRIPT.index(st) + 1])
+
+
+def introduced(c: Career, fn: str) -> bool:
+    """Whether the MD has brought this screen in yet. Everything is, once the case is done."""
+    fn = (fn or "").upper()
+    if fn in ALWAYS or current(c) is None:
+        return True
+    return any(fn in st.opens for st in _reached(c))
+
+
+def screens_so_far(c: Career) -> list[str]:
+    """The screens brought in so far, in the order she brought them."""
+    out = ["GUIDE"]
+    for st in _reached(c):
+        for fn in st.opens:
+            if fn not in out:
+                out.append(fn)
+    return out
+
+
+def work_so_far(c: Career) -> set[str]:
+    """What the work list may show: the knowledge the reached steps need, and the committee
+    once the memo step is reached."""
+    out: set[str] = set()
+    for st in _reached(c):
+        out |= {t[2:] for t in st.needs if t.startswith("k:")}
+        if "ic" in st.needs:
+            out.add("ic")
+    return out
+
+
+def toured(c: Career, fn: str) -> bool:
+    return (fn or "").upper() in _guide(c).get("toured", [])
+
+
+def note_toured(c: Career, fn: str) -> bool:
+    """Record that she has been through this screen with you. True if this is new."""
+    fn = (fn or "").upper()
+    t = _guide(c).setdefault("toured", [])
+    if not fn or fn in t:
+        return False
+    t.append(fn)
+    return True
+
+
+@dataclass(frozen=True)
+class Lesson:
+    at: str      # "HEAD TEXT" (start of a head's or a picture's title), "@type", or "tab:Name"
+    title: str
+    text: str
+
+
+def _L(*rows):
+    return tuple(Lesson(*r) for r in rows)
+
+
+LESSONS: dict[str, tuple[Lesson, ...]] = {
+    "SCRN": _L(
+        ("@table", "THE NAMES ON THE DESK",
+         "Every company on the desk is a row: who it is, what stage its trouble is at, and "
+         "where its debt trades. Here there is one, Calderon. On the real desk there will be "
+         "fifty, and choosing which ones to look at is half the job."),
+    ),
+    "GUIDE": _L(
+        ("tab:This step", "YOUR NOTES FOR THIS STEP",
+         "What this step is for, the screens to open, what to look for and what a good "
+         "answer looks like. Come back here whenever you are unsure what to do next."),
+        ("tab:The whole case", "WHERE YOU ARE",
+         "The steps you have done, and how many are left. You get them one at a time."),
+    ),
+    "ACT": _L(
+        ("@table", "THE WORK LIST",
+         "Everything you can do on a name. Each line is a piece of work: what it is, the "
+         "hours it costs, where on the floor it happens, and whether you can do it now. "
+         "READY means you can: press its number. A day has eight hours, which is why on the "
+         "real desk you will never do all of it on every name. Here you only see the work "
+         "we have got to."),
+    ),
+    "DES": _L(
+        ("@readout", "THE ANSWER FIRST",
+         "The top of a screen is its verdict in one line. Every screen opens like this; "
+         "the detail sits underneath for when you want it."),
+        ("@kv", "THE KEY FIGURES",
+         "A few public numbers. Leverage is debt divided by EBITDA: roughly how many years "
+         "of earnings it would take to repay the debt. Above six times, lenders worry. The "
+         "price is in cents on the dollar: 60 means the market pays 60 cents for every "
+         "dollar the company owes."),
+        ("HOW TO READ", "FOLDS",
+         "Folded text is the explanation. Open it whenever a word is new to you."),
+        ("tab:The one page", "THE ONE PAGE",
+         "What a screener writes about a name: the business, the debt, the price. The "
+         "question here is only whether this is worth hours of your day."),
+        ("tab:The situation", "THE SITUATION",
+         "What has gone wrong, and why someone is selling the debt. Distressed debt is "
+         "cheap because somebody had to sell it, and a seller who has to sell is where "
+         "your edge comes from."),
+        ("tab:Business and industry", "THE BUSINESS",
+         "What the company does, and the market it does it in."),
+        ("tab:The tape", "THE TAPE",
+         "The latest news on the name, newest first. The tape keeps running while you work."),
+    ),
+    "FIL": _L(
+        ("ON FILE", "THE FILINGS",
+         "What the company has told the world: an annual report (the 10-K) and three "
+         "quarterly ones (the 10-Qs). Everything else you will see is built from these. "
+         "Reading them costs nothing, and an analyst who skips them gets surprised."),
+        ("WHAT TO DO WITH THEM", "WHAT TO DO WITH THEM",
+         "Where to look first, and what to pull out of them."),
+    ),
+    "SU": _L(
+        ("STEP 1", "A STEP SCREEN",
+         "Every step opens like this: what the step is for in plain words, and the "
+         "questions it answers. Read those questions; they are what the step is for."),
+        ("@table", "SOURCES AND USES",
+         "Where the money came from, and what it paid for. The two sides add up to the "
+         "same number. If a buyer paid a lot for a business, mostly with borrowed money, "
+         "that debt was always going to be heavy."),
+        ("WHO IS SELLING", "WHO IS SELLING",
+         "Why the debt is for sale now. A seller with a reason that has nothing to do "
+         "with what the debt is worth is the opportunity."),
+    ),
+    "QA": _L(
+        ("STEP 2", "STEP 2",
+         "Before any numbers: is this a good business having a bad time, or a business "
+         "that is going away? The two are priced very differently."),
+        ("THE EIGHT BUSINESS RISKS", "THE EIGHT RISKS",
+         "Eight ways a business gets into trouble, each scored one to five. Five is "
+         "severe. Look for the fives."),
+        ("INDUSTRY", "THE INDUSTRY",
+         "The market the company sells into: growing, flat, or shrinking for good."),
+        ("THE BUSINESS", "THE BUSINESS",
+         "What this company does better or worse than its rivals."),
+        ("MANAGEMENT", "MANAGEMENT",
+         "Who runs it, and whether their record gives you a reason to believe them."),
+    ),
+    "FA": _L(
+        ("INCOME STATEMENT", "THE INCOME STATEMENT",
+         "Three years of what the company earned. Read across a row, not down a column: "
+         "the direction is what matters. EBITDA is earnings before interest, tax and "
+         "non-cash charges, roughly the cash the business makes before its lenders."),
+        ("MARGINS", "MARGINS",
+         "Each line as a share of revenue. A margin falling while revenue holds means "
+         "costs are winning."),
+        ("EBITDA, REPORTED", "TWO EBITDAS",
+         "The EBITDA in the accounts, and management's adjusted one, which adds back "
+         "costs they call one-off. The gap is where you earn your keep: decide which "
+         "add-backs you believe, then call the number you would defend."),
+        ("THREE YEARS", "AT A GLANCE",
+         "The same figures as small lines, so you can see the shape at once."),
+    ),
+    "QTR": _L(
+        ("THE YEAR, QUARTER BY QUARTER", "QUARTER BY QUARTER",
+         "The same figures, one quarter at a time. A full year can hide a turn; the "
+         "quarters show when it started."),
+        ("EIGHT QUARTERS ·", "THE PICTURE",
+         "Revenue as bars, the margin as a line. Watch whether the line bends before "
+         "the bars do."),
+        ("EIGHT QUARTERS AT A GLANCE", "AT A GLANCE",
+         "Each line on its own, small, for the direction."),
+        ("WHAT THE RUN-RATE SAYS", "THE RUN-RATE",
+         "What the latest quarters say a full year looks like now. Never one quarter "
+         "times four: most businesses sell more in some seasons than others."),
+    ),
+    "CF": _L(
+        ("STEP 3(B)", "CASH",
+         "Earnings are an opinion; cash is a fact. This step asks whether the company "
+         "makes cash after paying everyone it has to."),
+        ("FROM EBITDA TO FREE CASH FLOW", "FROM EBITDA TO CASH",
+         "The walk from EBITDA down to free cash flow: less interest, tax, spending on "
+         "equipment and stores, and cash tied up in stock. What is left can repay debt."),
+        ("FREE CASH FLOW", "THE SAME, AS A TABLE",
+         "The walk as figures, line by line."),
+        ("THE RUNWAY", "THE RUNWAY",
+         "How long cash and the undrawn revolver last at the current rate of burn. A "
+         "revolver is a credit line the company can draw on, like an overdraft."),
+        ("LIQUIDITY", "LIQUIDITY",
+         "Cash plus what can still be borrowed. When it runs out the company defaults, "
+         "whatever its earnings say."),
+        ("CASH CONVERSION", "CASH CONVERSION",
+         "Days of cash tied up in stock and in what customers owe, less the days the "
+         "company takes to pay its suppliers. When suppliers want paying sooner, cash "
+         "disappears fast."),
+        ("NEAREST MATURITY", "THE NEXT MATURITY",
+         "The next debt that must be repaid or refinanced. Its date is a clock."),
+    ),
+    "CAP": _L(
+        ("THE STACK", "THE CAPITAL STRUCTURE",
+         "All the company's debt, drawn as a stack: the most senior at the bottom, paid "
+         "first if things go wrong; equity at the top, paid last. Each block's size is "
+         "what is owed, and the figure on it is where it trades."),
+        ("@table", "EACH LINE",
+         "The same debt as a table: amount, interest rate, when it is due, what secures "
+         "it and its price. The line number on the left is what you type to trade it."),
+        ("ANALYTICS", "YIELDS",
+         "What each line would pay you if it is repaid in full. Below about 70 cents a "
+         "yield stops meaning much: the market is pricing what you get back in a "
+         "restructuring, not the interest."),
+        ("RATIOS", "RATIOS",
+         "Leverage through each line: how many years of EBITDA of debt sit at or above it."),
+    ),
+    "MAT": _L(
+        ("THE MATURITY WALL", "THE MATURITY WALL",
+         "How much debt falls due each year. A tall bar soon is a wall the company must "
+         "climb: refinance it, push it out, or default."),
+        ("@table", "THE DETAIL",
+         "Each bar's debt, line by line."),
+    ),
+    "FCST": _L(
+        ("STEP 4", "FORECASTING",
+         "Where leverage and cash go from here, in a base case and a bad one."),
+        ("NET LEVERAGE", "THE TWO CASES",
+         "Leverage each year in both cases. The downside matters most: it is the one "
+         "the company has to survive."),
+        ("BASE CASE", "THE BASE CASE",
+         "The forecast if things go roughly as expected."),
+        ("DOWNSIDE", "THE DOWNSIDE",
+         "The same with sales and margins cut. If the downside runs out of cash or "
+         "breaks a covenant, that is the case to price."),
+    ),
+    "VAL": _L(
+        ("@readout", "THE ANSWER FIRST",
+         "What the business might be worth, set against what the market is implying."),
+        ("WHY THIS STEP MATTERS", "WHY VALUE",
+         "In a restructuring, value is shared out in order of seniority, so what the "
+         "whole business is worth decides who gets paid."),
+        ("tab:Football field", "THE FOOTBALL FIELD",
+         "Several ways of valuing the business, as bars side by side. Where they overlap "
+         "is your range. It starts on management's EBITDA until you call your own."),
+        ("tab:Comparables", "COMPARABLES",
+         "Similar companies and the multiples of EBITDA they are valued at. If one does "
+         "not belong, throw it out with EX and its number."),
+        ("tab:Asset values", "ASSET VALUES",
+         "What the assets would fetch if sold off. A floor, not a forecast."),
+    ),
+    "WF": _L(
+        ("THE STACK, AND THE VALUE LINE", "THE WATERFALL",
+         "Value pours in from the bottom: senior debt is paid in full before the next "
+         "line gets anything. Where the value runs out is the fulcrum, the first line not "
+         "paid in full. It usually ends up owning the company."),
+        ("AT THE MARKET-IMPLIED", "AT TODAY'S PRICE",
+         "What each line gets back if the business is worth what the market implies now."),
+        ("BREAKEVEN", "BREAKEVEN",
+         "The value at which each line is paid in full. Set it against your own range."),
+    ),
+    "DOCS": _L(
+        ("@readout", "THE ANSWER FIRST",
+         "What the credit agreement lets the company do to its lenders, in one line."),
+        ("WHY THIS STEP MATTERS", "WHY DOCUMENTS",
+         "The loan agreement is a contract. What it allows decides who can be pushed "
+         "down the line, and who can be left behind."),
+        ("tab:What can be done", "WHAT CAN BE DONE",
+         "The moves the documents permit. A liability management exercise, or LME, is a "
+         "company reshuffling its debt to buy time, often at some lenders' expense. "
+         "Here is each move, and what it does to the waterfall."),
+        ("tab:The document", "THE DOCUMENT",
+         "Where the assets sit in the group, and what stops them being moved. A gap here "
+         "is how collateral walks out of the door."),
+        ("tab:Litigation", "LITIGATION",
+         "Court fights over deals like these, and how they went."),
+        ("tab:The exact wording", "THE WORDING",
+         "The clauses themselves. Read them once: the whole fight is over a few sentences."),
+    ),
+    "COV": _L(
+        ("@readout", "THE ANSWER FIRST",
+         "Whether the company passes its tests, in one line."),
+        ("tab:The test", "A COVENANT",
+         "A covenant is a promise in the loan, such as keeping leverage under a level. "
+         "Break it and lenders can call a default. The line shows where it is heading "
+         "against the limit."),
+        ("tab:Incurrence", "INCURRENCE",
+         "A test that only matters when the company does something, such as borrowing more."),
+        ("tab:How the EBITDA was built", "THE AGREEMENT'S EBITDA",
+         "The agreement's own EBITDA, with the add-backs it allows. It is usually higher "
+         "than the accounts', which is how covenants stay passed."),
+    ),
+    "MEMO": _L(
+        ("STEP 7", "THE MEMO",
+         "Your recommendation and the reasons for it, for the investment committee."),
+        ("YOUR CALLS", "YOUR CALLS",
+         "What you have called: EBITDA, value, the fulcrum, the documents and your view. "
+         "The committee reads these first."),
+        ("WHAT YOU HAVE SAID", "WHAT THEY ADD UP TO",
+         "Your calls put together, as one position."),
+        ("WHAT A COMMITTEE CAN SEE", "DO THEY AGREE",
+         "Whether your calls agree with one another. A memo that values the bonds at 40 "
+         "and recommends buying at 60 does not get money."),
+    ),
+    "TRAD": _L(
+        ("@table", "THE TICKET",
+         "Every line you can trade, at its price. B 1 5 buys $5M of line 1; S 1 5 sells "
+         "it, or shorts it if you hold none."),
+        ("@note", "THE COMMITTEE'S LIMIT",
+         "What the committee lets you put at risk. Without its approval you cannot trade."),
+    ),
+    "DBRF": _L(
+        ("@kv", "THE RESULT",
+         "What the position made or lost, interest included."),
+        ("YOUR CALLS ON THE STACK", "YOUR CALLS AGAINST WHAT HAPPENED",
+         "Where you said the value would fall, against where it did."),
+        ("AGAINST THE INDEX", "AGAINST THE MARKET",
+         "The same money in a basket of distressed bonds. Beating that is the job."),
+        ("YOUR LEGS", "EACH TRADE",
+         "Every trade you made, and what it earned."),
+        ("WHAT HAPPENED", "WHAT HAPPENED",
+         "How the case ended, and why."),
+        ("YOUR CALLS, MARKED", "YOUR CALLS, MARKED",
+         "Each call marked right or wrong now the answer is known. Coherent and wrong "
+         "happens; it is a different mistake from careless."),
+    ),
+}
+
+
+def _matches(at: str, b: dict) -> bool:
+    if at.startswith("@"):
+        return b.get("type") == at[1:]
+    if at.startswith("tab:"):
+        return b.get("type") == "tabs" and any(p.get("name") == at[4:] for p in b["tabs"])
+    lab = b.get("text") if b.get("type") == "head" else b.get("title")
+    return isinstance(lab, str) and lab.upper().startswith(at.upper())
+
+
+def lessons(fn: str, blocks: list[dict]) -> list[dict]:
+    """Where each of her lessons on this screen goes: [{block, tab, title, text}], in order.
+
+    `block` indexes `blocks`; `tab` is the tab to open for a lesson on one tab. A lesson
+    whose section is not on the screen is left out."""
+    out, at = [], 0
+    for ls in LESSONS.get((fn or "").upper(), ()):
+        for i in range(at, len(blocks)):
+            if _matches(ls.at, blocks[i]):
+                tab = None
+                if ls.at.startswith("tab:"):
+                    tab = next(j for j, p in enumerate(blocks[i]["tabs"])
+                               if p.get("name") == ls.at[4:])
+                out.append({"block": i, "tab": tab, "title": ls.title, "text": ls.text})
+                at = i
+                break
+    return out

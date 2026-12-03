@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent))
 
 try:                                                             # noqa: E402
-    from career.actions import call_management, ACTIONS, RESEARCH, do, offers, talk
+    from career.actions import call_management, ACTIONS, RESEARCH, do, offers, talk, watch_intro
     from career import floor
     from career.model import Career
     from career.world import World
@@ -265,6 +265,12 @@ class Game:
                 out = TERM.render(self, fn, self.current) | {"guide_msg": said}
         return out
 
+    def toured(self, fn: str) -> dict:
+        """In practice, she has been through this screen with you: it opens whole from now."""
+        if self.practice and guided.note_toured(self.career, fn):
+            self.career.save()
+        return {"ok": True}
+
     # ---- views
     def state(self) -> dict:
         c, w = self.career, self.world
@@ -287,6 +293,16 @@ class Game:
             self.current = screen[0]["id"]
         return {
             "name": ch.name,
+            # Practice is only reached through the logon, so it has always followed it.
+            "intro_seen": self.practice or ch.intro_seen,
+            "scene_seen": self.practice or ch.scene_seen,
+            "tour_seen": self.practice or ch.tour_seen,
+            "terminal_seen": ch.terminal_seen or (self.practice and self._main is not None
+                                                  and self._main[1].character.terminal_seen),
+            # What covering one name properly costs in hours, for the intro to quote:
+            # screening, the six pieces of work, the memo and the committee.
+            "cover_hours": round(sum(a.hours for a in ACTIONS
+                                     if a.key in ("screen", *RESEARCH, "memo", "ic")), 2),
             "day": c.clock.world_day, "date": c.clock.world_date().strftime("%a %d %b %Y"),
             "hours": round(c.clock.hours_left, 2), "hours_max": ch.hours_per_day,
             "rank": ch.rank, "xp": ch.xp,
@@ -661,6 +677,16 @@ class Game:
     def stations_in_order(self):
         return STATIONS
 
+    def intro(self, part: str = "intro") -> dict:
+        """A part of the first morning was watched or skipped. Recorded on the real
+        campaign only: practice never writes it, and the browser marks the terminal tour
+        before the logon that may open practice."""
+        if not self.practice:
+            r = watch_intro(self.career, part)
+            if r.ok:
+                self.career.save()
+        return self.state()
+
     def login(self, name: str, start: str | None = None) -> dict:
         """Sign on. A first log-on chooses where to begin: the guided case or the desk.
 
@@ -737,7 +763,7 @@ class Handler(SimpleHTTPRequestHandler):
                 cid = q.get("id", [GAME.current])[0] or GAME.current
                 out = GAME.view(fn, cid)
                 out["fn"] = fn.upper()
-                out["fkeys"] = TERM.FKEYS
+                out["fkeys"] = TERM.fkeys(GAME)
                 out["current"] = GAME.current
                 out["name"] = GAME.career.character.name
                 out["tickers"] = [r["id"] for r in GAME.state()["screen"]]
@@ -812,9 +838,13 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._json(GAME.exit_practice())
                 if a == "restart":
                     return self._json(GAME.restart_practice())
+                if a == "toured":
+                    return self._json(GAME.toured(data.get("fn", "")))
                 return self._json(GAME.enter_practice())
             if u.path == "/api/reset":
                 return self._json(GAME.reset(bool(data.get("confirmed"))))
+            if u.path == "/api/intro":
+                return self._json(GAME.intro(data.get("part") or "intro"))
             if u.path == "/api/login":
                 return self._json(GAME.login(data.get("name", ""), data.get("start")))
             if u.path == "/api/select":

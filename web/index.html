@@ -287,6 +287,143 @@
     .neg-room.dim.still::after{animation:none;opacity:.62}
   .neg-room.dim::after{opacity:.62}
   }
+  /* COACH: Elena in the corner during the guided case, handing over one thing at a time. */
+  #coach{position:fixed;right:16px;bottom:86px;z-index:52;display:none;
+         width:min(25em,calc(100vw - 32px));background:rgba(8,10,16,.96);
+         border:1px solid #4a3410;border-top:2px solid #ff9e2c;
+         box-shadow:0 10px 36px rgba(0,0,0,.55);
+         transform:translateY(14px) scale(.97);opacity:0;
+         transition:transform .32s cubic-bezier(.2,.9,.3,1.2),opacity .25s ease}
+  #coach.on{display:block}
+  #coach.vis{transform:none;opacity:1}
+  #coach .cw{display:flex;gap:.8em;padding:.75em .9em .2em}
+  #coach canvas{width:60px;height:60px;image-rendering:pixelated;flex:0 0 auto;
+         border:1px solid #2a2418;cursor:pointer}
+  #coach .ch{font:10.5px/1.35 ui-monospace,Menlo,monospace;color:#ff9e2c;letter-spacing:.12em}
+  #coach .ch span{color:#7d808c}
+  #coach .ct{font:600 12px/1.3 ui-monospace,Menlo,monospace;color:#e8e9ee;letter-spacing:.05em;
+         margin-top:.2em}
+  #coach .cb{padding:.35em .95em .2em;font:clamp(13px,1.05vw,15px)/1.55 var(--prose);color:#d6d8de}
+  #coach .cb p{margin:0 0 .5em}
+  #coach .cb .now{color:#e9e9e4;border-left:2px solid #ff9e2c;padding-left:.6em}
+  #coach .cb .now b{color:#ff9e2c;font:600 .92em ui-monospace,Menlo,monospace;letter-spacing:.04em}
+  #coach .cb .gf{color:#ff5b4d}
+  #coach .cf{display:flex;gap:.5em;align-items:center;padding:.3em .9em .7em;
+         font:10.5px/1 ui-monospace,Menlo,monospace;color:#4e515c;letter-spacing:.12em}
+  #coach .cf .sp{flex:1}
+  #coach button{background:#1d1708;border:1px solid #4a3410;color:#ff9e2c;cursor:pointer;
+         font:10.5px/1 ui-monospace,Menlo,monospace;letter-spacing:.1em;padding:.45em .8em}
+  #coach button:hover{background:#2a2110;color:#ffc24d}
+  #coach .pips{display:flex;gap:3px}
+  #coach .pips i{width:7px;height:7px;background:#2a2418;display:block}
+  #coach .pips i.d{background:#2ee07a}
+  #coach .pips i.n{background:#ff9e2c}
+  /* Minimised: the portrait alone, and a dot when she has something new to say. */
+  #coach.min{width:auto;border-top-width:1px}
+  #coach.min .cw{padding:.45em}
+  #coach.min .cw > div,#coach.min .cb,#coach.min .cf{display:none}
+  #coach.min.news canvas{outline:2px solid #ff9e2c;outline-offset:2px;
+         animation:coachping 1.2s ease-in-out infinite}
+  @keyframes coachping{50%{outline-color:transparent}}
+  @media (prefers-reduced-motion: reduce){ #coach{transition:none} #coach.min.news canvas{animation:none} }
+  /* TOUR: Elena's line at each stop on the walk round the floor (iso.js), and TTOUR, her
+     tour of the terminal: the same box, pointed at the part she is talking about. */
+  #tour,#ttour{position:fixed;left:50%;bottom:8%;transform:translateX(-50%);z-index:55;
+         width:min(38em,86vw);background:rgba(8,10,16,.94);border:1px solid #4a3410;
+         border-top:2px solid #ff9e2c;padding:1em 1.3em .9em;display:none;
+         box-shadow:0 10px 40px rgba(0,0,0,.5)}
+  #tour.on,#ttour.on{display:block}
+  #tour .tk,#ttour .tk{font:11px/1.3 ui-monospace,Menlo,monospace;color:#ff9e2c;letter-spacing:.16em;
+         display:flex;gap:.6em;align-items:baseline}
+  #tour .tk span,#ttour .tk span{color:#7d808c;letter-spacing:.06em}
+  #tour .tk em,#ttour .tk em{margin-left:auto;color:#4e515c;font-style:normal}
+  #tour .tw,#ttour .tw{font:11px/1 ui-monospace,Menlo,monospace;color:#7d808c;letter-spacing:.16em;margin:.8em 0 .4em}
+  #tour p,#ttour p{font:clamp(14px,1.25vw,17px)/1.55 var(--prose);color:#e9e9e4;margin:0}
+  #tour .tf,#ttour .tf{font:10.5px/1 ui-monospace,Menlo,monospace;color:#4e515c;letter-spacing:.14em;margin-top:.9em;text-align:right}
+  #tour .tf b,#ttour .tf b{color:#ff9e2c;font-weight:600}
+  /* LESSON: in practice a screen is built in front of you, one section at a time. */
+  #lesson{position:fixed;left:50%;bottom:6%;transform:translateX(-50%);z-index:55;
+         width:min(36em,86vw);background:rgba(8,10,16,.95);border:1px solid #4a3410;
+         border-top:2px solid #ff9e2c;padding:.9em 1.2em .8em;display:none;
+         box-shadow:0 10px 40px rgba(0,0,0,.5)}
+  #lesson.on{display:flex;gap:1em;align-items:flex-start}
+  #lesson canvas{width:54px;height:54px;image-rendering:pixelated;flex:0 0 auto;border:1px solid #2a2418}
+  #lesson .lb{flex:1;min-width:0}
+  #lesson .tk{font:11px/1.3 ui-monospace,Menlo,monospace;color:#ff9e2c;letter-spacing:.16em;display:flex;gap:.6em}
+  #lesson .tk em{margin-left:auto;color:#4e515c;font-style:normal}
+  #lesson .tw{font:10.5px/1 ui-monospace,Menlo,monospace;color:#7d808c;letter-spacing:.16em;margin:.55em 0 .45em}
+  #lesson p{font:clamp(14px,1.2vw,16.5px)/1.55 var(--prose);color:#e9e9e4;margin:0}
+  #lesson p b{color:#ff9e2c;font:600 .92em ui-monospace,Menlo,monospace}
+  #lesson .tf{font:10.5px/1 ui-monospace,Menlo,monospace;color:#4e515c;letter-spacing:.14em;margin-top:.8em;text-align:right}
+  #lesson .tf b{color:#ff9e2c;font-weight:600}
+  .t-sec.t-hide{display:none}
+  .t-sec.t-new{animation:secin .45s ease-out}
+  @keyframes secin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  /* The function key her next instruction names. */
+  .t-fk button.pt{color:#ff9e2c;animation:fkpt 1.4s ease-in-out infinite}
+  @keyframes fkpt{50%{background:#2a2110}}
+  @media (prefers-reduced-motion: reduce){ .t-sec.t-new,.t-fk button.pt{animation:none} }
+  .tt-hi{outline:2px solid #ff9e2c !important;outline-offset:3px;position:relative;z-index:54;
+         box-shadow:0 0 0 9999px rgba(0,0,0,.45)}
+  /* SCENE's lift (iso.js): steel doors, the floor counting up to 31. */
+  #lift{position:fixed;inset:0;z-index:58;display:none;opacity:0;transition:opacity .9s ease;
+        background:#05070b}
+  #lift.on{display:block}
+  #lift.vis{opacity:1}
+  #lift.open{background:transparent}
+  #lift .shaft{position:absolute;inset:0}
+  #lift .panel{position:absolute;left:50%;top:9%;transform:translateX(-50%);text-align:center;z-index:2}
+  #lift .kick{font:clamp(10px,1vw,12px)/1 ui-monospace,Menlo,monospace;color:#7d808c;letter-spacing:.2em}
+  #lift .n{font:600 clamp(30px,4.4vw,52px)/1 ui-monospace,Menlo,monospace;color:#ff9e2c;
+        margin-top:.5em;min-width:2.4em;padding:.15em .3em;background:#0b0d12;border:1px solid #322714;
+        font-variant-numeric:tabular-nums}
+  #lift .arrow{color:#ff9e2c;font-size:12px;margin-top:.5em;animation:liftBlink 1s steps(2) infinite}
+  @keyframes liftBlink{50%{opacity:.25}}
+  #lift .doors i{position:absolute;top:0;bottom:0;width:50%;transition:transform 1.1s ease-in-out;
+        background:linear-gradient(90deg,#3a3d46,#5a5e69 40%,#464a54 60%,#34363e)}
+  #lift .doors i.l{left:0;transform:translateX(-100%);box-shadow:inset -2px 0 0 #1c1e24}
+  #lift .doors i.r{right:0;transform:translateX(100%);box-shadow:inset 2px 0 0 #1c1e24}
+  #lift .shut .doors i{transform:none}
+  #lift.open .panel{opacity:0;transition:opacity .6s ease}
+  #lift .foot{position:absolute;left:0;right:0;bottom:5%;text-align:center;z-index:2;
+         font:clamp(10px,.95vw,12px)/1 ui-monospace,Menlo,monospace;color:#7d808c;letter-spacing:.16em}
+  #lift .foot b{color:#ff9e2c;font-weight:600}
+  /* INTRO: the first morning (once per campaign, INTRO replays it) and the title card. */
+  #intro{position:fixed;inset:0;z-index:60;background:#05070b;display:none;opacity:0;
+         transition:opacity .9s ease;cursor:default}
+  #intro.on{display:block}
+  #intro.vis{opacity:1}
+  #intro .card{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);
+         width:min(40em,84vw);opacity:0;transition:opacity .8s ease}
+  #intro .card.vis{opacity:1}
+  #intro .mark{font:700 clamp(30px,6.2vw,74px)/1 var(--mono,ui-monospace,Menlo,monospace);
+         color:#ff9e2c;letter-spacing:.34em;text-align:center;margin-right:-.34em}
+  #intro .sub{font:clamp(11px,1.15vw,14px)/1 ui-monospace,Menlo,monospace;color:#7d808c;
+         letter-spacing:.32em;text-align:center;margin-top:1.6em}
+  #intro .rule{height:1px;background:#4a3410;margin:2.2em auto 0;width:0;transition:width 1.6s ease}
+  #intro .card.vis .rule{width:60%}
+  #intro .kick{font:clamp(11px,1.05vw,13px)/1 ui-monospace,Menlo,monospace;color:#ff9e2c;
+         letter-spacing:.2em;margin-bottom:1.3em}
+  #intro .who{font:clamp(11px,1.05vw,13px)/1 ui-monospace,Menlo,monospace;color:#7d808c;
+         letter-spacing:.2em;margin-bottom:1.3em}
+  #intro .who b{color:#ff9e2c;font-weight:600}
+  #intro p{font:clamp(16px,1.6vw,21px)/1.62 var(--prose);color:#d6d8de;margin:0 0 .9em;
+         letter-spacing:.004em}
+  #intro p.say{color:#e9e9e4}
+  #intro p.say:before{content:'\201C'}
+  #intro p.say:after{content:'\201D'}
+  #intro .tape{position:absolute;left:0;right:0;bottom:12%;overflow:hidden;white-space:nowrap;
+         font:clamp(10px,1vw,12px)/1 ui-monospace,Menlo,monospace;color:#4e515c;letter-spacing:.08em}
+  #intro .tape span{display:inline-block;padding-left:100%;animation:introTape 60s linear infinite}
+  @keyframes introTape{to{transform:translateX(-100%)}}
+  #intro .foot{position:absolute;left:0;right:0;bottom:5%;text-align:center;
+         font:clamp(10px,.95vw,12px)/1 ui-monospace,Menlo,monospace;color:#4e515c;letter-spacing:.16em}
+  #intro .foot b{color:#ff9e2c;font-weight:600}
+  #intro .pips{position:absolute;left:0;right:0;bottom:8.5%;text-align:center}
+  #intro .pips i{display:inline-block;width:18px;height:2px;margin:0 3px;background:#322714}
+  #intro .pips i.on{background:#ff9e2c}
+  #intro .blink{animation:introBlink 1.6s ease-in-out infinite}
+  @keyframes introBlink{50%{opacity:.35}}
 </style>
 <canvas id="c"></canvas>
 
@@ -305,6 +442,12 @@
     <span class="go">&lt;GO&gt;</span></div>
   <div class="t-fk" id="t-fk"></div>
 </div>
+<div id="intro"></div>
+<div id="tour"></div>
+<div id="lift"></div>
+<div id="ttour"></div>
+<div id="coach"></div>
+<div id="lesson"></div>
 <div id="hint"><span><b>WASD / ARROWS</b> MOVE</span> &nbsp;·&nbsp; <span><b>E</b> INTERACT</span> &nbsp;·&nbsp; <span><b>1-9</b> CHOOSE</span> &nbsp;·&nbsp; <span><b>TAB</b> THE SCREEN</span> &nbsp;·&nbsp; <span><b>`</b> BACK</span> &nbsp;·&nbsp; <span><b>M</b> MUTE</span> &nbsp;·&nbsp; <span><b>N</b> MUSIC</span> &nbsp;·&nbsp; <span><b>F</b> FULL SCREEN</span></div>
 <script>
 let W = 480;              // ISO: the demo widens this to the window's shape (fit)
@@ -720,8 +863,10 @@ function drawChatter(){
 /* A face for the dialogue box: 20 by 20, drawn from the same palette as the sprites. */
 function shadeHex(hex, f){ const v=parseInt(hex.slice(1),16);
   return `rgb(${Math.round(((v>>16)&255)*f)},${Math.round(((v>>8)&255)*f)},${Math.round((v&255)*f)})`; }
-function face(x0, y0, s, p, talking, blink){
-  const P = (x,y,w,h,c) => px(x0+x*s, y0+y*s, w*s, h*s, c);
+function face(x0, y0, s, p, talking, blink, g){
+  // `g`: another canvas's context (COACH's portrait); the office canvas otherwise.
+  const P = g ? (x,y,w,h,c) => { g.fillStyle = c; g.fillRect(x0+x*s, y0+y*s, w*s, h*s); }
+              : (x,y,w,h,c) => px(x0+x*s, y0+y*s, w*s, h*s, c);
   const h = p.hair, sk = p.skin, d = shadeHex(sk,.8), k = '#1a1410', m = '#7a3a32';
   P(0,0,20,20,C.panel2); P(0,14,20,6,'#0b1222');
   P(2,17,16,3,p.shirt); P(3,16,14,1,p.shirt); P(8,16,4,1,C.ink);
@@ -1007,6 +1152,8 @@ function drawDialog(){
 
 /* ------------------------------------------------------------- the player */
 function move(dt){
+  if(window.TOUR && TOUR.on) return;                    // TOUR: you follow her, iso.js walks you
+  if(window.SCENE && SCENE.on) return;                  // SCENE: a cutscene, no control
   if(dialog) { player.moving = false; return; }
   let dx=0, dy=0;
   if(keys['arrowleft']||keys['a']) dx -= 1;
@@ -1204,6 +1351,8 @@ function openBoard(){
 
 addEventListener('keydown', async (e) => {
   if(TE.open) return;
+  if(window.SCENE && SCENE.on){ SCENE.key(e); return; } // SCENE: the opening cutscene
+  if(window.TOUR && TOUR.on){ TOUR.key(e); return; }   // TOUR: Elena is walking you round
   if(window.DESK && DESK.on && !dialog && DESK.key(e)) return;   // DESK demo
   const k = e.key.toLowerCase();
   if(k==='tab'){ e.preventDefault(); dialog && dialog.mode==='board' ? dialog=null : openBoard(); return; }
@@ -1340,11 +1489,8 @@ function renderBlocks(blocks){
     if(b.type==='head') out.push(`<div class="t-head">${esc(b.text)}</div>`);
     else if(b.type==='rule') out.push('<div class="t-rule"></div>');
     else if(b.type==='note') out.push(`<div class="t-note">${esc(b.text)}</div>`);
-    else if(b.type==='guide') out.push(`<div class="t-guide">`+
-        `<div class="gw">${esc((b.who||'').toUpperCase())} \u00b7 ${esc(b.step||'')} \u00b7 <b>${esc(b.title||'')}</b></div>`+
-        `<div class="gl">${esc(b.line||'')}</div>`+
-        (b.flag ? `<div class="gf">${esc(b.flag)}</div>` : '')+
-        `<div class="gn">Next: <span>${esc(b.next||'')}</span>  \u00b7  GUIDE for the full brief</div></div>`);
+    // The guide strip is Elena's, and she says it from the corner (COACH), not the page.
+    else if(b.type==='guide') COACH.feed(b);
     else if(b.type==='text')
       out.push('<div class="t-text">'+b.lines.map(l=>`<p>${esc(l)}</p>`).join('')+'</div>');
     else if(b.type==='kv'){
@@ -2449,7 +2595,7 @@ function termPaint(){
     (TE.msg ? `<div class="t-note" style="border-left-color:#2ee07a">${esc(TE.msg)}</div>` : '') +
     (TE.fb ? `<div class="t-note" style="border-left-color:${TE.fb.ok === false ? '#ff5b4d'
               : (TE.fb.ok ? '#2ee07a' : '#7d808c')}">${esc(TE.fb.t)}</div>` : '') +
-    renderBlocks(d.blocks);
+    LESSON.html(d);
   $tbCase.textContent = d.current ? '· ' + d.current : '';
   // A decision with a clock on it is the one thing allowed to interrupt the status bar.
   const dcn = S && S.decision
@@ -2462,6 +2608,10 @@ function termPaint(){
     `<button data-fn="${k}" class="${k===TE.fn?'on':''}"><b>F${i+1}</b>${k}</button>`).join('');
   $fk.querySelectorAll('button').forEach(b =>
     b.onclick = () => { termGo(b.dataset.fn); $inp.focus(); });
+  // In practice the key her next instruction names glows, so a new analyst knows where to press.
+  const said = (S && S.practice && S.guide && S.guide.next) || '';
+  $fk.querySelectorAll('button').forEach(b => {
+    if(b.dataset.fn !== TE.fn && new RegExp('\\b' + b.dataset.fn + '\\b').test(said)) b.classList.add('pt'); });
   if(d.select){
     $body.querySelectorAll('tr.pick').forEach(tr => tr.onclick = () => {
       TE.sel = +tr.dataset.i; termGo('DES', d.select[TE.sel]); });
@@ -2471,6 +2621,7 @@ function termPaint(){
   $body.querySelectorAll('details[data-fold]').forEach(f =>
     f.ontoggle = () => { TE.folds[f.dataset.fold] = f.open; });
   negWire();   // the negotiating table, when it is on screen
+  LESSON.after();
 }
 
 async function termGo(fn, id){
@@ -2481,7 +2632,8 @@ async function termGo(fn, id){
   TE.data = await (await jfetch('/api/term?'+q)).json();
   // A new screen starts with no message. Every command sets its reply after termGo
   // returns; left in place, the last reply was painted again on the next screen opened.
-  TE.msg = (!TE.data.error && TE.data.guide_msg) || '';
+  // Elena's word on a finished step is said from the corner now (COACH), not up here.
+  TE.msg = '';
   if(!TE.data.error){
     TE.fn = TE.data.fn; TE.tickers = TE.data.tickers || [];
     TE.acts = TE.data.act_keys || []; TE.sel = 0;
@@ -2596,6 +2748,9 @@ async function termCommand(raw){
 
   // PRACTICE opens the guided case on its own save; PRACTICE EXIT puts the real
   // campaign back exactly as it was; PRACTICE RESTART runs Calderon again.
+  // INTRO plays the first morning again. Nothing on the save changes a second time.
+  if(parts[0]==='INTRO'){ termClose(); INTRO.play(true); return; }
+
   if(parts[0]==='PRACTICE'){
     const action = parts[1]==='EXIT' || parts[1]==='OFF' ? 'exit'
                  : (parts[1]==='RESTART' ? 'restart' : 'enter');
@@ -2670,7 +2825,7 @@ function termOpen(fn, id){
   else { TE.phase = 'boot'; }
   if(TE.phase === 'boot') termBoot();
   else if(TE.phase === 'login') termLogin();
-  else { termShell(); termGo(fn || 'SCRN', id); }
+  else { termShell(); termGo(fn || 'SCRN', id).then(() => TTOUR.maybe()); }
 }
 
 function termShell(){
@@ -2709,7 +2864,8 @@ function termBoot(){
     if(i >= lines.length){
       sessionStorage.setItem('booted','1');
       TE.phase = (S && S.name && S.name !== 'New analyst') ? 'on' : 'login';
-      setTimeout(()=> TE.phase==='login' ? termLogin() : (termShell(), termGo(...(TE.want || ['SCRN']))), 320);
+      setTimeout(()=> TE.phase==='login' ? termLogin()
+        : (termShell(), termGo(...(TE.want || ['SCRN'])).then(() => TTOUR.maybe())), 320);
       return;
     }
     el.textContent += lines[i++] + '\n';
@@ -2746,16 +2902,22 @@ function termLogin(){
     }
     if(e.key !== 'Enter') return;
     e.preventDefault();
+    // TTOUR: marked before the logon, because a guided start opens practice, which never
+    // writes the real save.
+    const tour = TTOUR.mark();
+    if(tour) await tour;
     S = await (await jfetch('/api/login', {method:'POST',
           headers:{'Content-Type':'application/json'},
           body: JSON.stringify({name: f.value, start})})).json();
     SND.logon();
     TE.msg = ''; TE.phase = 'on'; termShell();
+    TTOUR.soon = !!tour;          // the terminal tour first; her lesson on the screen after it
     if(S && S.practice){
       await termGo('GUIDE', 'CALD');
       TE.msg = 'Practice. One name, with Elena Vasquez walking you through it. PRACTICE EXIT takes you to the desk.';
       termPaint();
     } else await termGo('SCRN');
+    if(tour) TTOUR.start();
   };
 }
 
@@ -2900,7 +3062,7 @@ const SND = {
   },
 
   toggle(){
-    this.on = !this.on;
+    this.on = !this.on; if(!this.on) this.hush();
     this.save();
     if(this.master) this.master.gain.linearRampToValueAtTime(
       this.on ? 0.5 : 0.0, this.ctx.currentTime + 0.12);
@@ -3352,6 +3514,55 @@ const SND = {
   /* ---- the vocabulary. Each one is a thing that happened, not decoration. */
   key(){      this.noise(0.012, 2600 + Math.random()*700, 0.022); },
   step(){     this.noise(0.045, 220 + Math.random()*90, 0.016); },
+  /* SCENE's sounds. A handshake: two soft palms and a settle. */
+  shake(){ this.noise(0.05, 900, 0.03); this.noise(0.05, 650, 0.026, 0.1); this.noise(0.14, 420, 0.012, 0.18, 0, 0.8); },
+  /* Lift doors: a long slide, then the soft stop of the rubber edges. */
+  doors(dur = 1){ this.noise(dur, 320, 0.03, 0, 0, 0.6); this.noise(0.09, 150, 0.05, dur - 0.05); },
+  /* The car climbing: a low motor note rising a little, and air in the shaft. */
+  hum(dur){
+    if(!this.ctx || !this.on) return;
+    const c = this.ctx, t0 = c.currentTime;
+    const o = c.createOscillator(), o2 = c.createOscillator(), lp = c.createBiquadFilter(), g = c.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(50, t0); o.frequency.linearRampToValueAtTime(62, t0 + dur);
+    o2.type = 'sine'; o2.frequency.setValueAtTime(100, t0); o2.frequency.linearRampToValueAtTime(124, t0 + dur);
+    lp.type = 'lowpass'; lp.frequency.value = 240;
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.06, t0 + 0.7);
+    g.gain.setValueAtTime(0.06, t0 + dur - 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(lp); o2.connect(lp); lp.connect(g).connect(this.out(0));
+    o.start(t0); o2.start(t0); o.stop(t0 + dur + 0.05); o2.stop(t0 + dur + 0.05);
+    this.noise(dur, 110, 0.02, 0, 0, 0.5);
+  },
+  /* The floor reached: two bell notes, a major third down. */
+  ding(){
+    this.tone(1318.5, 1.6, 'sine', 0.05); this.tone(2637, 0.5, 'sine', 0.01);
+    this.tone(1046.5, 2.0, 'sine', 0.05, 0.45); this.tone(2093, 0.5, 'sine', 0.008, 0.45);
+  },
+  /* Elena's lines spoken in the browser's own voice: British and female when the machine
+     has one, any English female voice, then any English. With no voice, the murmur;
+     muted, nothing. */
+  voice(){
+    const ss = window.speechSynthesis; if(!ss) return null;
+    if(this._voice) return this._voice;
+    const vs = ss.getVoices().filter(v => /^en/i.test(v.lang)); if(!vs.length) return null;
+    const gb = v => /en[-_]GB/i.test(v.lang);
+    const fem = v => /female|serena|kate|martha|stephanie|libby|sonia|hazel|susan|fiona|moira|tessa|karen|samantha|victoria|zira|aria|jenny/i.test(v.name);
+    this._voice = vs.find(v => gb(v) && fem(v)) || vs.find(fem) || vs.find(gb) || vs[0];
+    return this._voice;
+  },
+  say(text){
+    if(!this.on) return;
+    const v = this.voice();
+    if(v){
+      try {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.voice = v; u.lang = v.lang; u.rate = 0.97; u.pitch = 1; u.volume = 0.9;
+        speechSynthesis.speak(u); return;
+      } catch(e){}
+    }
+    if(this.ctx) this.phrase('elena', 0, this.ctx.currentTime + 0.1);
+  },
+  hush(){ try { if(window.speechSynthesis) speechSynthesis.cancel(); } catch(e){} },
   screen(){   this.tone(880, 0.045, 'square', 0.022); },
   bump(){     this.tone(300, 0.05, 'sine', 0.03); },           // refused
   tick(){     this.noise(0.02, 3200, 0.014); },                 // news on the tape
@@ -3416,11 +3627,488 @@ function fit(){
 function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
 addEventListener('resize', fit);
 
+/* ------------------------------------------------------------------ COACH
+   The guided case, handed over a piece at a time. In practice Elena sits in the corner of
+   the screen, office or terminal, and says one thing: the next thing to do. When it is
+   done she pops up with the one after; when a whole step is done she says so first and
+   then hands over the next step with its brief. Nothing past the current step is in the
+   state she reads (guided.strip), so nothing ahead can be shown. She waits for the intro
+   and the terminal tour to finish, which is where she takes over: "Let's see."
+   Click her face to put her away or bring her back; she comes back on her own for a new
+   step. The card adds no behaviour: it reads S.guide and the strip blocks, nothing else. */
+const COACH = {
+  el: null, cv: null, g: null, cur: null, sig: '', queue: [], beat: null,
+  talkUntil: 0, timer: null, min: false, news: false,
+
+  init(){
+    this.el = document.getElementById('coach');
+    try { this.min = localStorage.getItem('coachMin') === '1'; } catch(e){}
+    setInterval(() => this.sync(), 250);
+    const draw = () => { this.paint(); requestAnimationFrame(draw); };
+    requestAnimationFrame(draw);
+  },
+  feed(b){ if(S && S.practice) { S.guide = Object.assign({}, S.guide || {}, b); } },
+  hidden(){
+    return !S || !S.practice || !S.guide || (typeof INTRO !== 'undefined' && INTRO.on) ||
+           (typeof TTOUR !== 'undefined' && TTOUR.on) || (window.TOUR && TOUR.on) || TE.phase === 'login'
+           || (window.SCENE && SCENE.on)
+           || (typeof LESSON !== 'undefined' && LESSON.on)
+           || TE.phase === 'boot';
+  },
+
+  sync(){
+    if(!this.el) return;
+    if(this.hidden()){
+      if(this.el.classList.contains('on')){ this.el.className = ''; }
+      if(!S || !S.practice){ this.cur = null; this.sig = ''; this.queue = []; this.beat = null; }
+      return;
+    }
+    const g = S.guide;
+    const sig = [g.key, g.part, g.line, g.flag || ''].join('|');
+    if(sig !== this.sig){
+      const was = this.cur;
+      if(!was){
+        this.queue = [this.arrival(g)];                   // first sight: the step in hand
+      } else if(was.key !== g.key){
+        this.queue = [{kind: 'done', g: was, text: g.prev}];
+        if(g.key !== 'done') this.queue.push(this.arrival(g));
+        else this.queue.push({kind: 'end', g, text: g.line});
+      } else if(was.part !== g.part || was.line !== g.line){
+        this.queue = [{kind: 'part', g, text: g.line}];
+      } else {
+        this.queue = [{kind: 'flag', g, text: g.line}];   // a call argues, or stopped arguing
+      }
+      this.cur = g; this.sig = sig;
+      const big = this.queue[0].kind === 'done' || !was;
+      this.next(big);
+    }
+    if(!this.el.classList.contains('on')){
+      this.el.className = 'on' + (this.min ? ' min' : '') + (this.news ? ' news' : '');
+      requestAnimationFrame(() => this.el.classList.add('vis'));
+    }
+  },
+
+  arrival(g){ return {kind: 'step', g, text: g.line, brief: g.brief}; },
+
+  next(open){
+    clearTimeout(this.timer);
+    this.beat = this.queue.shift() || this.beat;
+    if(!this.beat) return;
+    if(open) this.min = false;                            // a new step brings her back
+    else if(this.min) this.news = true;
+    this.render();
+    const words = ((this.beat.brief || '') + ' ' + (this.beat.text || '')).split(/\s+/).length;
+    this.talkUntil = performance.now() + Math.min(3200, 260 * Math.min(words, 12));
+    if(SND.ctx && SND.on && !this.min) SND.phrase('elena', 0.6, SND.ctx.currentTime + 0.05);
+    // A finished step is said, then the next one is handed over: on a click, or by itself
+    // after a few seconds, so it never has to be dismissed before you can carry on.
+    if(this.queue.length) this.timer = setTimeout(() => this.next(true), 6500);
+  },
+
+  render(){
+    const b = this.beat, g = b.g, el = this.el;
+    const who = (g.who || 'Elena Vasquez').toUpperCase();
+    const where = /^STEP /.test(g.step || '') ? `${esc(g.step)} \u00b7 ${g.n} OF ${g.of}`
+                                             : `${g.n} OF ${g.of}`;
+    const label = b.kind === 'done' ? `${where} \u00b7 DONE`
+                : b.kind === 'end' ? 'THE CASE IS WALKED' : where;
+    const pips = Array.from({length: g.of || 0}, (_, i) =>
+      `<i class="${i + 1 < g.n || g.key === 'done' ? 'd' : (i + 1 === g.n ? 'n' : '')}"></i>`).join('');
+    let body = '';
+    if(b.kind === 'done') body = `<p>${esc(b.text || 'Good.')}</p>`;
+    else if(b.kind === 'end') body = `<p>${esc(b.text)}</p>`;
+    else {
+      if(b.kind === 'step' && b.brief) body += `<p>${esc(b.brief)}</p>`;
+      if(b.kind === 'part') body += `<p>Good. Next:</p>`;
+      body += `<p class="now">${esc(b.text)}` +
+              (g.next ? `<br><b>${esc(g.next)}</b>` : '') + `</p>`;
+      if(g.parts > 1) body += `<p style="color:#7d808c;font-size:.86em">Part ${g.part} of ${g.parts} of this step.</p>`;
+    }
+    if(g.flag && b.kind !== 'done') body += `<p class="gf">${esc(g.flag)}</p>`;
+    const more = this.queue.length
+      ? `<button data-c="next">NEXT STEP \u203a</button>` : `<button data-c="guide">GUIDE</button>`;
+    el.innerHTML = `<div class="cw"><canvas width="20" height="20" title="Click to put her away or bring her back"></canvas>
+        <div><div class="ch">${who}</div><div class="ct">${label}</div>
+        <div class="ch"><span>${b.kind === 'end' ? '' : esc(g.title || '')}</span></div></div></div>
+      <div class="cb">${body}</div>
+      <div class="cf"><span class="pips">${pips}</span><span class="sp"></span>${more}
+        <button data-c="min">\u2013</button></div>`;
+    this.cv = el.querySelector('canvas'); this.g = this.cv.getContext('2d');
+    this.cv.onclick = () => this.toggle();
+    el.querySelectorAll('button').forEach(bt => bt.onclick = (e) => {
+      e.stopPropagation();
+      const c = bt.dataset.c;
+      if(c === 'next') this.next(true);
+      else if(c === 'min') this.toggle();
+      else if(c === 'guide' && TE.open) termGo('GUIDE');
+      else if(c === 'guide') termOpen('GUIDE');
+    });
+    el.className = 'on vis' + (this.min ? ' min' : '') + (this.news ? ' news' : '');
+  },
+
+  toggle(){
+    this.min = !this.min; this.news = false;
+    try { localStorage.setItem('coachMin', this.min ? '1' : '0'); } catch(e){}
+    this.el.classList.toggle('min', this.min); this.el.classList.remove('news');
+  },
+
+  paint(){
+    if(!this.g || !this.cur || !this.el.classList.contains('on')) return;
+    const now = performance.now();
+    const talking = now < this.talkUntil && Math.floor(now / 120) % 2 === 0;
+    const blink = (now % 3700) < 120;
+    face(0, 0, 1, this.cur.look || {}, talking, blink, this.g);
+  },
+};
+COACH.init();
+
+/* ------------------------------------------------------------------ LESSON
+   In practice the player is a blank page. The first time a screen opens, it opens empty
+   but for its first section, and Elena builds it in front of you: each section appears
+   as she says what it is and how to read it, outlined while she talks, with the rest
+   still to come. Her last word is the work this step wants done on it. After that the
+   screen opens whole (the server remembers, guided.note_toured). The words and where
+   they go come from the server (guided.LESSONS, as `lessons` on the screen); this only
+   shows them. ENTER or a click moves on, S skips to the whole screen. */
+const LESSON = {
+  on: false, fn: null, i: 0, list: [], el: null, cv: null, hi: null, shown: -1,
+
+  html(d){
+    const want = d.lessons && d.lessons.length && S && S.practice && !d.locked &&
+                 !(typeof TTOUR !== 'undefined' && (TTOUR.on || TTOUR.soon));
+    if(!want){ if(this.on) this.stop(); return renderBlocks(d.blocks); }
+    if(!this.on || this.fn !== d.fn){
+      this.on = true; this.fn = d.fn; this.list = d.lessons; this.i = 0; this.shown = -1;
+      this.tab();
+    }
+    const starts = [...new Set(this.list.map(l => l.block))];
+    const upto = this.i < this.list.length ? this.list[this.i].block : Infinity;
+    let html = renderBlocks(d.blocks.slice(0, starts[0]));
+    starts.forEach((s0, k) => {
+      const e = k + 1 < starts.length ? starts[k + 1] : d.blocks.length;
+      const cls = s0 > upto ? ' t-hide' : (s0 > this.shown ? ' t-new' : '');
+      html += `<div class="t-sec${cls}" data-g="${s0}">${renderBlocks(d.blocks.slice(s0, e))}</div>`;
+    });
+    this.shown = Math.max(this.shown, upto === Infinity ? 1e9 : upto);
+    return html;
+  },
+
+  tab(){                                       // a lesson on one tab opens that tab
+    const L = this.list[this.i], b = L && TE.data && TE.data.blocks[L.block];
+    if(L && L.tab != null && b && b.id != null){ TE.tab[b.id] = L.tab; }
+  },
+
+  after(){
+    if(!this.on) return;
+    if(this.hi){ this.hi.classList.remove('tt-hi'); this.hi = null; }
+    const n = this.list.length, last = this.i >= n, L = this.list[this.i];
+    const g = S.guide || {};
+    if(L){
+      const el = document.querySelector(`#term .t-sec[data-g="${L.block}"]`);
+      if(el){ el.classList.add('tt-hi'); this.hi = el; el.scrollIntoView({block: 'nearest'}); }
+    }
+    this.el = this.el || document.getElementById('lesson');
+    const low = this.hi && this.hi.getBoundingClientRect().top > innerHeight * 0.45;
+    this.el.style.top = low ? '10%' : ''; this.el.style.bottom = low ? 'auto' : '';
+    const who = (g.who || 'Elena Vasquez').toUpperCase();
+    const kick = last ? 'NOW, THE WORK' : esc(L.title);
+    const body = last
+      ? `${esc(g.line || '')}${g.next ? ` <b>${esc(g.next)}</b>` : ''}`
+      : esc(L.text);
+    this.el.innerHTML = `<canvas width="20" height="20"></canvas><div class="lb">
+      <div class="tk">${kick}<em>${Math.min(this.i + 1, n + 1)} / ${n + 1}</em></div>
+      <div class="tw">${who}</div><p>${body}</p>
+      <div class="tf"><b>ENTER</b> ${last ? 'START' : 'NEXT'}${last ? '' : ' &nbsp;\u00b7&nbsp; <b>S</b> SHOW IT ALL'}</div></div>`;
+    this.el.className = 'on';
+    this.cv = this.el.querySelector('canvas');
+    face(0, 0, 1, g.look || {}, false, false, this.cv.getContext('2d'));
+    const key = this.fn + ':' + this.i;              // repaints do not repeat her
+    if(key !== this.said){ this.said = key; if(SND.ctx && SND.on) SND.phrase('elena', 0, SND.ctx.currentTime + 0.05); }
+    $inp.blur();
+  },
+
+  next(){
+    if(!this.on) return;
+    this.i++;
+    if(this.i > this.list.length) return this.finish();
+    this.tab();
+    termPaint();
+  },
+
+  finish(){
+    const fn = this.fn;
+    this.stop();
+    jfetch('/api/practice', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                             body: JSON.stringify({action: 'toured', fn})}).catch(() => {});
+    if(TE.data && TE.data.fn === fn){ TE.data.lessons = null; termPaint(); }
+    setTimeout(() => $inp.focus(), 30);
+  },
+
+  stop(){
+    this.on = false; this.fn = null;
+    if(this.hi){ this.hi.classList.remove('tt-hi'); this.hi = null; }
+    const el = document.getElementById('lesson'); if(el) el.className = '';
+  },
+};
+addEventListener('keydown', (e) => {
+  if(!LESSON.on || !TE.open) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const k = e.key.toLowerCase();
+  if(k === 's') LESSON.finish();
+  else if(k === '`'){ LESSON.stop(); termBack(); }
+  else if(k === 'enter' || k === ' ' || k === 'arrowright') LESSON.next();
+}, true);
+addEventListener('mousedown', (e) => {
+  if(!LESSON.on || !TE.open) return;
+  if(e.target.closest && e.target.closest('#tb-back,#tb-off')){ LESSON.stop(); return; }
+  e.preventDefault(); e.stopImmediatePropagation(); LESSON.next();
+}, true);
+
+/* ------------------------------------------------------------------ TTOUR
+   The first time you sit down, Elena goes through the terminal with you: each part she
+   names is outlined, and the rest of the screen dims. Once per campaign (terminal_seen,
+   through /api/intro); marked as it starts, and before the logon when there is one,
+   since a guided start opens practice and practice never writes the real save. It ends
+   on the name in front of you. ENTER moves on, S skips. */
+const TTOUR = {
+  on: false, i: -1, steps: [], hi: null, el: null,
+  STEPS: [
+    ['.t-title', 'THE SCREEN', `This is the terminal. The screen you are on is named here, and the
+      name you have loaded sits in the bar at the top.`],
+    ['#tb-right', 'THE STATUS BAR', `The day, the hours you have left, your rank and how much risk you
+      may run. Real work costs hours. Reading the filings is free.`],
+    ['.t-cmd', 'THE COMMAND LINE', `Type a ticker, a function, or both, then ENTER. CALD CAP is
+      Calderon's capital structure. HELP lists every screen, grouped by the step it belongs to.`],
+    ['#t-fk', 'FUNCTION KEYS', `The screens for the name you have loaded. Click one, or type its name.`],
+    ['[data-tabset]', 'TABS', `Longer screens come in tabs. The number keys switch them while the
+      command line is empty.`],
+    ['details[data-fold]', 'FOLDS', `Anything folded away is the explanation: what a term means and why
+      it matters. Open it the first time; you will not need it the tenth.`],
+    ['#tb-back', 'BACK', `BACK, or the backtick, takes you back a screen. Not Escape: on a Mac that
+      leaves full screen. OFF, on the right, stands you up from the desk.`],
+  ],
+
+  mark(){
+    if(!S || S.terminal_seen || this.on) return null;
+    return jfetch('/api/intro', {method:'POST', headers:{'Content-Type':'application/json'},
+                                 body: JSON.stringify({part: 'terminal'})})
+      .then(r => r.json()).then(st => { if(st && !st.error) S = st; else if(S) S.terminal_seen = true; })
+      .catch(() => { if(S) S.terminal_seen = true; });
+  },
+  async maybe(){
+    const m = this.mark();
+    if(m){ await m; this.start(); }
+  },
+
+  start(){
+    if(this.on || !TE.open) return;
+    const visible = el => el && el.offsetParent !== null && el.getBoundingClientRect().height > 0;
+    this.steps = this.STEPS.map(([sel, k, t]) => [document.querySelector('#term ' + sel), k, t])
+                           .filter(([el]) => visible(el));
+    const cald = S && S.practice;
+    this.steps.push([null, cald ? 'CALDERON STORES' : 'THE DESK', cald
+      ? `Right. We have Calderon here. Let's see.`
+      : `That is all of it. Pick a name off the screen, and let's see.`]);
+    this.el = document.getElementById('ttour');
+    this.on = true; this.soon = false; this.i = -1; $inp.blur();
+    this.next();
+  },
+
+  next(){
+    if(!this.on) return;
+    this.i++;
+    if(this.hi){ this.hi.classList.remove('tt-hi'); this.hi = null; }
+    if(this.i >= this.steps.length) return this.end();
+    const [el, kick, text] = this.steps[this.i], n = this.steps.length, last = this.i === n - 1;
+    if(el){ el.classList.add('tt-hi'); this.hi = el; el.scrollIntoView({block: 'nearest'}); }
+    const low = el && el.getBoundingClientRect().top > innerHeight * 0.5;
+    this.el.style.top = low ? '14%' : ''; this.el.style.bottom = low ? 'auto' : '';
+    this.el.innerHTML = `<div class="tk">${kick}<em>${this.i + 1} / ${n}</em></div>
+      <div class="tw">${((S && S.boss && S.boss.name) || 'Elena Vasquez').toUpperCase()}</div>
+      <p>${text.replace(/\s+/g, ' ')}</p>
+      <div class="tf"><b>ENTER</b> ${last ? 'START' : 'NEXT'}${last ? '' : ' &nbsp;·&nbsp; <b>S</b> SKIP'}</div>`;
+    this.el.className = 'on';
+    if(SND.ctx && SND.on) SND.phrase('elena', 0, SND.ctx.currentTime + 0.1);
+  },
+
+  end(){
+    if(!this.on) return;
+    this.on = false; this.soon = false; this.el.className = '';
+    if(this.hi){ this.hi.classList.remove('tt-hi'); this.hi = null; }
+    setTimeout(() => $inp.focus(), 30);
+    if(TE.data && TE.data.lessons) termPaint();     // her lesson on the screen in front of you
+  },
+};
+addEventListener('keydown', (e) => {
+  if(!TTOUR.on) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const k = e.key.toLowerCase();
+  if(k === 's' || k === '`') TTOUR.end();
+  else if(k === 'enter' || k === ' ' || k === 'arrowright') TTOUR.next();
+}, true);
+addEventListener('mousedown', (e) => {
+  if(!TTOUR.on) return;
+  e.preventDefault(); e.stopImmediatePropagation(); TTOUR.next();
+}, true);
+
+/* ------------------------------------------------------------------ INTRO
+   The first morning: a title, the fund, and Elena Vasquez telling you what the job is,
+   ending at your desk's logon (where the guided case is already the default start).
+   It plays once per campaign; the save remembers it through /api/intro, which goes to
+   career.actions.watch_intro. Later launches get a two-second title card; INTRO at the
+   command line plays the whole thing again. ENTER, SPACE or a click moves on, S skips.
+   ?nointro leaves it out, for checking other screens. Every figure in it is the
+   engine's: the date, the hours in a day, the hours one name costs, the tape. */
+const INTRO = {
+  on: false, cards: [], i: 0, timer: null, full: false, done: null,
+  el: null,
+
+  build(full){
+    const boss = (S && S.boss && S.boss.name) || 'Elena Vasquez';
+    const role = (S && S.boss && S.boss.role) || 'Managing Director';
+    const day = (S && S.hours_max) || 8, cost = (S && S.cover_hours) || 0;
+    const tape = (S && S.ticker && S.ticker.length) ? S.ticker.join('   ·   ') : '';
+    const title = `<div class="mark">DISTRESSED</div>
+        <div class="sub">CREDIT &nbsp;·&nbsp; SPECIAL SITUATIONS</div><div class="rule"></div>`;
+    if(full === 'title') return [{html: title, tape, hold: true}];    // SCENE follows it
+    if(!full) return [{html: title, tape, wait: 2200}];
+    const named = S && S.name && S.name !== 'New analyst';
+    const say = (lines) => `<div class="who"><b>${boss.toUpperCase()}</b> &nbsp;·&nbsp; ${role.toUpperCase()}</div>`
+        + lines.map(l => `<p class="say">${l}</p>`).join('');
+    return [
+      {html: title, tape, hold: true},
+      {html: `<div class="kick">${(S && S.date || '').toUpperCase()} &nbsp;·&nbsp; 7.12 AM</div>
+        <p>Howe &amp; Partners, Credit Opportunities. Thirty-first floor.</p>
+        <p>The fund buys the loans and bonds of companies that cannot pay what they owe,
+        and is paid for knowing what that debt is worth once the trouble is over.</p>`},
+      {html: `<p>Most days the price of a broken company's debt is about right. Someone is
+        selling because they have to; someone is buying because they did the work.</p>
+        <p>When the price is wrong, it is usually because nobody read the credit agreement,
+        or nobody worked out who gets paid first.</p>`},
+      {html: say([`You must be the new analyst. ${boss}. I run this desk.`,
+        `Every name on the screen is a company that borrowed more than it can carry. Your job
+        is to find the few the market has priced wrong, and to say why in a memo before the
+        committee asks you.`]), voice: true},
+      {html: say([`You get ${day} hours a day. One name done properly, screened, worked, written
+        up and taken to committee, costs ${cost}.`,
+        `More names will cross your screen than you can cover, and nobody here will tell you
+        which ones to drop. Choosing is the job.`]), voice: true},
+      {html: named
+        ? say([`Your desk is where you left it. If you want a second pair of eyes on a name,
+            PRACTICE at the terminal and we will go through Calderon together.`])
+        : say([`Not today, though. Today it is one name, with me: Calderon Stores.`,
+            `Your desk is ready. Log on, and we will start.`]),
+        voice: true, foot: 'ARROWS TO WALK &nbsp;·&nbsp; <b>E</b> AT YOUR DESK TO LOG ON'},
+    ];
+  },
+
+  play(full){
+    return new Promise(res => {
+      this.full = full; this.done = res; this.on = true; this.i = -1;
+      this.cards = this.build(full);
+      this.el = document.getElementById('intro');
+      this.el.className = 'on';
+      requestAnimationFrame(() => this.el.classList.add('vis'));
+      this.next();
+    });
+  },
+
+  show(card){
+    const n = this.cards.length;
+    const pips = this.full && this.i > 0
+      ? `<div class="pips">${this.cards.slice(1).map((_, j) =>
+          `<i class="${j < this.i ? 'on' : ''}"></i>`).join('')}</div>` : '';
+    const foot = card.hold ? '<span class="blink">PRESS ANY KEY</span>'
+      : this.full ? (card.foot ? card.foot + ' &nbsp;·&nbsp; ' : '')
+                    + '<b>ENTER</b> CONTINUE &nbsp;·&nbsp; <b>S</b> SKIP' : '';
+    this.el.innerHTML = `<div class="card">${card.html}</div>`
+      + (card.tape ? `<div class="tape"><span>${card.tape}</span></div>` : '')
+      + pips + `<div class="foot">${foot}</div>`;
+    const c = this.el.querySelector('.card');
+    requestAnimationFrame(() => requestAnimationFrame(() => c.classList.add('vis')));
+    if(card.voice) SND.say(card.html.replace(/<[^>]+>/g, ' ').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim());
+    clearTimeout(this.timer);
+    if(card.hold) return;
+    // Long enough to read twice at an easy pace, then it moves on by itself.
+    const words = card.html.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
+    this.timer = setTimeout(() => this.next(), card.wait || 2600 + words * 230);
+  },
+
+  next(){
+    if(!this.on) return;
+    this.i++;
+    if(this.i >= this.cards.length) return this.end();
+    if(this.i > 0) SND.noise(0.08, 700, 0.012);
+    SND.hush();
+    const c = this.el.querySelector('.card'), card = this.cards[this.i];
+    // The card is taken now, not when the fade ends: pressing on during the fade moved
+    // the index past the last card and showed nothing (a TypeError on `hold`).
+    if(c){ c.classList.remove('vis'); setTimeout(() => { if(this.on && this.cards[this.i] === card) this.show(card); }, 650); }
+    else this.show(card);
+  },
+
+  end(){
+    if(!this.on) return;
+    this.on = false; clearTimeout(this.timer);
+    if(this.full === true) jfetch('/api/intro', {method:'POST',
+        headers:{'Content-Type':'application/json'}, body:'{}'})
+      .then(r => r.json()).then(st => { if(st && !st.error) S = st; }).catch(() => {});
+    try { sessionStorage.setItem('titled', '1'); } catch(e){}
+    this.el.classList.remove('vis');
+    setTimeout(() => { this.el.className = ''; this.el.innerHTML = ''; }, 950);
+    if(this.done) this.done();
+  },
+
+  key(e){
+    if(!this.on) return false;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const k = e.key.toLowerCase();
+    const card = this.cards[this.i] || {};
+    if(card.hold){ SND.init(); this.sting(); this.next(); return true; }
+    if(k === 's' || k === '`') this.end();
+    else if(k === 'enter' || k === ' ' || k === 'arrowright') this.next();
+    else if(!this.full) this.end();
+    return true;
+  },
+
+  /* The title's one chord: low, open, and slow to go. */
+  sting(){
+    if(!SND.ctx || !SND.on) return;
+    [[98, 0], [147, 0.05], [196, 0.1], [233, 0.22]].forEach(([f, d]) =>
+      SND.tone(f, 2.6, 'sine', 0.05, d));
+    SND.noise(0.6, 180, 0.03, 0, 0, 0.7);
+  },
+};
+// The browser lists its voices late; ask early, and choose again when the list arrives.
+if(window.speechSynthesis){ try { speechSynthesis.getVoices();
+  speechSynthesis.addEventListener('voiceschanged', () => { SND._voice = null; }); } catch(e){} }
+// Before the office's own key handler, so nothing behind the intro moves while it plays.
+addEventListener('keydown', (e) => { if(INTRO.on) INTRO.key(e); }, true);
+addEventListener('mousedown', (e) => {
+  if(!INTRO.on) return;
+  e.stopImmediatePropagation();
+  const card = INTRO.cards[INTRO.i] || {};
+  if(card.hold){ SND.init(); INTRO.sting(); }
+  INTRO.next();
+}, true);
+
 (async function start(){
   fit();
   try { await document.fonts.ready; } catch(e){}
   setFont();
   await getState(); await getCase();
+  // INTRO: the first morning once per campaign; after that a title card once per sitting.
+  if(!SKY_OVERRIDE.has('nointro')){
+    let titled = false; try { titled = sessionStorage.getItem('titled') === '1'; } catch(e){}
+    const walk = () => { if(window.TOUR && S && !S.tour_seen) TOUR.start(); };   // TOUR
+    // A new campaign: the title, then SCENE (the offer, the lift, the floor) in place of
+    // the set-up cards, which INTRO still replays. An older save keeps the cards.
+    if(!S.intro_seen && !S.scene_seen && window.SCENE)
+      INTRO.play('title').then(() => SCENE.play()).then(() => setTimeout(walk, 400));
+    else if(!S.intro_seen) INTRO.play(true).then(() => setTimeout(walk, 900));
+    else if(!titled) INTRO.play(false).then(() => setTimeout(walk, 900));
+    else setTimeout(walk, 600);
+  }
   if(S.caught_up && S.caught_up.length){
     dialog = {mode:'result', ok:true, title:'You were away', sub:S.date,
               headline:'The world moved, your desk did not',

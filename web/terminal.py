@@ -22,6 +22,7 @@ from analysis.paths import book_path, case_path, mark_history
 from analysis.portfolio import GROSS_LIMIT, SHORT_LIMIT, SINGLE_NAME_LIMIT, START_NAV
 from analysis.scorecard import fulcrum_truth, lme_truth
 from analysis.steps import STEPS
+from career import guided
 from career.actions import ACTIONS, BY_KEY, RESEARCH, offers
 from credit.bondmath import tranche_analytics, yield_is_meaningful
 from credit.lme import available_structures, exposure_note, vulnerability_score
@@ -983,12 +984,19 @@ def scr_act(g, s):
     approved = c.ic_approved.get(s.id)
     rows, keys = [], []
     n = 0
+    # In practice only the work of the steps reached so far is on the list. The numbers
+    # stay fixed, so a line keeps its number when the ones before it appear.
+    so_far = guided.work_so_far(c) if getattr(g, "practice", False) else None
     for st in g.stations_in_order():
         for akey in st["actions"]:
             a = BY_KEY[akey]
             if a.stages and s.stage not in a.stages:
                 continue
             n += 1
+            if so_far is not None and guided.current(c) is not None and not (
+                    akey in so_far or (a.unlocks and a.unlocks in so_far)):
+                keys.append(None)
+                continue
             done = bool(a.unlocks) and not a.repeatable and c.knowledge.has(s.id, a.unlocks)
             o = offs.get(akey)
             if done:
@@ -1015,7 +1023,8 @@ def scr_act(g, s):
     blocks.append(note("Press the number of anything marked READY; for 10 and above, press "
                        "both digits (1 then 2 for 12). The hours come out of today whichever "
                        "way you reach the work."))
-    blocks += _act_drills(g, s)
+    if not (getattr(g, "practice", False) and guided.current(c) is not None):
+        blocks += _act_drills(g, s)
     return {"title": f"{s.id} ACT \u00b7 WHAT YOU CAN DO", "sub": s.name,
             "blocks": blocks, "act_keys": keys}
 
@@ -1336,12 +1345,14 @@ HELP_GROUPS = [
 def scr_help(g, s=None):
     blocks = []
     placed = set()
+    practice = getattr(g, "practice", False)
+    shown = (lambda k: guided.introduced(g.career, k)) if practice else (lambda k: True)
     for title, keys in HELP_GROUPS:
-        rows = [[[k, "k"], [SCREENS[k][1], "w"]] for k in keys if k in SCREENS]
+        rows = [[[k, "k"], [SCREENS[k][1], "w"]] for k in keys if k in SCREENS and shown(k)]
         placed.update(keys)
         if rows:
             blocks += [head(title), table([col("FN", "l", 8), col("", "l", 62)], rows)]
-    left = [k for k in sorted(SCREENS) if k not in placed]
+    left = [k for k in sorted(SCREENS) if k not in placed and shown(k)]
     if left:
         blocks += [head("ALSO"),
                    table([col("FN", "l", 8), col("", "l", 62)],
@@ -1367,6 +1378,7 @@ def scr_help(g, s=None):
               "SCRN          back to the list of names",
               "PRACTICE      the guided case: Calderon, with the MD coaching each step",
               "PRACTICE EXIT back to your own campaign, untouched",
+              "INTRO         the first morning again",
               "B 1 5         on TRAD: buy $5M of line 1",
               "S 1 5         on TRAD: sell or short $5M of line 1",
               "COMMIT        close trading and start the resolution clock",
@@ -3492,9 +3504,8 @@ def _guide_intro(g):
               "hours are always enough for the next piece of work. Your own campaign, its "
               "save and its workbooks are not read, written, renamed or archived by "
               "anything in practice."]),
-        table([col("#", "l", 6), col("STEP", "l", 52), col("SOURCE", "l", 60, wrap=True)],
-              [[[st.number or "\u00b7", "k"], [st.title, "w"], [st.gatto, "m"]]
-               for st in guided.SCRIPT]),
+        note(f"{len(guided.SCRIPT)} steps, from screening the name to the debrief. She sits "
+             "in the corner of the screen and hands you each one when the last is done."),
         note("Type PRACTICE to start or resume it. PRACTICE EXIT brings you back here."),
     ]}
 
@@ -3507,13 +3518,20 @@ def scr_guide(g, s=None):
     c = g.career
     st = guided.current(c)
     pos = guided.position(c)
-    rows = []
+    # The case is handed over a step at a time: what is done, what is now, and nothing
+    # after it. A step she has not reached is not named, only counted.
+    rows, ahead = [], 0
     for i, x in enumerate(guided.SCRIPT):
+        if st is not None and i > pos:
+            ahead += 1
+            continue
         state, cl = (("DONE", "g") if guided.done(c, x) else
                      (("NOW", "k") if x is st else ("", "m")))
         rows.append([[x.number or "\u00b7", "k" if x is st else "m"],
                      [x.title[:50], "w" if x is st else ("" if state else "m")],
                      [state, cl], [x.gatto[:58], "m"]])
+    if ahead:
+        rows.append([["", "m"], [f"{ahead} more, one at a time", "m"], ["", "m"], ["", "m"]])
     # Once there is a call on the memo, the committee's read comes first: it is the one
     # part of this screen that changes with what you type.
     blocks = [guide_block(g)]
@@ -3525,8 +3543,9 @@ def scr_guide(g, s=None):
                                         col("", "l", 6), col("SOURCE", "l", 59)], rows),
                                  note("A step is done when its work is done: the research "
                                       "unlocked, the screen opened, the call on the memo. "
-                                      "Doing one early is fine; it is ticked when you get "
-                                      "there.")])])]
+                                      "She hands you the next one when it is, in the corner "
+                                      "of the screen. Doing one early is fine; it is ticked "
+                                      "when you get there.")])])]
     # Before the outcome, the committee's coherence read; after it, the marking replaces it.
     if guided.resolved(c):
         blocks += _guide_debrief(g)
@@ -3656,6 +3675,15 @@ def render(g, fn: str, case_id: str | None):
     if fn not in SCREENS:
         return {"error": f"{fn} is not a function. Type HELP."}
     func, _, needs_case = SCREENS[fn]
+    practice = getattr(g, "practice", False)
+    if practice and not guided.introduced(g.career, fn):
+        # A blank page: nothing is on the desk until she has put it there. Marked locked,
+        # so opening it early does not count as having read it.
+        gb = guide_block(g)
+        return {"title": fn, "sub": "not yet", "locked": True, "blocks": [
+            gb, head("NOT YET"),
+            text([f"{guided.MENTOR}: We have not got to that. One thing at a time."]),
+            note(f"For now: {gb['line']} GUIDE has your notes for this step.")]}
     if needs_case:
         if not case_id:
             return {"error": "No name loaded. Type a ticker first, or go to SCRN."}
@@ -3664,6 +3692,22 @@ def render(g, fn: str, case_id: str | None):
         out = func(g, None)
     # In practice the MD's prompt sits on top of every screen, so the next step is never
     # more than a glance away. GUIDE carries its own.
-    if getattr(g, "practice", False) and fn != "GUIDE" and "blocks" in out:
+    if practice and fn != "GUIDE" and "blocks" in out:
         out = dict(out, blocks=[guide_block(g)] + list(out["blocks"]))
+    # The first time a screen opens in practice she goes through it a section at a time,
+    # and each section appears as she explains it (COACH's lesson in index.html).
+    if (practice and "blocks" in out and not out.get("locked")
+            and not guided.toured(g.career, fn)):
+        ls = guided.lessons(fn, out["blocks"])
+        if ls:
+            out = dict(out, lessons=ls)
     return out
+
+
+def fkeys(g) -> list[str]:
+    """The function keys: in practice, only the screens she has brought in, the newest
+    last (and never more than eight)."""
+    if not getattr(g, "practice", False):
+        return FKEYS
+    fs = guided.screens_so_far(g.career)
+    return fs[:1] + fs[1:][-7:]

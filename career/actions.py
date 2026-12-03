@@ -334,6 +334,26 @@ def do(c: Career, case_id: str, case_name: str, key: str, stage: str = "") -> Re
 
 
 # --------------------------------------------------------------------------- the floor
+# The three parts of the first morning, in the order they play.
+INTRO_PARTS = ("intro", "scene", "tour", "terminal")
+
+
+def watch_intro(c: Career, part: str = "intro") -> Result:
+    """A part of the first morning has been watched, or skipped. Free, and gates nothing.
+
+    `intro` is the title and Elena's set-up, `scene` the cutscene after it (the offer in
+    the committee room, the lift up to 31, the floor revealed), `tour` her walk round the floor, `terminal`
+    her tour of the screen the first time you sit down. Each plays once for a campaign;
+    `INTRO` replays the first. Watching one again changes nothing on the save.
+    """
+    if part not in INTRO_PARTS:
+        return Result(False, "No such part", f"{part!r} is not part of the first morning.")
+    attr = f"{part}_seen"
+    first = not getattr(c.character, attr)
+    setattr(c.character, attr, True)
+    return Result(True, "First time" if first else "Seen before", "")
+
+
 def talk(c: Career, who: str, choice: int) -> Result:
     """A conversation with somebody on the floor. A quarter of an hour, once a day each.
 

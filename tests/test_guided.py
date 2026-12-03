@@ -634,3 +634,140 @@ def test_guide_puts_the_committee_first_and_one_question_at_a_time():
     assert types[0] == "guide" and types.index("table") < types.index("tabs"), \
         "the committee's read is not above the brief"
     g.exit_practice()
+
+
+# ------------------------------------------------------------------ one step at a time
+def test_the_corner_card_and_guide_never_show_a_step_before_it_is_reached():
+    """Elena hands over the guided case a step at a time: neither the strip the corner
+    card reads nor the GUIDE screen names a step the player has not reached yet."""
+    from web.terminal import render
+    g = _game()
+    g.enter_practice(); g.restart_practice()
+    seen = []
+
+    def probe(g_, stage):
+        st = guided.current(g_.career)
+        if st is None:
+            return
+        i = guided.SCRIPT.index(st)
+        if seen and seen[-1] == i:
+            return
+        seen.append(i)
+        strip = json.dumps(guided.strip(g_.career))
+        page = json.dumps(render(g_, "GUIDE", None))
+        assert st.title in strip and st.title in page
+        for later in guided.SCRIPT[i + 1:]:
+            assert later.title not in strip, (st.key, later.key, "strip")
+            assert later.title not in page, (st.key, later.key, "GUIDE")
+            assert later.brief not in strip and later.brief not in page
+
+    _walk_game(g, probe)
+    assert len(seen) == len(guided.SCRIPT), "not every step was handed over"
+    g.exit_practice()
+
+
+def test_the_strip_carries_what_the_corner_card_needs():
+    g = _game()
+    g.enter_practice(); g.restart_practice()
+    s = guided.strip(g.career)
+    for k in ("key", "n", "of", "brief", "part", "parts", "prev", "look"):
+        assert k in s, k
+    assert s["n"] == 1 and s["of"] == len(guided.SCRIPT) and s["prev"] == ""
+    assert s["look"].get("style") == "bun", "the portrait is not Elena's"
+    g.act(guided.CASE_ID, "screen"); g.view("DES", guided.CASE_ID)
+    s2 = guided.strip(g.career)
+    assert s2["n"] == 2 and s2["prev"] == guided.SCRIPT[0].done
+    g.exit_practice()
+
+
+def test_the_guide_block_is_said_from_the_corner():
+    from pathlib import Path
+    html = (Path(__file__).resolve().parents[1] / "web" / "index.html").read_text()
+    assert "b.type==='guide') COACH.feed(b)" in html
+    assert 'id="coach"' in html and "COACH.init()" in html
+
+
+# ------------------------------------------------------------------ a blank page
+def test_nothing_is_on_the_desk_until_she_has_brought_it_in():
+    """A new analyst starts with a blank page: screens, keys, HELP and the work list show
+    only what the steps reached so far have brought in."""
+    from web.terminal import fkeys, render
+    g = _game()
+    g.enter_practice(); g.restart_practice()
+    c, cid = g.career, guided.CASE_ID
+    early = render(g, "CAP", cid)
+    assert early.get("locked") and "NOT YET" in json.dumps(early)
+    g.view("CAP", cid)
+    assert "CAP" not in c.guide["seen"], "a screen not brought in counted as read"
+    assert fkeys(g) == ["GUIDE", "ACT", "DES"]
+    assert '"CAP"' not in json.dumps(render(g, "HELP", None))
+    act = render(g, "ACT", cid)
+    rows = next(b for b in act["blocks"] if b["type"] == "table")["rows"]
+    assert len(rows) == 1 and "Screen" in rows[0][1][0], rows
+    assert len(act["act_keys"]) > 1 and sum(k is not None for k in act["act_keys"]) == 1
+    assert "EXCEL" not in json.dumps(act), "the drills arrived before the steps did"
+
+    g.act(cid, "screen"); g.view("DES", cid)
+    assert guided.current(c).key == "s1"
+    assert {"FIL", "SU"} <= set(fkeys(g))
+    assert "NOT YET" not in json.dumps(render(g, "FIL", cid))
+    assert "NOT YET" in json.dumps(render(g, "QA", cid))
+    g.exit_practice()
+    assert "NOT YET" not in json.dumps(render(g, "CAP", "CALD")), "the desk is gated"
+
+
+def test_every_screen_she_brings_in_is_taught_section_by_section():
+    from web.terminal import render
+    g = _game()
+    g.enter_practice(); g.restart_practice()
+    taught: dict[str, int] = {}
+    screens = {fn for st in guided.SCRIPT for fn in st.opens} | {"SCRN", "GUIDE"}
+    assert screens <= set(guided.LESSONS), screens - set(guided.LESSONS)
+
+    def probe(g_, stage):
+        for fn in screens:
+            out = render(g_, fn, guided.CASE_ID)
+            if out.get("locked"):
+                continue
+            ls = out.get("lessons") or []
+            taught[fn] = max(taught.get(fn, 0), len(ls))
+            for ln in ls:
+                b = out["blocks"][ln["block"]]
+                assert b["type"] != "guide"
+                if ln["tab"] is not None:
+                    assert b["type"] == "tabs" and ln["tab"] < len(b["tabs"])
+
+    _walk_game(g, probe)
+    for fn in screens:
+        assert taught.get(fn) == len(guided.LESSONS[fn]), \
+            (fn, taught.get(fn), "a lesson found no section to sit on")
+    g.exit_practice()
+
+
+def test_once_she_has_been_through_a_screen_it_opens_whole():
+    from web.terminal import render
+    g = _game()
+    g.enter_practice(); g.restart_practice()
+    assert render(g, "GUIDE", None).get("lessons")
+    g.toured("GUIDE")
+    assert not render(g, "GUIDE", None).get("lessons")
+    again = guided.PracticeCareer.from_dict(g.career.to_dict())
+    assert guided.toured(again, "GUIDE"), "the save forgot she had been through it"
+    g.exit_practice()
+    assert not render(g, "SCRN", None).get("lessons"), "the desk is taught like practice"
+
+
+def test_her_lessons_carry_no_answer_and_keep_the_house_style():
+    for fn, ls in guided.LESSONS.items():
+        for ln in ls:
+            blob = ln.title + "\n" + ln.text
+            assert not _leaks(blob), (fn, ln.title, _leaks(blob))
+            assert "!" not in blob, (fn, ln.title)
+            assert len(ln.text) < 420, (fn, ln.title, "a lesson is a few sentences")
+
+
+def test_the_page_builds_the_screen_through_her_lesson():
+    from pathlib import Path
+    html = (Path(__file__).resolve().parents[1] / "web" / "index.html").read_text()
+    assert "LESSON.html(d)" in html and "LESSON.after()" in html
+    assert "action: 'toured'" in html
