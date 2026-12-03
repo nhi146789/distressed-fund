@@ -10,7 +10,11 @@
 - Single-source flag hidden before resolution (Vinh's call): column removed from NEWS; DBRF gains "THE TAPE, MARKED". Test flips every flag and requires identical screens before resolution. Guided case only teaches the idea in general (`career/guided.py:191`), names no item. Whether a call leaned on the rumour is not computed (calls carry no link to news).
 - `test_news_out.py`: 7 tests, 7 mutations caught.
 
-**Next (area-roadmap's list):** pictures for CF, FA/QTR, FCST, WEEK, TABLE, DBRF; PORT after area-analysis finishes its benchmark lines.
+- CF bridge + runway, FA, QTR, FCST pictures; `chart` gained `base` (floating bars), `axis: 2` + `unit2`. `test_pictures.py` now 62 tests, 13 mutations caught. Full suite 2,073 passed.
+
+- WEEK grid (new `days` block, `week_grid`/`daysSvg`: ten half-days and two late nights filled in order, burnout meter against TIRED/SPENT); DBRF `dbrf_stack` (stack at face with the resolution's prices, value line, your EV range as a band green/red, FULCRUM and YOUR CALL tags; `stack` gained `band` and per-claim `tags`); TABLE's rounds chart lifted out of the closed fold. `test_pictures.py` 74 tests (+6 mutations caught, done in the live tree and restored: use a copy next time). Full suite 2,085 passed, 8 skipped. Verified by drawing the blocks on a file tab (could not add a launch.json entry from a side session).
+
+**Next:** PORT after area-analysis finishes its benchmark lines. Possible bug for area-career: NRTH's `fulcrum_id` is "" (nothing breaks) but `judgement.mark` compares a "NONE" call to it, so the right call is marked wrong.
 
 **Sent to area-career, 2 Dec:** breakeven $132/$1,000 looks wrong; "line against outcome" ✗ for 820 vs 711; `tests/test_table.py:376` patches only SAVE_PATH.
 

@@ -29,7 +29,7 @@ def g():
     from web import server
     game = server.Game()
     for cid in IDS:
-        for k in ("capstruct", "docs", "filings"):
+        for k in ("capstruct", "docs", "filings", "model"):
             game.career.knowledge.unlock(cid, k)
     return game
 
@@ -176,3 +176,173 @@ def test_every_block_any_screen_emits_has_a_renderer(g):
             seen |= {b["type"] for b in walk(out.get("blocks", []))}
     assert {"chart", "stack", "org", "covpath"} <= seen
     assert seen <= drawable, f"no renderer for {seen - drawable}"
+
+
+# ------------------------------------------------------------------------------ CF
+def _chart(g, screen, cid, title_part):
+    return next(b for b in _blocks(g, screen, cid, "chart") if title_part in b["title"])
+
+
+@pytest.mark.parametrize("cid", IDS)
+def test_the_cash_bridge_is_fcf_build_step_by_step(g, cid):
+    from analysis.metrics import fcf_build
+    s = get_case(cid)
+    b = _chart(g, "CF", cid, "FREE CASH FLOW")
+    fb = [float(v) for v in fcf_build(s.years[-1])["$M"]]
+    sr = b["series"][0]
+    assert sr["v"] == pytest.approx(fb)
+    # each step starts where the last one left off, and the walk lands on free cash flow
+    run = sr["v"][0]
+    for i in range(1, len(fb) - 1):
+        assert sr["base"][i] == pytest.approx(run)
+        run += sr["v"][i]
+    assert run == pytest.approx(fb[-1], abs=0.05)
+    assert sr["c"][-1] == ("g" if fb[-1] >= 0 else "r")
+
+
+@pytest.mark.parametrize("cid", IDS)
+def test_the_runway_spends_liquidity_at_the_tables_burn(g, cid):
+    from analysis.metrics import liquidity_table
+    s = get_case(cid)
+    vals = liquidity_table(s)["$M / quarters"]
+    burn = -float(vals["Quarterly free cash burn"])
+    runs = [b for b in _blocks(g, "CF", cid, "chart") if "RUNWAY" in b["title"]]
+    if burn <= 0:
+        assert not runs
+        return
+    line = runs[0]["series"][0]["v"]
+    assert line[0] == pytest.approx(float(vals["Total liquidity"]))
+    assert line[1] == pytest.approx(max(0.0, line[0] - burn))
+
+
+# ------------------------------------------------------------------------------ FA, QTR
+@pytest.mark.parametrize("cid", IDS)
+def test_the_fa_chart_is_the_three_years(g, cid):
+    s = get_case(cid)
+    b = _chart(g, "FA", cid, "EBITDA")
+    rep, adj, mg = (sr["v"] for sr in b["series"])
+    assert rep == pytest.approx([y.ebitda for y in s.years])
+    assert adj == pytest.approx([y.adjusted_ebitda for y in s.years])
+    assert mg == pytest.approx([100 * y.ebitda / y.revenue for y in s.years], abs=0.01)
+    assert b["series"][2]["axis"] == 2
+
+
+@pytest.mark.parametrize("cid", IDS)
+def test_the_qtr_chart_is_the_eight_quarters(g, cid):
+    from situations.reporting import quarters
+    s = get_case(cid)
+    b = _chart(g, "QTR", cid, "QUARTERS")
+    qs = quarters(s)
+    assert b["x"] == [q.label for q in qs]
+    assert b["series"][0]["v"] == pytest.approx([q.revenue for q in qs])
+    assert b["series"][1]["v"] == pytest.approx([q.margin * 100 for q in qs], abs=0.01)
+
+
+# ------------------------------------------------------------------------------ FCST
+@pytest.mark.parametrize("cid", IDS)
+def test_the_forecast_chart_is_the_forecast_tables(g, cid):
+    from analysis.metrics import ForecastAssumptions, forecast
+    s = get_case(cid)
+    b = _chart(g, "FCST", cid, "LEVERAGE")
+    base = forecast(s, ForecastAssumptions(years=3, revenue_growth=-0.01, margin_change=0.0))
+    down = forecast(s, ForecastAssumptions(years=3, revenue_growth=-0.07, margin_change=-0.02))
+    assert b["series"][0]["v"] == pytest.approx(list(base["Net leverage"]))
+    assert b["series"][1]["v"] == pytest.approx(list(down["Net leverage"]))
+    sch = next((x for x in summary(s) if x.covenant.kind in ("maintenance", "springing")
+                and x.covenant.metric == "total_net_leverage" and x.rows), None)
+    if sch:
+        assert b["refs"][0]["v"] == pytest.approx(sch.rows[-1].level)
+    else:
+        assert not b["refs"]
+
+
+# ------------------------------------------------------------------------------ WEEK
+@pytest.mark.parametrize("used,late,penalty", [(0, 0, 0), (13, 0, 0), (41, 1, 0),
+                                               (48, 2, 0), (22, 0, 4)])
+def test_the_week_grid_is_the_hours_spent_in_order(g, used, late, penalty):
+    from career.week import BASE_WEEK_HOURS, HALF_DAY, LATE_NIGHT_HOURS
+    w = g.career.week
+    old = (w.hours_used, w.late_nights, w.penalty_hours)
+    w.hours_used, w.late_nights, w.penalty_hours = float(used), late, float(penalty)
+    try:
+        (b,) = _blocks(g, "WEEK", None, "days")
+    finally:
+        w.hours_used, w.late_nights, w.penalty_hours = old
+    cells = b["cells"]
+    days = [c for c in cells if c["kind"] in ("day", "lost")]
+    assert len(days) == BASE_WEEK_HOURS / HALF_DAY
+    assert sum(c["kind"] == "lost" for c in cells) == penalty / HALF_DAY
+    assert sum(c["kind"] == "late" for c in cells) == late
+    spent = sum(c["used"] * (LATE_NIGHT_HOURS if c["kind"] == "late" else HALF_DAY)
+                for c in cells)
+    assert spent == pytest.approx(used, abs=0.01)
+    # filled in order: no cell is touched while an earlier one still has room
+    open_ = [c for c in cells if c["kind"] in ("day", "late")]
+    for a, nxt in zip(open_, open_[1:]):
+        if nxt["used"] > 0:
+            assert a["used"] == pytest.approx(1.0)
+
+
+# ------------------------------------------------------------------------------ DBRF
+def _closed(cid, calls=None):
+    import web.server as S
+    from analysis.portfolio import Book
+    from career.judgement import Calls
+    game = S.Game()
+    game.career._book = Book()
+    s = get_case(cid)
+    game.career.book.resolve(cid, day=500)
+    game.career.clock.world_day = 500
+    # Set either way: another test may have left calls on this case in the sandbox save.
+    if calls is None:
+        game.career.calls.pop(cid, None)
+    else:
+        game.career.calls[cid] = Calls(**calls).to_dict()
+    return game, s
+
+
+@pytest.mark.parametrize("cid", ["CALD", "HALC", "NRTH"])
+@pytest.mark.parametrize("right", [True, False])
+def test_the_debrief_draws_your_calls_on_the_stack_against_the_outcome(cid, right):
+    s = get_case(cid)
+    h = s.hidden
+    other = next((t.id for t in s.tranches if t.id != h.fulcrum_id), "NONE")
+    if right and not h.fulcrum_id:
+        right_call = "NONE"                 # nothing broke (NRTH recovers)
+    else:
+        right_call = h.fulcrum_id
+    ev = h.ev_at_resolution
+    calls = dict(fulcrum=right_call if right else other,
+                 ev_low=ev * 0.9 if right else ev * 1.2,
+                 ev_high=ev * 1.1 if right else ev * 1.4)
+    game, s = _closed(cid, calls)
+    (b,) = _blocks(game, "DBRF", cid, "stack")
+    cs = capital_structure(s)
+    names = [str(n) for n in cs["Tranche"] if not str(n).startswith("Less")]
+    assert [c["name"] for c in b["claims"]] == names
+    by = {t.name: t for t in s.tranches}
+    for c in b["claims"]:
+        t = by.get(c["name"])
+        want = h.final_prices.get(t.id) if t else None
+        assert c["mark"] == (None if want is None else pytest.approx(want, abs=0.005))
+    assert b["ev"]["v"] == pytest.approx(ev, abs=0.05)
+    tagged = {c["name"]: {t["t"]: t["c"] for t in c["tags"]} for c in b["claims"]}
+    fulc = [n for n, t in tagged.items() if "FULCRUM" in t]
+    assert fulc == ([s.tranche(h.fulcrum_id).name] if h.fulcrum_id else [])
+    mine = [n for n, t in tagged.items() if "YOUR CALL" in t]
+    if calls["fulcrum"] == "NONE":
+        assert not mine and "called nothing breaking" in b["note"]
+    else:
+        assert mine == [s.tranche(calls["fulcrum"]).name]
+        assert tagged[mine[0]]["YOUR CALL"] == ("g" if right else "r")
+    assert (b["band"]["lo"], b["band"]["hi"]) == pytest.approx((calls["ev_low"],
+                                                                calls["ev_high"]))
+    assert b["band"]["c"] == ("g" if right else "r")
+
+
+def test_the_debrief_stack_without_a_memo_draws_no_calls():
+    game, _s = _closed("CALD")
+    (b,) = _blocks(game, "DBRF", "CALD", "stack")
+    assert b["band"] is None
+    assert not any(t["t"] == "YOUR CALL" for c in b["claims"] for t in c["tags"])
+    assert "never called" in b["note"]

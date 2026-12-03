@@ -195,7 +195,7 @@ def flow(nodes, links, note_text=""):
 
 
 def chart(x, series, title="", note_text="", unit="", refs=None, bands=None, marks=None,
-          key=""):
+          key="", unit2=""):
     """Bars and lines over labelled steps (years, quarters), with level lines and bands.
 
     The general picture for a screen whose table is a row of figures in order. `x` is the
@@ -203,32 +203,37 @@ def chart(x, series, title="", note_text="", unit="", refs=None, bands=None, mar
     value per label, None where the series has nothing to say; `refs` are horizontal
     lines [{v, label, c}]; `bands` shade between two per-label arrays
     [{lo, hi, c: colour or one colour per label, label}]; `marks` are events
-    [{i, label, c}] at a label's index. Colours follow the cell codes: green, amber and red
-    only where they carry meaning.
+    [{i, label, c}] at a label's index. A bar series with `base` floats from it (a
+    bridge); a line with `axis: 2` is read against its own scale, in `unit2`. Colours
+    follow the cell codes: green, amber and red only where they carry meaning.
     """
     def nums(v):
         return [None if a is None else float(a) for a in v]
     return {"type": "chart", "x": [str(a) for a in x],
             "series": [{"label": sr["label"], "kind": sr.get("kind", "line"),
                         "v": nums(sr["v"]), "c": sr.get("c", "w"),
-                        "dash": bool(sr.get("dash"))} for sr in series],
+                        "dash": bool(sr.get("dash")),
+                        "base": nums(sr["base"]) if sr.get("base") else None,
+                        "axis": int(sr.get("axis", 1))} for sr in series],
             "refs": [{"v": float(r["v"]), "label": r.get("label", ""), "c": r.get("c", "m")}
                      for r in (refs or [])],
             "bands": [{"lo": nums(bd["lo"]), "hi": nums(bd["hi"]), "c": bd.get("c", "m"),
                        "label": bd.get("label", "")} for bd in (bands or [])],
             "marks": marks or [], "title": title, "note": note_text, "unit": unit,
-            "key": key}
+            "unit2": unit2, "key": key}
 
 
-def stack(claims, ev=None, title="", note_text=""):
+def stack(claims, ev=None, title="", note_text="", band=None):
     """The capital structure as blocks, senior at the bottom, each as tall as its face.
 
-    `claims` is [{name, face, rank, mark, kind}], senior first; `mark` is the marked mid
-    (None for a claim that does not trade). `ev` is an optional value line {v, label}
-    drawn across the stack from the bottom, the way value fills it. Blocks are shaded by
-    seniority, never green, amber or red: rank is not good or bad news.
+    `claims` is [{name, face, rank, mark, kind, tags}], senior first; `mark` is the
+    marked mid (None for a claim that does not trade); `tags` are optional labels
+    [{t, c}] drawn beside the block. `ev` is an optional value line {v, label} drawn
+    across the stack from the bottom, the way value fills it; `band` an optional range
+    {lo, hi, c, label} shaded across it. Blocks are shaded by seniority, never green,
+    amber or red: rank is not good or bad news.
     """
-    return {"type": "stack", "claims": claims, "ev": ev, "title": title,
+    return {"type": "stack", "claims": claims, "ev": ev, "band": band, "title": title,
             "note": note_text}
 
 
@@ -607,6 +612,7 @@ def scr_fa(g, s):
         rule(), head("MARGINS  %"),
         table([col("", "l", 30)] + [col(c.upper(), "r", 12) for c in mg.columns],
               _df_rows(mg, fmt=",.1f", pct=True)),
+        fa_chart(s),
         spark([
             sparkrow("Revenue", [y.revenue for y in s.years],
                      f"{s.years[-1].revenue:,.0f}",
@@ -809,6 +815,108 @@ def group_structure(s):
                          "assets in an unrestricted subsidiary are outside the covenants "
                          "and can secure new debt ahead of you. Red is a route the "
                          "document leaves open, green one it shuts.")
+
+
+def cf_bridge(y):
+    """CF's picture: reported EBITDA stepping down to free cash flow, one cost a bar.
+
+    The bars are `fcf_build`'s own lines. The last bar is red if the year burned cash,
+    green if it made some; the steps between are muted, because a cost is not bad news."""
+    fb = fcf_build(y)["$M"]
+    labels, v, base, cols = [], [], [], []
+    run = 0.0
+    for name, amt in fb.items():
+        amt = float(amt)
+        short = (name.replace("Less: ", "").replace("capital expenditure", "capex")
+                 .replace("increase in working capital", "working capital")
+                 .replace("EBITDA (reported)", "EBITDA").replace("cash interest", "interest"))
+        labels.append(short)
+        if name == "Free cash flow":
+            v.append(amt); base.append(0.0); cols.append("g" if amt >= 0 else "r")
+        elif not base:
+            v.append(amt); base.append(0.0); cols.append("w"); run = amt
+        else:
+            v.append(amt); base.append(run); cols.append("m"); run += amt
+    return chart(labels, [{"label": "", "kind": "bar", "v": v, "base": base, "c": cols}],
+                 title=f"FROM EBITDA TO FREE CASH FLOW \u00b7 {y.label.upper()}", unit="$M",
+                 note_text="Each bar is a line of the table below, taken off what is left. "
+                           "The last bar is what the year actually produced in cash.")
+
+
+def cf_runway(s, liq, nearest):
+    """CF's second picture: liquidity spent down at the year's burn, against the next
+    maturity. Nothing is drawn for a company that is not burning cash."""
+    vals = liq["$M / quarters"]
+    total, burn = float(vals["Total liquidity"]), -float(vals["Quarterly free cash burn"])
+    if burn <= 0:
+        return []
+    runway = total / burn
+    n = int(min(12, max(4, runway + 2)))
+    xs = [f"Q{i}" for i in range(n + 1)]
+    line = [max(0.0, total - burn * i) for i in range(n + 1)]
+    marks = []
+    if nearest < 99 and nearest / 3 <= n:
+        marks.append({"i": int(round(nearest / 3)), "label": "MATURITY", "c": "r"})
+    return [chart(xs, [{"label": "LIQUIDITY", "kind": "line", "v": line,
+                        "c": "r" if runway < 4 else ("a" if runway < 8 else "w")}],
+                  title=f"THE RUNWAY \u00b7 {runway:,.1f} QUARTERS AT THIS BURN",
+                  unit="$M", marks=marks,
+                  note_text="Cash plus the undrawn revolver, less a quarter of the year's "
+                            "free cash burn each quarter. Red under a year of runway, "
+                            "amber under two. The marker is the nearest maturity.")]
+
+
+def fa_chart(s):
+    """FA's picture: reported and management EBITDA side by side, and the margin."""
+    ys = s.years
+    return chart([y.label for y in ys], [
+        {"label": "REPORTED", "kind": "bar", "v": [y.ebitda for y in ys], "c": "w"},
+        {"label": "ADJUSTED", "kind": "bar", "v": [y.adjusted_ebitda for y in ys], "c": "m"},
+        {"label": "MARGIN", "kind": "line", "axis": 2, "c": "b",
+         "v": [round(100 * y.ebitda / y.revenue, 2) if y.revenue else None for y in ys]}],
+        title="EBITDA, REPORTED AGAINST MANAGEMENT'S, AND THE MARGIN", unit="$M", unit2="%",
+        note_text="White is reported EBITDA, grey management's adjusted figure; the gap "
+                  "between each pair is the add-backs. The blue line is the reported "
+                  "margin, on its own scale.")
+
+
+def qtr_chart(qs):
+    """QTR's picture: eight quarters of revenue, and the margin across them."""
+    return chart([q.label for q in qs], [
+        {"label": "REVENUE", "kind": "bar", "v": [q.revenue for q in qs], "c": "m"},
+        {"label": "MARGIN", "kind": "line", "axis": 2, "c": "b",
+         "v": [round(q.margin * 100, 2) for q in qs]}],
+        title="EIGHT QUARTERS \u00b7 REVENUE AND MARGIN", unit="$M", unit2="%",
+        note_text="Bars are revenue, oldest on the left; the line is the reported EBITDA "
+                  "margin on its own scale. Read a quarter against the same quarter a year "
+                  "earlier, four bars back, not against the one beside it.")
+
+
+def fcst_chart(s, base, down):
+    """FCST's picture: net leverage in the base and the downside, against the covenant
+    and the nearest maturity. Every point is a row of the tables below it."""
+    from analysis.covenants import summary
+    xs = [str(y) for y in base["Year"]]
+    refs = []
+    sch = next((x for x in summary(s) if x.covenant.kind in ("maintenance", "springing")
+                and x.covenant.metric == "total_net_leverage" and x.rows), None)
+    if sch:
+        refs.append({"v": sch.rows[-1].level, "label": f"COVENANT {sch.rows[-1].level:.2f}x",
+                     "c": "k"})
+    ml = maturity_ladder(s)
+    dated = [int(m) for m in ml["Months"] if m > 0]
+    marks = []
+    if dated and min(dated) <= 12 * len(xs):
+        k = max(0, (min(dated) - 1) // 12)
+        marks.append({"i": k, "label": "MATURITY", "c": "r"})
+    return chart(xs, [
+        {"label": "BASE", "kind": "line", "v": list(base["Net leverage"]), "c": "w"},
+        {"label": "DOWNSIDE", "kind": "line", "v": list(down["Net leverage"]), "c": "a",
+         "dash": True}],
+        title="NET LEVERAGE \u00b7 BASE AGAINST DOWNSIDE", unit="x", refs=refs, marks=marks,
+        note_text="White is the base case, dashed the downside. The gold line is the "
+                  "covenant level as tested today; the marker is the year the nearest "
+                  "maturity falls in.")
 
 
 def _act_drills(g, s):
@@ -1076,14 +1184,16 @@ def scr_table(g, s=None):
         rows = [[[str(r), "k"], [tb.money(th) if th is not None else "\u2014", "g"],
                  [tb.money(me) if me is not None else "\u2014", "b"], [n, "m"]]
                 for r, th, me, n in hist]
-        blocks.append(fold(f"table-record-{o.key}", "THE RECORD, ROUND BY ROUND", [
+        blocks += [
             linechart(xs, series, title="THE ROUNDS \u00b7 $ OF NEW FACILITY PER $1,000",
                       unit="", between=w is not None, key=f"table-{o.key}-{len(xs)}",
                       xlabel="ROUND",
-                      note_text="Green where their offer is above your line, red where it "
-                                "is below."),
+                      note_text="Their offer and your ask closing on each other, round by "
+                                "round. Green where their offer is above your line, red "
+                                "where it is below."),
+            fold(f"table-record-{o.key}", "THE RECORD, ROUND BY ROUND", [
             table([col("RND", "l", 4), col("THEY", "l", 18), col("YOU", "l", 18),
-                   col("", "l", 40)], rows)], closed=True))
+                   col("", "l", 40)], rows)], closed=True)]
 
     if not t["closed"]:
         blocks.append(fold("table-howto", "HOW THE TABLE WORKS", [note(
@@ -1388,9 +1498,10 @@ def scr_cf(g, s):
     nearest = min((r["Months"] for _, r in ml.iterrows()), default=99)
     return {"title": f"{s.id} CF \u00b7 CASH FLOW AND LIQUIDITY", "sub": s.name, "blocks":
             _step_head(st) + [
+        cf_bridge(y),
         head(f"FREE CASH FLOW  {y.label.upper()}"),
         table([col("", "l", 30), col("$M", "r", 12)], _df_rows(fcf_build(y), fmt=",.0f")),
-        rule(), head("LIQUIDITY"),
+        rule(), *cf_runway(s, liq, nearest), head("LIQUIDITY"),
         table([col("", "l", 30), col("", "r", 12)], _df_rows(liq, fmt=",.1f")),
         rule(), head("CASH CONVERSION  DAYS"),
         table([col("", "l", 26), col("DSO", "r", 8), col("DIO", "r", 8),
@@ -1430,6 +1541,7 @@ def scr_fcst(g, s):
                       col("NET LEV", "r", 9), col("COVER", "r", 8)], rows)
     return {"title": f"{s.id} FCST \u00b7 FORECAST", "sub": s.name, "blocks":
             _step_head(st) + [
+        fcst_chart(s, base, down),
         head("BASE CASE"), f(base),
         rule(), head("DOWNSIDE  revenue -7%, margin -200bp"), f(down),
         note("The downside is the case that matters. It is the one you have to survive, "
@@ -2154,6 +2266,7 @@ def scr_dbrf(g, s):
             ["IRR", irr],
             ["MOIC", moic]], cols=3),
         note(_IRR_NOTE),
+        dbrf_stack(g, s),
     ] + _index_blocks(case_compare(b, s.id, g.world.seed)) + _duel_blocks(
         case_path(b, s.id, g.world.seed, g.career.clock.world_day),
         "YOUR P&L AGAINST THE SAME MONEY IN THE INDEX, DAY BY DAY", f"dbrf-{s.id}",
@@ -2171,6 +2284,59 @@ def scr_dbrf(g, s):
     ] + _verdict_blocks(g, s) + [
     ] + ([rule(), head("THE PLAN OF REORGANISATION"), _plan_flow(h)]
          if h.plan_flows else [])}
+
+
+def dbrf_stack(g, s):
+    """DBRF's picture: your calls drawn on the stack against what happened.
+
+    Only after resolution, so the hidden record is fair game. Each claim is as tall as
+    its face, with the price the resolution paid on it; the line is the value the
+    waterfall was run at; your valuation range is the band, green if the value landed
+    inside it and red if not; the fulcrum is tagged, and your call beside it, green if
+    they are the same claim and red if not.
+    """
+    from career.judgement import Calls
+    h = s.hidden
+    calls = Calls.from_dict(g.career.calls.get(s.id))
+    by_name = {t.name: t for t in s.tranches}
+    claims = []
+    for _, r in capital_structure(s).iterrows():
+        name = str(r["Tranche"])
+        t = by_name.get(name)
+        if name.startswith("Less"):
+            continue
+        tid = t.id if t else None          # a drawn revolver is owed but does not trade
+        tags = []
+        if tid and tid == h.fulcrum_id:
+            tags.append({"t": "FULCRUM", "c": "k"})
+        if tid and calls.fulcrum == tid:
+            tags.append({"t": "YOUR CALL", "c": "g" if tid == h.fulcrum_id else "r"})
+        px = h.final_prices.get(tid) if tid else None
+        claims.append({"name": name, "face": round(float(r["Amount $M"]), 1),
+                       "rank": int(t.rank) if t else 1,
+                       "mark": None if px is None else round(float(px), 2), "tags": tags})
+    band = None
+    if calls.ev_low is not None and calls.ev_high is not None:
+        inside = calls.ev_low <= h.ev_at_resolution <= calls.ev_high
+        band = {"lo": float(calls.ev_low), "hi": float(calls.ev_high),
+                "c": "g" if inside else "r",
+                "label": f"YOUR RANGE {calls.ev_low:,.0f}–{calls.ev_high:,.0f}"}
+    bits = []
+    if not h.fulcrum_id:
+        bits.append("Nothing broke: every claim was paid, so no block is the fulcrum.")
+    if calls.fulcrum == "NONE":
+        bits.append("You called nothing breaking, so no claim carries your tag.")
+    elif calls.fulcrum is None:
+        bits.append("You never called the fulcrum.")
+    if band is None:
+        bits.append("You never called a valuation range.")
+    bits.append("Each block is as tall as what was owed and carries what the resolution "
+                "paid. Admin costs and any DIP come off the value first, so the line sits "
+                "a little above where the money actually ran out.")
+    return stack(claims, ev={"v": round(float(h.ev_at_resolution), 1),
+                             "label": f"VALUE AT RESOLUTION ${h.ev_at_resolution:,.0f}M"},
+                 band=band, title="YOUR CALLS ON THE STACK · AGAINST THE OUTCOME",
+                 note_text=" ".join(bits))
 
 
 def _tape_marked(s):
@@ -2809,6 +2975,7 @@ def scr_qtr(g, s):
                col("CCC DAYS", "r", 10)], rows),
         note("The fourth quarter is derived: the full year less the nine months. That is "
              "how it is done in practice, and it is the quarter nobody publishes."),
+        qtr_chart(qs),
         spark([
             sparkrow("Revenue, 8 quarters", [q.revenue for q in qs],
                      f"{cur[-1].revenue:,.0f}", "w"),
@@ -3082,6 +3249,44 @@ def scr_reset(g, s=None):
 
 
 
+def week_grid(w):
+    """WEEK's picture: ten half-days and two late nights, filled in the order spent.
+
+    The week keeps hours, not a diary, so the cells are filled in order rather than
+    pinned to a weekday: what is drawn is how much of the budget is gone, which is the
+    one thing the table below cannot show at a glance. Half-days lost to last week's
+    burnout are struck out from the end; a late night is a cell only once bought. The
+    meter under it is burnout against the two lines that change next week.
+    """
+    from career.week import (BASE_WEEK_HOURS, HALF_DAY, LATE_NIGHT_HOURS,
+                             LATE_NIGHTS_PER_WEEK, SPENT, TIRED, label)
+    n_base = int(round(BASE_WEEK_HOURS / HALF_DAY))
+    lost = n_base if w.on_leave else int(round(w.penalty_hours / HALF_DAY))
+    left = w.hours_used
+    cells = []
+    for i in range(n_base):
+        if i >= n_base - lost:
+            cells.append({"kind": "lost", "used": 0.0, "label": "LOST"})
+            continue
+        u = max(0.0, min(HALF_DAY, left)) / HALF_DAY
+        left -= u * HALF_DAY
+        cells.append({"kind": "day", "used": round(u, 3), "label": f"{i + 1}"})
+    for j in range(LATE_NIGHTS_PER_WEEK):
+        if j < w.late_nights:
+            u = max(0.0, min(LATE_NIGHT_HOURS, left)) / LATE_NIGHT_HOURS
+            left -= u * LATE_NIGHT_HOURS
+            cells.append({"kind": "late", "used": round(u, 3), "label": "LATE"})
+        else:
+            cells.append({"kind": "open", "used": 0.0, "label": "LATE?"})
+    word, colour = label(w.burnout)
+    return {"type": "days", "cells": cells, "hours": HALF_DAY,
+            "burnout": round(float(w.burnout), 1), "word": word, "c": colour,
+            "lines": [{"v": TIRED, "label": "TIRED"}, {"v": SPENT, "label": "SPENT"}],
+            "title": "THE WEEK · TEN HALF-DAYS AND TWO LATE NIGHTS",
+            "note": "Filled in the order spent. A struck cell is a half-day last week's "
+                    "burnout took; a dashed one is a late night you have not bought."}
+
+
 def scr_week(g, s=None):
     """The week as a budget and the board as a list of things it could be spent on.
 
@@ -3113,7 +3318,7 @@ def scr_week(g, s=None):
         ["Burnout", [f"{w.burnout:.0f}  {meter}  {word}", colour]],
     ]
     blocks = [head(f"WEEK {w.index + 1}  ·  DAY {c.clock.world_day}  ·  {st['date']}"),
-              kv(head_rows, cols=1)]
+              week_grid(w), kv(head_rows, cols=1)]
 
     if w.on_leave:
         blocks.append(note("You are signed off this week. No hours. Advance the clock — "
