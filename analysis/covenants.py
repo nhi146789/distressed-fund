@@ -297,16 +297,12 @@ def schedule(s: Situation, cov: Covenant, qs: list[Quarter] | None = None) -> Sc
                                 round(value, 2), 0.0, 0.0, 0.0, 0.0, "not tested"))
             continue
 
+        headroom = headroom_of(cov, value, level)
         if cov.metric == "current_ratio":
-            headroom = (value - level) / level if level else 0.0
             # What a creditor quotes here is the current assets that can be lost.
             cushion = round((value - level) * net, 1)
-        elif cov.direction == "max":
-            headroom = (level - value) / level if level else 0.0
-            # The EBITDA that makes the test exactly: net debt divided by the level.
-            cushion = ca.value - (net / level if level else 0.0)
         else:
-            headroom = (value - level) / level if level else 0.0
+            # The EBITDA that makes the test exactly: net debt divided by the level.
             cushion = ca.value - (net / level if level else 0.0)
 
         if cov.kind == "incurrence":
@@ -315,12 +311,9 @@ def schedule(s: Situation, cov: Covenant, qs: list[Quarter] | None = None) -> Sc
             status = ("baskets only" if headroom < 0
                       else "tight" if headroom < 0.10 else "capacity")
         else:
-            status = "pass"
-            if headroom < 0:
-                status = "fail"
+            status = maintenance_status(headroom)
+            if status == "fail":
                 breach = breach or label
-            elif headroom < 0.10:
-                status = "tight"
 
         rows.append(TestRow(
             label, round(reported, 1), ca, round(net, 1), round(value, 2), level,
@@ -335,6 +328,20 @@ def schedule(s: Situation, cov: Covenant, qs: list[Quarter] | None = None) -> Sc
                 f"the test is {'LIVE' if avail < trigger else 'not currently tested'}. "
                 f"The schedule shows what it would read if it were.")
     return Schedule(covenant=cov, rows=rows, breach_period=breach, note=note)
+
+
+def headroom_of(cov: Covenant, value: float, level: float) -> float:
+    """The room left on a test, as a share of the level; negative is a failure."""
+    if not level:
+        return 0.0
+    if cov.direction == "max" and cov.metric != "current_ratio":
+        return (level - value) / level
+    return (value - level) / level
+
+
+def maintenance_status(headroom: float) -> str:
+    """A maintenance test's verdict: under ten per cent of room is tight."""
+    return "fail" if headroom < 0 else "tight" if headroom < 0.10 else "pass"
 
 
 def projected_breach(s: Situation, cov: Covenant, ebitda_growth: float,

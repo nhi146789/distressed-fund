@@ -297,10 +297,11 @@ def do(c: Career, case_id: str, case_name: str, key: str, stage: str = "") -> Re
         # and not the outcome. The solicitation route in `career/decisions.py` sets the
         # same flag, and answering one closes the other, so the two cannot double count.
         c.book.joined_group[case_id] = True
+        c.book.late_terms.pop(case_id, None)     # a member of the group, on its own terms
         from career import decisions as _dec
         for o, p in _dec.live(c):
             if o.case_id == case_id:
-                _dec.answer(c, o.key, "sign")
+                _dec.answer(c, o.key, "sign", founding=True)
 
     notes = c.character.award(a.xp, a.standing, a.street, a.credibility)
     c.log.append(f"d{c.clock.world_day}: {case_id} — {a.label}")

@@ -127,6 +127,24 @@
   .spk .spv{flex:1;text-align:right;font-variant-numeric:tabular-nums;
             font-size:calc(var(--tfs,13px) * .95)}
   svg.gfx.cal{max-width:min(var(--gw,860px), 480px)}
+  /* line charts: drawn in once, then still */
+  .lc{margin:6px 0 4px}
+  svg.gfx.lc-svg{max-width:min(var(--gw,860px), 820px);width:100%;display:block}
+  .lc-draw{stroke-dasharray:1;stroke-dashoffset:1;animation:lcdraw 1.5s cubic-bezier(.3,.7,.2,1) forwards}
+  .lc-fade{opacity:0;animation:lcfade .6s ease-out 1.2s forwards}
+  .lc-shade{opacity:0;animation:lcshade .6s ease-out 1.2s forwards}
+  .lc-still{animation:none!important;stroke-dashoffset:0}
+  .lc-fade.lc-still{opacity:1}
+  .lc-shade.lc-still{opacity:.16}
+  .lc-pulse{transform-box:fill-box;transform-origin:center;animation:lcpulse 1.8s ease-out infinite}
+  @keyframes lcdraw{to{stroke-dashoffset:0}}
+  @keyframes lcfade{to{opacity:1}}
+  @keyframes lcshade{to{opacity:.16}}
+  @keyframes lcpulse{0%{transform:scale(1);opacity:.9}100%{transform:scale(3.2);opacity:0}}
+  @media (prefers-reduced-motion: reduce){
+    .lc-draw,.lc-fade,.lc-shade,.lc-pulse{animation:none!important;stroke-dashoffset:0}
+    .lc-fade{opacity:1} .lc-shade{opacity:.16} .lc-pulse{display:none}
+  }
   .t-kv{display:grid;gap:2px 26px;margin:4px 0;max-width:150ch}
   .t-kv div{display:flex;gap:8px;justify-content:space-between;
             border-bottom:1px dotted #1e212a;padding:3px 0}
@@ -180,6 +198,89 @@
   #hint{position:fixed;bottom:6px;left:0;right:0;text-align:center;color:#4a5570;
         font:var(--hs,11px) ui-monospace,Menlo,monospace;letter-spacing:.08em;
         text-shadow:0 1px 0 #070a14;pointer-events:none}
+  /* The negotiating table (TABLE): the room, the track, the hand. Drawn by negHtml. */
+  .neg{max-width:min(var(--gw,860px), 900px);margin:4px 0 10px;user-select:none}
+  .neg-room{position:relative;border:1px solid #23262f;overflow:hidden;background:#b98f8f}
+  .neg-room svg{display:block;width:100%;height:auto}
+  .neg-room.dim.still::after{animation:none;opacity:.62}
+  .neg-room.dim::after{content:"";position:absolute;inset:0;background:#05060a;opacity:0;
+        animation:negdim 1.4s ease-in .9s forwards;pointer-events:none}
+  @keyframes negdim{to{opacity:.62}}
+  .nb{position:absolute;font-family:var(--prose);font-size:calc(var(--tfs,13px) * .92);
+      line-height:1.38;color:#1b1d24;background:#fbf7f0;border:1px solid #8f6845;
+      border-radius:7px;padding:7px 10px 8px;box-shadow:0 2px 0 rgba(40,20,20,.25);
+      max-width:46%;min-height:1.4em;opacity:0;transition:opacity .2s}
+  .nb.on{opacity:1}
+  .nb::after{content:"";position:absolute;width:10px;height:10px;background:#fbf7f0;
+      border:1px solid #8f6845;border-top:0;border-left:0;transform:rotate(45deg)}
+  .nb-them{left:44%;top:2.5%;max-width:52%}
+  .nb-them::after{left:16px;bottom:-6px}
+  .nb-you{right:2%;bottom:4%;max-width:44%;background:#1b1d24;color:#ecece8;
+      border-color:#ff9e2c}
+  .nb-you::after{right:30px;bottom:-6px;background:#1b1d24;border-color:#ff9e2c}
+  .nb-them.on.talking,.nb-you.on.talking{box-shadow:0 0 0 1px rgba(255,158,44,.35)}
+  .nb .who{display:block;font-family:inherit;font-size:.72em;letter-spacing:.12em;
+      text-transform:uppercase;color:#8f6845;margin-bottom:2px}
+  .nb-you .who{color:#ff9e2c}
+  .neg-stage{font-family:var(--prose);font-style:italic;color:#a4a7b1;
+      font-size:calc(var(--tfs,13px) * .9);line-height:1.45;margin:6px 2px 2px;min-height:1.4em;
+      white-space:pre-line}
+  .neg-stamp{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%) rotate(-9deg);
+      border:4px double #ff9e2c;color:#ff9e2c;padding:6px 22px 8px;text-align:center;
+      font-weight:700;letter-spacing:.18em;font-size:calc(var(--tfs,13px) * 2.3);
+      background:rgba(20,14,10,.72);pointer-events:none}
+  .neg-stamp small{display:block;font-size:.42em;letter-spacing:.1em;font-weight:500;margin-top:3px}
+  .neg-stamp.m{border-color:#8f929d;color:#ecece8}
+  .neg-stamp.fresh{animation:negstamp .5s cubic-bezier(.2,1.6,.4,1) both}
+  @keyframes negstamp{0%{opacity:0;transform:translate(-50%,-50%) rotate(-9deg) scale(2.4)}
+      100%{opacity:1;transform:translate(-50%,-50%) rotate(-9deg) scale(1)}}
+  .neg-press{display:flex;flex-wrap:wrap;gap:6px 26px;margin:8px 0 2px;
+      font-size:calc(var(--tfs,13px) * .8);letter-spacing:.09em;color:#8f929d;align-items:center}
+  .neg-press b{color:#ecece8;font-weight:600;letter-spacing:.04em}
+  .neg-dots{display:inline-flex;gap:4px;margin-left:7px;vertical-align:middle}
+  .neg-dots i{display:inline-block;width:9px;height:9px;border-radius:50%;border:1px solid #6b6f7d}
+  .neg-dots i.f{background:#ff9e2c;border-color:#ff9e2c}
+  .neg-dots.low i.f{background:#ff5b4d;border-color:#ff5b4d}
+  .neg-dots.pips i{border-radius:1px;transform:rotate(45deg);width:8px;height:8px}
+  .neg-track svg{display:block;width:100%;height:auto}
+  .neg-track .mk{transition:transform .9s cubic-bezier(.3,.8,.25,1)}
+  .neg-slide{display:block;width:calc(100% * 880 / 960);margin:-4px 0 0 calc(100% * 40 / 960);
+      accent-color:#5aa9ff;cursor:pointer}
+  .neg-hand{display:flex;gap:10px;margin:10px 0 6px;flex-wrap:wrap}
+  .neg-card{width:150px;min-height:86px;border:1px solid #3a3e4a;background:#14171f;
+      padding:7px 9px;cursor:default;position:relative;font:inherit;color:#8f929d;text-align:left;
+      transition:transform .15s, border-color .15s}
+  .neg-card .k{display:block;font-weight:700;letter-spacing:.12em;color:#8f929d}
+  .neg-card .l{display:block;font-family:var(--prose);font-size:calc(var(--tfs,13px) * .9);margin:2px 0 4px}
+  .neg-card .w{display:block;font-family:var(--prose);font-size:calc(var(--tfs,13px) * .74);
+      line-height:1.3;color:#6b6f7d}
+  .neg-card.ready{border-color:#ff9e2c;background:#1d1708;cursor:pointer;color:#ecece8}
+  .neg-card.ready .k{color:#ff9e2c}
+  .neg-card.ready:hover{transform:translateY(-4px)}
+  .neg-card.ready.wait{border-color:#5d606b;background:#14171f;cursor:not-allowed}
+  .neg-card.ready.wait:hover{transform:none}
+  .neg-card.locked{opacity:.55}
+  .neg-card.gone{opacity:.5}
+  .neg-card.gone .k,.neg-card.gone .l{text-decoration:line-through}
+  .neg-card.played{border-style:dashed}
+  .neg-card.played::after{content:"ON THE TABLE";position:absolute;right:6px;top:7px;
+      font-size:.66em;letter-spacing:.12em;color:#ff9e2c}
+  .neg-card.flip{animation:negflip .45s ease-out}
+  @keyframes negflip{0%{transform:translateY(-26px) rotate(-6deg);opacity:.2}100%{transform:none;opacity:1}}
+  .neg-ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+  .neg-ctl button{font:inherit;letter-spacing:.1em;padding:5px 14px;cursor:pointer;
+      background:transparent;border:1px solid #3a3e4a;color:#ecece8}
+  .neg-ctl button.go{border-color:#5aa9ff;color:#5aa9ff;font-weight:700}
+  .neg-ctl button.ok{border-color:#ff9e2c;color:#ff9e2c;font-weight:700}
+  .neg-ctl button:hover:not(:disabled){background:#1a1d26}
+  .neg-ctl button:disabled{opacity:.4;cursor:not-allowed}
+  .neg-ctl .why{color:#8f929d;font-family:var(--prose);font-size:calc(var(--tfs,13px) * .86)}
+  @media (prefers-reduced-motion: reduce){
+    .neg-track .mk,.neg-card,.nb{transition:none}
+    .neg-stamp.fresh,.neg-card.flip,.neg-room.dim::after{animation:none}
+    .neg-room.dim.still::after{animation:none;opacity:.62}
+  .neg-room.dim::after{opacity:.62}
+  }
 </style>
 <canvas id="c"></canvas>
 
@@ -283,8 +384,9 @@ const SKY_OVERRIDE = new URLSearchParams(location.search);   // ?sky=storm&hour=
    drawRoom, deskPod and the rest still draw. Every line that serves the isometric floor
    mentions ISO. */
 const ISO = !SKY_OVERRIDE.has('classic');
-// DESK demo (?desk): sitting down shows the desk close up before the full terminal.
-if(ISO && SKY_OVERRIDE.has('desk')){ const el = document.createElement('script'); el.src = 'desk.js'; document.head.appendChild(el); }
+// DESK: sitting down shows the desk close up before the full terminal (web/desk.js).
+// ?nodesk goes straight to the terminal, as before.
+if(ISO && !SKY_OVERRIDE.has('nodesk')){ const el = document.createElement('script'); el.src = 'desk.js'; document.head.appendChild(el); }
 if(ISO){ const el = document.createElement('script'); el.src = 'iso.js'; document.head.appendChild(el);
          addEventListener('DOMContentLoaded', () => { const h = document.getElementById('hint');   // ISO
            if(h) h.innerHTML = h.innerHTML.replace('F FULL SCREEN', 'Z ZOOM &nbsp;\u00b7&nbsp; F FULL SCREEN'); }); }
@@ -1005,7 +1107,7 @@ async function interact(){
   if(who){ await openTalk(who.key); return; }
   const s = nearest();
   if(!s) return;
-  if(s.key === 'desk'){ if(window.DESK){ DESK.open(); return; } termOpen(); return; }   // DESK demo
+  if(s.key === 'desk'){ if(window.DESK){ DESK.open(); return; } termOpen(); return; }   // DESK
   if(s.key === 'board'){ openBoard(); return; }
   if(s.key === 'exit'){
     const r = await post('/api/endday'); S = r.state; await getCase();
@@ -1281,10 +1383,15 @@ function renderBlocks(blocks){
         (b.note?`<div class="t-note">${esc(b.note)}</div>`:''));
     }
     else if(b.type==='calcurve'){ out.push(calcurveSvg(b)); }
+    else if(b.type==='linechart'){ out.push(lineChartSvg(b)); }
     else if(b.type==='fulcrum'){ out.push(fulcrumSvg(b)); }
     else if(b.type==='flow'){ out.push(flowSvg(b)); }
     else if(b.type==='lmeview'){ out.push(lmeSvg(b)); }
+    else if(b.type==='negtable'){ out.push(negHtml(b)); }
   else if(b.type==='covpath'){ out.push(covpathSvg(b)); }
+    else if(b.type==='chart'){ out.push(chartSvg(b)); }
+    else if(b.type==='stack'){ out.push(stackSvg(b)); }
+    else if(b.type==='org'){ out.push(orgSvg(b)); }
     else if(b.type==='table'){
       // A wrapping column is prose: no minimum width, and its cells may break lines.
       const th = b.cols.map(c=>`<th style="text-align:${c.align==='r'?'right':'left'}`+
@@ -1335,6 +1442,92 @@ function sparkSvg(series, cl, asBars){
            `<circle cx="${x(n-1).toFixed(1)}" cy="${y(series[n-1]).toFixed(1)}" r="2.1" fill="${col}"/>`;
   }
   return `<svg class="spg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${body}</svg>`;
+}
+
+
+/* ------------------------------------------------- line charts over world days
+   You against the index, or six months of marks. Drawn in once, the first time a chart
+   is seen (LC_SEEN), so a repaint does not replay it. The shading between the first two
+   lines is green where the first is ahead and red where it is behind, and nothing else. */
+const LC_SEEN = new Set();
+
+function lcFmt(v, unit){
+  const a = Math.abs(v), s = v < 0 ? '-' : '';
+  if(unit === '$M') return `${s}$${a >= 100 ? a.toFixed(0) : a.toFixed(1)}M`;
+  return a >= 100 ? v.toFixed(0) : v.toFixed(1);
+}
+
+function lineChartSvg(b){
+  const W = 760, H = 230, L = 58, R = 120, T = 14, B = 26;
+  const days = b.days || [], n = days.length, ser = b.series || [];
+  if(n < 2 || !ser.length) return '';
+  const fresh = !LC_SEEN.has(b.key || b.title);
+  LC_SEEN.add(b.key || b.title);
+  let lo = Infinity, hi = -Infinity;
+  for(const s of ser) for(const v of s.s){ lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  if(b.ref){ lo = Math.min(lo, b.ref.v); hi = Math.max(hi, b.ref.v); }
+  const pad = (hi - lo) * 0.08 || Math.max(1, Math.abs(hi) * 0.05);
+  lo -= pad; hi += pad;
+  const d0 = days[0], d1 = days[n-1];
+  const px = d => L + (W - L - R) * (d - d0) / ((d1 - d0) || 1);
+  const py = v => T + (H - T - B) * (1 - (v - lo) / ((hi - lo) || 1));
+  const parts = [];
+  for(let k = 0; k <= 4; k++){
+    const v = lo + (hi - lo) * k / 4, y = py(v).toFixed(1);
+    parts.push(`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#161922"/>`,
+      `<text x="${L-6}" y="${(+y+3).toFixed(1)}" fill="#5c5f6a" font-size="9" text-anchor="end">${lcFmt(v, b.unit)}</text>`);
+  }
+  for(const d of [...new Set([d0, Math.round((d0+d1)/2), d1])]){
+    parts.push(`<text x="${px(d).toFixed(1)}" y="${H-8}" fill="#5c5f6a" font-size="9" text-anchor="middle">${esc(b.xlabel || 'DAY')} ${d}</text>`);
+  }
+  const anim = fresh ? '' : ' lc-still';
+  if(b.between && ser.length > 1){
+    const a = ser[0].s, c = ser[1].s, quads = [];
+    for(let i = 0; i < n - 1; i++){
+      const up = (a[i] - c[i]) + (a[i+1] - c[i+1]) >= 0;
+      quads.push(`<polygon points="${px(days[i]).toFixed(1)},${py(a[i]).toFixed(1)} `+
+        `${px(days[i+1]).toFixed(1)},${py(a[i+1]).toFixed(1)} `+
+        `${px(days[i+1]).toFixed(1)},${py(c[i+1]).toFixed(1)} `+
+        `${px(days[i]).toFixed(1)},${py(c[i]).toFixed(1)}" fill="${up ? '#2ee07a' : '#ff5b4d'}"/>`);
+    }
+    parts.push(`<g class="lc-shade${anim}">${quads.join('')}</g>`);
+  }
+  if(b.ref){
+    const y = py(b.ref.v).toFixed(1), col = SPK_COL[b.ref.c] || SPK_COL.m;
+    parts.push(`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="${col}" stroke-width="1" stroke-dasharray="3 4" opacity=".7"/>`);
+    if(b.ref.label) parts.push(`<text x="${L+4}" y="${(+y-4).toFixed(1)}" fill="${col}" font-size="9">${esc(b.ref.label)}</text>`);
+  }
+  // Draw the back series first so the first one, yours, sits on top.
+  const ends = [];
+  ser.slice().reverse().forEach((s, ri) => {
+    const col = SPK_COL[s.c] || SPK_COL.w, first = ri === ser.length - 1;
+    const dd = s.s.map((v,i) => `${i?'L':'M'}${px(days[i]).toFixed(1)} ${py(v).toFixed(1)}`).join(' ');
+    parts.push(`<path class="lc-draw${anim}" pathLength="1" d="${dd}" fill="none" stroke="${col}" `+
+      `stroke-width="${first ? 2.2 : 1.4}" stroke-linejoin="round" stroke-linecap="round"/>`);
+    ends.push({y: py(s.s[n-1]), col, text: `${s.label} ${lcFmt(s.s[n-1], b.unit)}`, first});
+  });
+  for(const m of (b.marks || [])){
+    if(m.d < d0 || m.d > d1) continue;
+    let i = days.findIndex(d => d >= m.d); if(i < 0) i = n - 1;
+    const x = px(days[i]), y = py(ser[0].s[i]), col = SPK_COL[m.c] || SPK_COL.b;
+    parts.push(`<g class="lc-fade${anim}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.4" fill="#0b0d13" stroke="${col}" stroke-width="1.4"/>`+
+      `<text x="${x.toFixed(1)}" y="${(y-7).toFixed(1)}" fill="${col}" font-size="9" text-anchor="middle">${esc(m.label)}</text></g>`);
+  }
+  // End labels, nudged apart so two lines that finish close do not print on each other.
+  ends.sort((p, q) => p.y - q.y);
+  for(let i = 1; i < ends.length; i++) if(ends[i].y - ends[i-1].y < 12) ends[i].y = ends[i-1].y + 12;
+  const ex = px(d1);
+  for(const e of ends){
+    parts.push(`<text x="${(ex + 8).toFixed(1)}" y="${(e.y + 3).toFixed(1)}" fill="${e.col}" font-size="10" `+
+      `font-weight="${e.first ? 700 : 400}">${esc(e.text)}</text>`);
+  }
+  // The live end of the first line: a dot that breathes, so today reads as now.
+  const lx = px(d1).toFixed(1), ly = py(ser[0].s[n-1]).toFixed(1), lc = SPK_COL[ser[0].c] || SPK_COL.w;
+  parts.push(`<circle cx="${lx}" cy="${ly}" r="3" fill="${lc}"/>`,
+    `<circle class="lc-pulse" cx="${lx}" cy="${ly}" r="3" fill="none" stroke="${lc}" stroke-width="1.2"/>`);
+  return `<div class="lc">${b.title ? `<div class="t-head">${esc(b.title)}</div>` : ''}`+
+    `<svg class="gfx lc-svg" viewBox="0 0 ${W} ${H}">${parts.join('')}</svg>`+
+    (b.note ? `<div class="t-note">${esc(b.note)}</div>` : '') + `</div>`;
 }
 
 
@@ -1490,6 +1683,16 @@ function covpathSvg(b){
              font-family="ui-monospace,Menlo,monospace">${v.toFixed(1)}x</text>`);
   }
 
+  // the headroom: the gap between the line and the level, shaded by the engine's verdict
+  const HR = {pass:'#2ee07a', tight:'#ffc24d', fail:'#ff5b4d'};
+  for(let i = 0; i < pts.length - 1; i++){
+    const a = pts[i], c = pts[i+1];
+    const la = lv.find(q => q.x === a.x), lc = lv.find(q => q.x === c.x);
+    if(!la || !lc || !c.status) continue;
+    o.push(`<polygon points="${X(a.x)},${Y(a.v)} ${X(c.x)},${Y(c.v)} ${X(c.x)},${Y(lc.v)} `+
+           `${X(a.x)},${Y(la.v)}" fill="${HR[c.status] || '#7d808c'}" opacity=".16"/>`);
+  }
+
   // the level, stepping down as the agreement says
   const lvPath = lv.map((p,i) => `${i?'L':'M'}${X(p.x)},${Y(p.v)}`).join(' ');
   o.push(`<path d="${lvPath}" fill="none" stroke="#ff9e2c" stroke-width="2.5"/>`);
@@ -1536,6 +1739,163 @@ function covpathSvg(b){
        + (b.note ? `<div class="t-note">${esc(b.note)}</div>` : '');
 }
 
+
+/* ------------------------------------------------- chart: bars and lines over labels
+   Years or quarters across, with level lines and shaded bands. Built for the screens
+   whose table is a row of figures in order (MAT first). Colours are the cell codes. */
+function chartSvg(b){
+  const W = 760, H = 240, L = 58, R = 130, T = 16, B = 30;
+  const xs = b.x || [], n = xs.length, ser = b.series || [];
+  if(!n || !ser.length) return '';
+  let lo = 0, hi = -Infinity;
+  const see = v => { if(v === null || v === undefined) return; lo = Math.min(lo, v); hi = Math.max(hi, v); };
+  ser.forEach(sr => sr.v.forEach(see));
+  (b.refs || []).forEach(r => see(r.v));
+  (b.bands || []).forEach(bd => { bd.lo.forEach(see); bd.hi.forEach(see); });
+  if(!isFinite(hi)) return '';
+  hi += (hi - lo) * 0.1 || 1;
+  const slot = (W - L - R) / n;
+  const cx = i => L + slot * (i + 0.5);
+  const py = v => T + (H - T - B) * (1 - (v - lo) / ((hi - lo) || 1));
+  const col = c => SPK_COL[c] || SPK_COL.w;
+  const o = [];
+  for(let k = 0; k <= 4; k++){
+    const v = lo + (hi - lo) * k / 4, y = py(v).toFixed(1);
+    o.push(`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#161922"/>`,
+      `<text x="${L-6}" y="${(+y+3).toFixed(1)}" fill="#5c5f6a" font-size="9" text-anchor="end">${lcFmt(v, b.unit)}</text>`);
+  }
+  for(const bd of (b.bands || [])){
+    for(let i = 0; i < n - 1; i++){
+      const a0 = bd.lo[i], a1 = bd.lo[i+1], h0 = bd.hi[i], h1 = bd.hi[i+1];
+      if([a0,a1,h0,h1].some(v => v === null)) continue;
+      const c = Array.isArray(bd.c) ? bd.c[i+1] : bd.c;
+      o.push(`<polygon points="${cx(i)},${py(h0)} ${cx(i+1)},${py(h1)} ${cx(i+1)},${py(a1)} ${cx(i)},${py(a0)}" fill="${col(c)}" opacity=".16"/>`);
+    }
+  }
+  const bars = ser.filter(sr => sr.kind === 'bar'), bw = slot * 0.62 / Math.max(1, bars.length);
+  bars.forEach((sr, k) => sr.v.forEach((v, i) => {
+    if(v === null || v === undefined) return;
+    const c = Array.isArray(sr.c) ? sr.c[i] : sr.c;
+    const x = cx(i) - bw * bars.length / 2 + bw * k, y0 = py(0), y1 = py(v);
+    o.push(`<rect x="${x.toFixed(1)}" y="${Math.min(y0,y1).toFixed(1)}" width="${(bw-2).toFixed(1)}" height="${Math.abs(y0-y1).toFixed(1)}" fill="${col(c)}" opacity=".85"/>`,
+      `<text x="${(x + bw/2 - 1).toFixed(1)}" y="${(Math.min(y0,y1) - 4).toFixed(1)}" fill="${col(c)}" font-size="10" text-anchor="middle">${lcFmt(v, b.unit)}</text>`);
+  }));
+  const ends = [];
+  ser.filter(sr => sr.kind !== 'bar').forEach(sr => {
+    let d = '', pen = false, last = null;
+    sr.v.forEach((v, i) => {
+      if(v === null || v === undefined){ pen = false; return; }
+      d += `${pen ? 'L' : 'M'}${cx(i).toFixed(1)} ${py(v).toFixed(1)} `; pen = true; last = [i, v];
+    });
+    o.push(`<path d="${d}" fill="none" stroke="${col(sr.c)}" stroke-width="2" ${sr.dash ? 'stroke-dasharray="6 5"' : ''}/>`);
+    if(last) ends.push({y: py(last[1]), c: col(sr.c), t: `${sr.label} ${lcFmt(last[1], b.unit)}`});
+  });
+  for(const r of (b.refs || [])){
+    const y = py(r.v).toFixed(1);
+    o.push(`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="${col(r.c)}" stroke-width="1.6" stroke-dasharray="5 4"/>`);
+    ends.push({y: +y, c: col(r.c), t: r.label});
+  }
+  ends.sort((p, q) => p.y - q.y);
+  for(let i = 1; i < ends.length; i++) if(ends[i].y - ends[i-1].y < 12) ends[i].y = ends[i-1].y + 12;
+  ends.forEach(e => o.push(`<text x="${W-R+8}" y="${(e.y+3).toFixed(1)}" fill="${e.c}" font-size="10">${esc(e.t)}</text>`));
+  for(const m of (b.marks || [])){
+    const x = cx(m.i).toFixed(1);
+    o.push(`<line x1="${x}" y1="${T}" x2="${x}" y2="${H-B}" stroke="${col(m.c)}" stroke-dasharray="2 4"/>`,
+      `<text x="${x}" y="${T+10}" fill="${col(m.c)}" font-size="9" text-anchor="middle">${esc(m.label)}</text>`);
+  }
+  xs.forEach((l, i) => o.push(`<text x="${cx(i).toFixed(1)}" y="${H-10}" fill="#7d808c" font-size="10" text-anchor="middle">${esc(l)}</text>`));
+  return `<div class="lc">${b.title ? `<div class="t-head">${esc(b.title)}</div>` : ''}`+
+    `<svg class="gfx lc-svg" viewBox="0 0 ${W} ${H}">${o.join('')}</svg>`+
+    (b.note ? `<div class="t-note">${esc(b.note)}</div>` : '') + `</div>`;
+}
+
+/* ------------------------------------------------- stack: the capital structure as blocks
+   Senior at the bottom, each block as tall as its face, shaded by seniority (blue for the
+   most senior, greying as it goes down the ranks: rank is not good or bad news). The
+   value line fills from the bottom. */
+const STACK_SHADE = ['#5aa9ff','#4a8fd6','#3f78b3','#3a6491','#37526f','#33414f'];
+function stackSvg(b){
+  const cl = b.claims || [];
+  if(!cl.length) return '';
+  const W = 760, L = 200, R = 200, T = 12, Hs = 170;
+  const total = cl.reduce((a, c) => a + c.face, 0);
+  const top = Math.max(total, b.ev ? b.ev.v : 0) * 1.04;
+  const py = v => T + Hs * (1 - v / top);
+  const o = [];
+  let cum = 0;
+  cl.forEach(c => {
+    const y0 = py(cum), y1 = py(cum + c.face), h = y0 - y1;
+    const shade = STACK_SHADE[Math.min(STACK_SHADE.length - 1, Math.max(0, c.rank - 1))];
+    o.push(`<rect x="${L}" y="${y1.toFixed(1)}" width="${W-L-R}" height="${Math.max(1, h-2).toFixed(1)}" fill="${shade}" opacity=".85"/>`);
+    const mid = (y0 + y1) / 2 + 4;
+    o.push(`<text x="${L-10}" y="${mid.toFixed(1)}" fill="#e9e9e4" font-size="11" text-anchor="end">${esc(c.name)}</text>`);
+    if(h > 14){
+      o.push(`<text x="${L+10}" y="${mid.toFixed(1)}" fill="#0b0d13" font-size="11" font-weight="700">$${c.face.toFixed(0)}M</text>`);
+      if(c.mark !== null && c.mark !== undefined)
+        o.push(`<text x="${W-R-10}" y="${mid.toFixed(1)}" fill="#0b0d13" font-size="11" font-weight="700" text-anchor="end">${c.mark.toFixed(2)}</text>`);
+    }
+    cum += c.face;
+  });
+  // The two right-hand labels, nudged apart when owed and implied value sit close.
+  let yo = py(total) + 4, ye = b.ev ? py(b.ev.v) + 4 : null;
+  if(ye !== null && Math.abs(yo - ye) < 13){ if(ye >= yo) ye = yo + 13; else yo = ye + 13; }
+  o.push(`<text x="${W-R+8}" y="${yo.toFixed(1)}" fill="#7d808c" font-size="10">OWED $${total.toFixed(0)}M</text>`);
+  if(b.ev){
+    const y = py(b.ev.v).toFixed(1);
+    o.push(`<line x1="${L-4}" y1="${y}" x2="${W-R+4}" y2="${y}" stroke="#ff9e2c" stroke-width="2" stroke-dasharray="6 4"/>`,
+      `<text x="${W-R+8}" y="${ye.toFixed(1)}" fill="#ff9e2c" font-size="10">${esc(b.ev.label)}</text>`);
+  }
+  const H = T + Hs + 14;
+  return `<div class="lc">${b.title ? `<div class="t-head">${esc(b.title)}</div>` : ''}`+
+    `<svg class="gfx lc-svg" viewBox="0 0 ${W} ${H}">${o.join('')}</svg>`+
+    (b.note ? `<div class="t-note">${esc(b.note)}</div>` : '') + `</div>`;
+}
+
+/* ------------------------------------------------- org: the group and where assets go
+   Boxes by row from the parent down. Ownership is a plain grey line; a route assets can
+   take out of the collateral is an arrow, red open and green shut. */
+function orgSvg(b){
+  const ns = b.nodes || [];
+  if(!ns.length) return '';
+  const W = 760, BW = 240, BH = 64, ROWH = 120, T = 14;
+  const cols = Math.max(...ns.map(n => n.col)) + 1;
+  const at = {};
+  ns.forEach(n => { at[n.id] = {x: 20 + (W - 40 - BW) * (cols > 1 ? n.col / (cols - 1) : 0.5), y: T + n.row * ROWH, n}; });
+  const rows = Math.max(...ns.map(n => n.row)) + 1, H = T + (rows - 1) * ROWH + BH + 34;
+  const col = c => SPK_COL[c] || SPK_COL.m;
+  const o = [`<defs>${['r','g','a','m'].map(c => `<marker id="org-${c}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${col(c)}"/></marker>`).join('')}</defs>`];
+  const centre = p => ({x: p.x + BW/2, y: p.y + BH/2});
+  const edge = (p, q) => {      // where the line from p's centre to q's centre leaves p's box
+    const a = centre(p), c = centre(q), dx = c.x - a.x, dy = c.y - a.y;
+    const k = Math.min(Math.abs((BW/2) / (dx || 1e-9)), Math.abs((BH/2) / (dy || 1e-9)));
+    return {x: a.x + dx * k, y: a.y + dy * k};
+  };
+  for(const l of (b.links || [])){
+    const p = at[l.a], q = at[l.b];
+    if(!p || !q) continue;
+    const s0 = edge(p, q), s1 = edge(q, p);
+    if(l.kind === 'owns'){
+      o.push(`<line x1="${s0.x.toFixed(1)}" y1="${s0.y.toFixed(1)}" x2="${s1.x.toFixed(1)}" y2="${s1.y.toFixed(1)}" stroke="#4e515c" stroke-width="1.4"/>`);
+      continue;
+    }
+    const c = l.c || 'm';
+    o.push(`<line x1="${s0.x.toFixed(1)}" y1="${s0.y.toFixed(1)}" x2="${s1.x.toFixed(1)}" y2="${s1.y.toFixed(1)}" stroke="${col(c)}" stroke-width="2" ${l.dash ? 'stroke-dasharray="5 5"' : ''} marker-end="url(#org-${c})"/>`);
+    const mx = (s0.x + s1.x) / 2, my = (s0.y + s1.y) / 2;
+    o.push(`<text x="${mx.toFixed(1)}" y="${(my - 6).toFixed(1)}" fill="${col(c)}" font-size="10" text-anchor="middle" paint-order="stroke" stroke="#0b0d13" stroke-width="3">${esc(l.label)}</text>`);
+  }
+  const FILL = {parent:'#1d2740', guarantor:'#1d2740', restricted:'#1a1d26', unrestricted:'#141419'};
+  const EDGE = {parent:'#5aa9ff', guarantor:'#5aa9ff', restricted:'#7d808c', unrestricted:'#7d808c'};
+  for(const id in at){
+    const {x, y, n} = at[id];
+    o.push(`<rect x="${x.toFixed(1)}" y="${y}" width="${BW}" height="${BH}" rx="3" fill="${FILL[n.kind]||'#1a1d26'}" stroke="${EDGE[n.kind]||'#7d808c'}" ${n.kind==='unrestricted' ? 'stroke-dasharray="4 3"' : ''}/>`,
+      `<text x="${(x+10).toFixed(1)}" y="${y+21}" fill="#e9e9e4" font-size="12" font-weight="700">${esc(n.label)}</text>`,
+      `<text x="${(x+10).toFixed(1)}" y="${y+38}" fill="#7d808c" font-size="10">${esc(n.sub||'')}</text>`);
+    if(n.foot) o.push(`<text x="${(x+10).toFixed(1)}" y="${y+55}" fill="${col(n.foot_c)}" font-size="10">${esc(n.foot)}</text>`);
+  }
+  return `<div class="lc">${b.title ? `<div class="t-head">${esc(b.title)}</div>` : ''}`+
+    `<svg class="gfx lc-svg" viewBox="0 0 ${W} ${H}">${o.join('')}</svg>`+
+    (b.note ? `<div class="t-note">${esc(b.note)}</div>` : '') + `</div>`;
+}
 
 /* ------------------------------------------------- the LME, before and after
    The same waterfall twice, on one scale: the stack as it stands, and the stack once the
@@ -1673,6 +2033,316 @@ function flowSvg(b){
          (b.note ? `<div class="t-note">${esc(b.note)}</div>` : '');
 }
 
+/* ------------------------------------------------------------------ the table
+   The negotiation as a room (`negtable`, built by `_table_scene` in terminal.py):
+   counsel across the table, the company's banker silent beside her, the other
+   holdout's chair; a track from $700 to par with their offer and your ask on it;
+   your arguments as cards. Every button sends the same command you could type, so
+   the engine (`career/table.py`) decides everything and the room only shows it.
+   Nothing here is random: the tell is one fixed gesture, drawn when the server
+   says counsel called a number final with room still left. */
+const NEG = {prev: null, typed: '', timer: null, lines: [], skip: null};
+const negX = (b, r) => 40 + (Math.max(b.lo, Math.min(b.hi, r)) - b.lo) / (b.hi - b.lo) * 880;
+const negD = r => '$' + Math.round(r * 1000);
+
+/* One person seated behind the far edge of the table. Low-poly, like the floor. */
+function negPerson(x, o){
+  const p = [];
+  // chair back
+  p.push(`<rect x="${x-40}" y="118" width="80" height="92" rx="9" fill="#3f3a52"/>`);
+  p.push(`<rect x="${x-34}" y="124" width="68" height="80" rx="7" fill="#4b4561"/>`);
+  if(o.empty) return p.join('');
+  const suit = o.suit, skin = o.skin || '#d8a579', hair = o.hair || '#2d2118';
+  // torso and shoulders
+  p.push(`<path d="M${x-38} 212 L${x-34} 160 Q${x-30} 146 ${x-16} 143 L${x+16} 143 Q${x+30} 146 ${x+34} 160 L${x+38} 212 Z" fill="${suit}"/>`);
+  p.push(`<path d="M${x-9} 143 L${x} 168 L${x+9} 143 Z" fill="${o.shirt || '#f1ebe2'}"/>`);
+  if(o.tie) p.push(`<path d="M${x-3} 147 L${x+3} 147 L${x+4} 170 L${x} 176 L${x-4} 170 Z" fill="${o.tie}"/>`);
+  // neck and head
+  p.push(`<rect x="${x-6}" y="128" width="12" height="17" fill="${skin}"/>`);
+  p.push(`<ellipse cx="${x}" cy="114" rx="16" ry="19" fill="${skin}"/>`);
+  if(o.style === 'bun'){
+    p.push(`<path d="M${x-17} 116 Q${x-19} 92 ${x} 93 Q${x+19} 92 ${x+17} 116 Q${x+12} 100 ${x} 101 Q${x-12} 100 ${x-17} 116 Z" fill="${hair}"/>`);
+    p.push(`<circle cx="${x+4}" cy="90" r="9" fill="${hair}"/>`);
+  } else if(o.style === 'beard'){
+    p.push(`<path d="M${x-16} 108 Q${x-16} 94 ${x} 94 Q${x+16} 94 ${x+16} 108 Q${x+10} 100 ${x} 101 Q${x-10} 100 ${x-16} 108 Z" fill="${hair}"/>`);
+    p.push(`<path d="M${x-14} 118 Q${x} 140 ${x+14} 118 Q${x+8} 128 ${x} 128 Q${x-8} 128 ${x-14} 118 Z" fill="${hair}"/>`);
+  } else {
+    p.push(`<path d="M${x-16} 110 Q${x-17} 93 ${x} 94 Q${x+17} 93 ${x+16} 110 Q${x+10} 101 ${x} 102 Q${x-10} 101 ${x-16} 110 Z" fill="${hair}"/>`);
+  }
+  if(o.glasses) p.push(`<path d="M${x-12} 114 h9 M${x+3} 114 h9 M${x-3} 114 h6" stroke="#2b2e35" stroke-width="2"/>`);
+  // forearms on the table, hands folded unless told otherwise
+  if(o.reach){
+    p.push(`<path d="M${x-30} 196 L${x-8} 210 L${x-4} 202 L${x-26} 188 Z" fill="${suit}"/>`);
+    p.push(`<path d="M${x+28} 188 L${x+60} 205 L${x+56} 212 L${x+24} 196 Z" fill="${suit}"/>`);
+    p.push(`<circle cx="${x-6}" cy="207" r="6" fill="${skin}"/>`);
+    p.push(`<circle cx="${x+62}" cy="207" r="6" fill="${skin}"/>`);
+  } else {
+    p.push(`<path d="M${x-32} 190 L${x-4} 208 L${x} 200 L${x-26} 184 Z" fill="${suit}"/>`);
+    p.push(`<path d="M${x+32} 190 L${x+4} 208 L${x} 200 L${x+26} 184 Z" fill="${suit}"/>`);
+    p.push(`<ellipse cx="${x}" cy="207" rx="10" ry="6" fill="${skin}"/>`);
+  }
+  return p.join('');
+}
+
+function negRoom(b){
+  const W = 960, H = 340, p = [];
+  // The same sky as the floor's window: the hour, pulled toward grey by the market.
+  const ph = skyPhase(skyHour()), grey = GREY[skyWeather()] || 0;
+  const st = PHASES[ph].map(s => mix(s, ph === 'day' ? '#7d8796' : '#262c3a', grey));
+  const town = mix(st[1], '#1b1d24', ph === 'night' ? 0.35 : 0.45);
+  p.push(`<defs><linearGradient id="ngw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d4aaa6"/><stop offset="1" stop-color="#b98f8f"/></linearGradient>`+
+         `<linearGradient id="ngs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${st[0]}"/><stop offset=".62" stop-color="${st[1]}"/><stop offset="1" stop-color="${st[2]}"/></linearGradient>`+
+         `<linearGradient id="ngt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8c79f"/><stop offset="1" stop-color="#d9b48a"/></linearGradient></defs>`);
+  p.push(`<rect width="${W}" height="${H}" fill="url(#ngw)"/><g transform="translate(0,40)">`);
+  // the window: the city behind counsel
+  p.push(`<rect x="250" y="22" width="460" height="104" fill="#efe4dc"/>`);
+  p.push(`<rect x="258" y="30" width="444" height="88" fill="url(#ngs)"/>`);
+  [[270,70,38],[316,52,30],[352,80,46],[404,60,26],[436,44,40],[482,74,32],[520,56,36],[562,84,28],[596,48,44],[646,66,40]]
+    .forEach(([x, y, w], i) => {
+      p.push(`<rect x="${x}" y="${y}" width="${w}" height="${118-y}" fill="${town}" opacity=".85"/>`);
+      // after dark, a few offices still lit: fixed, so the room is the same every visit
+      if(ph === 'night' || ph === 'dusk') for(let k = 0; k < 4; k++)
+        if((i * 7 + k * 3) % 5 < 2) p.push(`<rect x="${x + 5 + (k % 2) * (w / 2 - 2)}" y="${y + 8 + Math.floor(k / 2) * 14}" width="5" height="5" fill="#f2c46a" opacity=".8"/>`);
+    });
+  for(const x of [369, 480, 591]) p.push(`<rect x="${x-3}" y="30" width="6" height="88" fill="#efe4dc"/>`);
+  // the door on the right wall, where you came in
+  p.push(`<rect x="836" y="56" width="92" height="160" fill="#e6c7c0"/>`);
+  p.push(`<rect x="842" y="62" width="80" height="154" fill="#2a2030"/>`);
+  p.push(`<g class="neg-door" style="transform-origin:842px 0;transform:scaleX(0.22);`+
+         `transition:transform 1.1s cubic-bezier(.5,0,.3,1) .25s"><rect x="842" y="62" width="80" height="154" fill="#b98d62"/>`+
+         `<rect x="850" y="72" width="64" height="58" fill="none" stroke="#8f6845" stroke-width="2"/>`+
+         `<rect x="850" y="142" width="64" height="62" fill="none" stroke="#8f6845" stroke-width="2"/>`+
+         `<circle cx="912" cy="140" r="4" fill="#f2c46a"/></g>`);
+  // a plant and the skirting
+  p.push(`<rect x="0" y="212" width="${W}" height="6" fill="#8f6845" opacity=".45"/>`);
+  p.push(`<path d="M52 216 L60 176 L84 176 L92 216 Z" fill="#c88a5a"/><circle cx="62" cy="160" r="16" fill="#5f8a4e"/><circle cx="82" cy="152" r="18" fill="#6f9c5a"/><circle cx="72" cy="138" r="14" fill="#5f8a4e"/>`);
+
+  // the far side: Keller's chair, Marsh, Hartley
+  const kellerX = 190, marshX = 400, hartX = 590;
+  p.push(negPerson(kellerX, b.keller ? {suit:'#3a4458', hair:'#5a3a24', style:'beard', tie:'#6b6f7d'} : {empty:true}));
+  p.push(negPerson(marshX, {suit:'#2e3a55', hair:'#3a2a20', style:'bun', skin:'#e2b48c', reach: b.tell}));
+  p.push(negPerson(hartX, {suit:'#5a5f6b', hair:'#b8b0a8', glasses:true, tie:'#7a3a3a', skin:'#d8a579'}));
+
+  // the table, in perspective
+  p.push(`<path d="M110 204 L850 204 L${W+60} 300 L-60 300 Z" fill="url(#ngt)"/>`);
+  p.push(`<rect x="110" y="201" width="740" height="5" fill="#e8c79f"/>`);
+  // papers and things on it
+  p.push(`<path d="M380 222 L436 218 L440 240 L384 244 Z" fill="#fbf7f0"/><path d="M386 228 h40 M387 233 h34" stroke="#b8b0a8" stroke-width="1.4"/>`);
+  // Marsh's pen: on the table, or in her hand with the cap off (the tell)
+  if(b.tell){
+    p.push(`<path d="M${marshX+58} 214 L${marshX+92} 188" stroke="#1b1d24" stroke-width="4" stroke-linecap="round"/>`);
+    p.push(`<path d="M${marshX+90} 190 L${marshX+95} 186" stroke="#f2c46a" stroke-width="4" stroke-linecap="round"/>`);
+    p.push(`<path d="M${marshX+70} 226 L${marshX+92} 228" stroke="#1b1d24" stroke-width="4" stroke-linecap="round"/>`);
+  } else {
+    p.push(`<path d="M${marshX+48} 224 L${marshX+92} 228" stroke="#1b1d24" stroke-width="4" stroke-linecap="round"/>`);
+    p.push(`<path d="M${marshX+88} 227.6 L${marshX+94} 228.2" stroke="#f2c46a" stroke-width="4" stroke-linecap="round"/>`);
+  }
+  // a phone in the middle: the call
+  p.push(`<path d="M520 230 L572 230 L580 246 L512 246 Z" fill="#2b2e35"/><circle cx="546" cy="238" r="3" fill="${b.closed?'#5d606b':'#ff9e2c'}"/>`);
+  // nameplates
+  const plate = (x, t) => `<g><path d="M${x-58} 214 L${x+58} 214 L${x+62} 230 L${x-62} 230 Z" fill="#2b2e35"/>`+
+    `<text x="${x}" y="226" text-anchor="middle" fill="#efe4dc" font-size="10" letter-spacing="1.2" font-family="ui-monospace,Menlo,monospace">${esc(t)}</text></g>`;
+  p.push(plate(kellerX, b.keller ? 'KELLER · ASHGROVE' : 'ASHGROVE'));
+  p.push(plate(marshX, 'MARSH · LINDHURST'));
+  p.push(plate(hartX, 'HARTLEY · BANKER'));
+  // your pad, with your line written on it
+  p.push(`<path d="M150 262 L262 256 L268 300 L154 300 Z" fill="#fbe99a"/>`);
+  p.push(`<text x="208" y="283" text-anchor="middle" fill="#3a2a20" font-size="14" font-style="italic" font-family="Georgia,serif" transform="rotate(-3 208 283)">${b.walkaway ? 'walk below ' + negD(b.walkaway) : '…'}</text>`);
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${p.join('')}</g></svg>`;
+}
+
+/* The tug of war: their offer above the bar, your ask below, your line fixed. */
+function negTrack(b, from){
+  const W = 960, H = 88, p = [], y = 38;
+  if(b.walkaway){
+    const xw = negX(b, b.walkaway);
+    p.push(`<rect x="40" y="${y}" width="${xw-40}" height="10" fill="#ff5b4d" opacity=".55"/>`);
+    p.push(`<rect x="${xw}" y="${y}" width="${920-xw}" height="10" fill="#2ee07a" opacity=".55"/>`);
+  } else {
+    p.push(`<rect x="40" y="${y}" width="880" height="10" fill="#2a2e38"/>`);
+  }
+  for(let r = 0.70; r <= 1.0001; r += 0.05){
+    const x = negX(b, r);
+    p.push(`<path d="M${x} ${y+10} v5" stroke="#5d606b"/>`);
+    p.push(`<text x="${x}" y="${y+27}" text-anchor="middle" fill="#6b6f7d" font-size="11">${r >= 0.999 ? 'PAR' : negD(r)}</text>`);
+  }
+  // where their offer has been
+  (b.trail || []).slice(0, -1).forEach(r =>
+    p.push(`<path d="M${negX(b, r)} ${y-7} v7" stroke="#ecece8" opacity=".3" stroke-width="2"/>`));
+  if(b.walkaway){
+    const xw = negX(b, b.walkaway);
+    p.push(`<path d="M${xw} ${y-14} V${y+18}" stroke="#ff9e2c" stroke-width="2" stroke-dasharray="3 2"/>`);
+    p.push(`<text x="${xw}" y="${H-4}" text-anchor="middle" fill="#ff9e2c" font-size="11">YOUR LINE ${negD(b.walkaway)}</text>`);
+  }
+  const tx = negX(b, b.offer), fx = from && from.offer != null ? negX(b, from.offer) : tx;
+  p.push(`<g class="mk" data-mk="them" data-to="${tx}" style="transform:translateX(${fx}px)">`+
+         `<path d="M-8 ${y-16} L8 ${y-16} L0 ${y-2} Z" fill="#ecece8"/>`+
+         `<text x="0" y="${y-21}" text-anchor="middle" fill="#ecece8" font-size="12" font-weight="700">THEM ${negD(b.offer)}${b.final ? ' · FINAL' : ''}</text></g>`);
+  const show = b.ask != null ? b.ask : null;
+  const ax = show != null ? negX(b, show) : negX(b, b.offer);
+  const afx = from && from.ask != null ? negX(b, from.ask) : ax;
+  p.push(`<g class="mk" data-mk="you" data-to="${ax}" style="transform:translateX(${afx}px);opacity:${show != null ? 1 : 0}">`+
+         `<path d="M-8 ${y+26} L8 ${y+26} L0 ${y+12} Z" fill="#5aa9ff"/></g>`);
+  // the ghost that follows the slider
+  p.push(`<g class="ghost" style="transform:translateX(${ax}px);opacity:0">`+
+         `<path d="M-8 ${y+26} L8 ${y+26} L0 ${y+12} Z" fill="none" stroke="#5aa9ff" stroke-width="1.5"/></g>`);
+  return `<svg viewBox="0 0 ${W} ${H}" font-family="ui-monospace,Menlo,monospace">${p.join('')}</svg>`;
+}
+
+/* Which line belongs to whom. "You:" is you; "Marsh:" or a bare quotation is counsel;
+   anything else is what happens in the room. */
+function negSplit(said){
+  return (said || []).filter(l => l && l.trim()).map(l => {
+    let m = l.match(/^You:\s*(.*)$/);
+    if(m) return {who: 'you', t: m[1]};
+    m = l.match(/^Marsh:\s*(.*)$/);
+    if(m) return {who: 'them', t: m[1]};
+    if(/^"/.test(l)) return {who: 'them', t: l};
+    return {who: 'stage', t: l};
+  });
+}
+
+function negHtml(b){
+  const from = NEG.prev && NEG.prev.key === b.key ? NEG.prev : null;
+  const fresh = from && (from.closed !== b.closed) && b.closed;
+  const stamp = b.closed === 'accepted'
+      ? `<div class="neg-stamp${fresh ? ' fresh' : ''}">SIGNED<small>${negD(b.ratio || b.offer)} PER $1,000</small></div>`
+    : b.closed === 'walked' ? `<div class="neg-stamp m${fresh ? ' fresh' : ''}">WALKED<small>THE ELECTION IS A DECLINE</small></div>`
+    : b.closed === 'withdrawn' ? `<div class="neg-stamp m${fresh ? ' fresh' : ''}">TALKS ENDED<small>THE LETTER STANDS AT ${negD(b.published)}</small></div>`
+    : b.closed === 'lapsed' ? `<div class="neg-stamp m${fresh ? ' fresh' : ''}">LAPSED<small>THE DAYS RAN OUT</small></div>` : '';
+  const dots = (n, f, cls) => `<span class="neg-dots ${cls||''}">` +
+      Array.from({length: n}, (_, i) => `<i class="${i < f ? 'f' : ''}"></i>`).join('') + '</span>';
+  const press = b.closed ? '' : `<div class="neg-press">`+
+    `<span>WORKING DAYS${dots(b.desk_total, b.desk_left, b.desk_left <= 2 ? 'low' : '')} <b>${b.desk_left} LEFT</b></span>`+
+    `<span>EARLY FEE <b>${b.fee_left == null ? 'GONE' : `${b.fee_label} · ${b.fee_left === 0 ? 'LAST CALENDAR DAY' : b.fee_left + ' CALENDAR DAY' + (b.fee_left === 1 ? '' : 'S')}`}</b></span>`+
+    `<span>ROUNDS${dots(b.rounds, b.turns, 'pips')} <b>${b.turns} OF ${b.rounds}</b>${b.extra_round ? ' · STREET BOUGHT A FOURTH' : ''}</span>`+
+    `</div>`;
+  const hand = `<div class="neg-hand">` + b.cards.map(c => {
+    const wait = c.state === 'ready' && (b.gate || !b.seated || b.closed);
+    const why = c.state === 'ready' ? (wait ? (!b.seated ? 'Sit down first.' : /One round a working day/.test(b.gate) ? 'Ready. Next round tomorrow.' : b.walkaway == null ? 'Write down your line first.' : b.gate) : 'Ready. Costs a round.')
+              : c.state === 'played' ? 'You made this argument.' : c.why;
+    return `<button class="neg-card ${c.state}${wait ? ' wait' : ''}" data-play="${c.key}"`+
+           `${c.state === 'ready' && !wait ? '' : ' disabled'}><span class="k">${esc(c.key)}</span>`+
+           `<span class="l">${esc(c.label)}</span><span class="w">${esc(why)}</span></button>`;
+  }).join('') + `</div>`;
+  let ctl = '';
+  if(b.closed){
+    ctl = '';
+  } else if(!b.seated){
+    ctl = `<div class="neg-ctl"><button class="ok" data-cmd="SIT">SIT</button>`+
+          `<span class="why">Take the seat. It costs nothing; each round after costs an hour and a working day.</span></div>`;
+  } else if(b.walkaway == null){
+    ctl = `<input type="range" class="neg-slide" min="700" max="995" step="5" value="800" data-mode="line">`+
+          `<div class="neg-ctl"><button class="ok" data-send="WALKAWAY">WRITE DOWN ${negD(0.80)}</button>`+
+          `<span class="why">Before the first round: the number below which you leave. It cannot move once the talking starts.</span></div>`;
+  } else {
+    const start = Math.min(0.995, Math.max(b.ask || 0, b.offer + 0.04));
+    ctl = (b.final ? '' : `<input type="range" class="neg-slide" min="700" max="995" step="5" value="${Math.round(start*1000)}" data-mode="ask">`)+
+          `<div class="neg-ctl">`+
+          (b.final ? '' : `<button class="go" data-send="COUNTER"${b.gate ? ' disabled' : ''}>COUNTER ${negD(start)}</button>`)+
+          `<button class="ok" data-cmd="ACCEPT">ACCEPT ${negD(b.offer)}</button>`+
+          `<button data-cmd="WALK">WALK</button>`+
+          (b.gate ? `<span class="why">${esc(b.gate)}</span>` : '')+`</div>`;
+  }
+  return `<div class="neg" data-neg="${esc(b.key)}">`+
+    `<div class="neg-room${b.closed === 'walked' ? ' dim' + (fresh ? '' : ' still') : ''}">${negRoom(b)}`+
+    `<div class="nb nb-them"><span class="who">${esc(b.counsel)}</span><span class="tx"></span></div>`+
+    `<div class="nb nb-you"><span class="who">You</span><span class="tx"></span></div>${stamp}</div>`+
+    `<div class="neg-stage"></div>`+
+    press + `<div class="neg-track">${negTrack(b, from)}</div>` + ctl + hand + `</div>`;
+}
+
+/* After paint: slide the markers, type the exchange out if it is new, wire the controls,
+   and play what happened. Called from termPaint, which can repaint the same screen for a
+   message; a repaint that changes nothing shows the exchange whole and plays nothing. */
+function negWire(){
+  const el = $body.querySelector('.neg');
+  const b = el && TE.data && (TE.data.blocks || []).find(x => x.type === 'negtable');
+  if(!el || !b){ clearTimeout(NEG.timer); NEG.skip = null; return; }
+  requestAnimationFrame(() => requestAnimationFrame(() =>
+    el.querySelectorAll('.mk').forEach(g => g.style.transform = `translateX(${g.dataset.to}px)`)));
+  const from = NEG.prev && NEG.prev.key === b.key ? NEG.prev : null;
+  const door = el.querySelector('.neg-door');
+  if(door && b.closed === 'walked'){
+    if(!(from && !from.closed)) door.style.transition = 'none';
+    requestAnimationFrame(() => requestAnimationFrame(() => door.style.transform = 'scaleX(1)'));
+  }
+  if(from && SND.started){
+    if(b.closed === 'accepted' && from.closed !== 'accepted') SND.stamp();
+    else if(b.closed && !from.closed) SND.door();
+    else if(b.cards.filter(c => c.state === 'played').length >
+            from.cards.filter(c => c.state === 'played').length) SND.card();
+    else if(b.offer > from.offer + 1e-9) SND.concede();
+  }
+  if(from){
+    const was = new Set(from.cards.filter(c => c.state === 'played').map(c => c.key));
+    b.cards.forEach(c => { if(c.state === 'played' && !was.has(c.key))
+      el.querySelector(`[data-play="${c.key}"]`)?.classList.add('flip'); });
+  }
+  const sig = b.key + '|' + b.turns + '|' + b.closed + '|' + (b.said || []).join('\n');
+  negSay(el, negSplit(b.said), sig !== NEG.typed);
+  NEG.typed = sig;
+  NEG.prev = {key: b.key, offer: b.offer, ask: b.ask, closed: b.closed, cards: b.cards};
+
+  const send = cmd => { NEG.skip && NEG.skip(); termCommand(cmd); };
+  el.querySelectorAll('[data-cmd]').forEach(bt => bt.onclick = () => send(bt.dataset.cmd));
+  el.querySelectorAll('[data-play]').forEach(bt => bt.onclick = () => send('PLAY ' + bt.dataset.play));
+  const sl = el.querySelector('.neg-slide'), go = el.querySelector('[data-send]'),
+        ghost = el.querySelector('.ghost');
+  if(sl && go){
+    const upd = () => {
+      const r = +sl.value / 1000;
+      go.textContent = (sl.dataset.mode === 'line' ? 'WRITE DOWN ' : 'COUNTER ') + negD(r);
+      if(ghost && sl.dataset.mode === 'ask'){ ghost.style.opacity = 1; ghost.style.transform = `translateX(${negX(b, r)}px)`; }
+    };
+    sl.oninput = upd;
+    sl.onkeydown = e => e.stopPropagation();
+    go.onclick = () => send(go.dataset.send + ' ' + sl.value);
+  }
+  el.querySelector('.neg-room').onclick = () => NEG.skip && NEG.skip();
+}
+
+/* Each line types out in its speaker's bubble, one after another; the room's own
+   lines go underneath. A click on the room shows the rest at once. */
+function negSay(el, lines, animate){
+  clearTimeout(NEG.timer); NEG.skip = null;
+  const bub = {them: el.querySelector('.nb-them'), you: el.querySelector('.nb-you')};
+  const stage = el.querySelector('.neg-stage');
+  const whole = () => {
+    clearTimeout(NEG.timer); NEG.skip = null;
+    const last = {};
+    lines.forEach(l => { if(l.who !== 'stage') last[l.who] = l.t; });
+    for(const k of ['them', 'you']){
+      bub[k].classList.toggle('on', !!last[k]); bub[k].classList.remove('talking');
+      bub[k].querySelector('.tx').textContent = last[k] || '';
+    }
+    stage.textContent = lines.filter(l => l.who === 'stage').map(l => l.t).join('\n');
+  };
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(!animate || reduced || !lines.length){ whole(); return; }
+  for(const k of ['them', 'you']){ bub[k].classList.remove('on'); bub[k].querySelector('.tx').textContent = ''; }
+  stage.textContent = '';
+  let i = 0, j = 0;
+  const step = () => {
+    if(i >= lines.length){ whole(); return; }
+    const l = lines[i], speed = Math.max(6, Math.min(26, 2600 / l.t.length));
+    if(l.who === 'stage'){
+      stage.textContent += (stage.textContent ? '\n' : '') + l.t;
+      i++; j = 0; NEG.timer = setTimeout(step, 500); return;
+    }
+    const bb = bub[l.who], tx = bb.querySelector('.tx');
+    if(j === 0){ bub.them.classList.remove('talking'); bub.you.classList.remove('talking');
+                 bb.classList.add('on', 'talking'); tx.textContent = ''; }
+    j = Math.min(l.t.length, j + 2);
+    tx.textContent = l.t.slice(0, j);
+    if(j % 8 === 0 && l.who === 'them') SND.voice && SND.voice(l.who);
+    if(j >= l.t.length){ i++; j = 0; NEG.timer = setTimeout(step, 650); }
+    else NEG.timer = setTimeout(step, speed * 2);
+  };
+  NEG.skip = whole;
+  step();
+}
+
 function termPaint(){
   const d = TE.data;
   if(!d) return;
@@ -1703,6 +2373,7 @@ function termPaint(){
     bt.onclick = () => { setTab(bt.dataset.tabset, +bt.dataset.tabi); $inp.focus(); });
   $body.querySelectorAll('details[data-fold]').forEach(f =>
     f.ontoggle = () => { TE.folds[f.dataset.fold] = f.open; });
+  negWire();   // the negotiating table, when it is on screen
 }
 
 async function termGo(fn, id){
@@ -1846,6 +2517,16 @@ async function termCommand(raw){
     if(r.state) S = r.state;
     r.ok ? SND.fill() : SND.bump();
     TE.msg = r.msg; await termGo('WEEK'); TE.msg = r.msg; termPaint(); return;
+  }
+
+  // The negotiating table: SIT, WALKAWAY 800, COUNTER 860, PLAY DOCS, ACCEPT, WALK.
+  if(['SIT','WALKAWAY','COUNTER','PLAY','ACCEPT','WALK'].includes(parts[0])){
+    const r = await (await jfetch('/api/table', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({action: parts[0].toLowerCase(), value: parts[1] || ''})})).json();
+    if(r.state) S = r.state;
+    r.ok ? (parts[0]==='ACCEPT' || parts[0]==='WALK' ? SND.commit() : SND.screen()) : SND.bump();
+    await termGo('TABLE'); TE.msg = r.msg; termPaint(); return;
   }
 
   if(parts[0]==='SIGN' || parts[0]==='DECLINE'){
@@ -2595,6 +3276,18 @@ const SND = {
                 this.tone(f, 0.18, 'triangle', 0.045, i * 0.095)); },
   lose(){     [392, 330, 262].forEach((f,i) =>
                 this.tone(f, 0.26, 'sine', 0.045, i * 0.14)); },
+  /* ---- the table: a concession, an argument laid down, the stamp, the door. */
+  concede(){  this.tone(392, 0.12, 'triangle', 0.035);
+              this.tone(523, 0.18, 'triangle', 0.035, 0.1); },
+  card(){     this.noise(0.06, 1800, 0.04); this.noise(0.09, 260, 0.05, 0.05);
+              this.tone(147, 0.18, 'sine', 0.04, 0.05); },
+  stamp(){    this.noise(0.12, 180, 0.09); this.tone(82, 0.25, 'sine', 0.07);
+              this.noise(0.05, 900, 0.03, 0.03); },
+  door(){     this.noise(0.5, 420, 0.012, 0, 0.5, 6);                 // the hinge
+              this.noise(0.22, 120, 0.1, 0.55, 0.5); this.tone(60, 0.35, 'sine', 0.08, 0.55, 0.5); },
+  voice(who){ if(!this.ctx || !this.on) return;                       // counsel, murmured, never words
+              const t = this.ctx.currentTime;
+              this.syllable(who === 'them' ? 205 : 140, t, 0.1 + Math.random() * 0.08, 0.05, -0.15); },
 };
 SND.load();
 addEventListener('keydown', () => SND.init(), {once: true});

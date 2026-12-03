@@ -1,4 +1,4 @@
-/* The desk, close up (demo, ?desk).
+/* The desk, close up (the default when you sit down; ?nodesk skips it).
 
    Pressing E at your own desk sits you down in front of four screens, a phone and a
    notepad before the full terminal opens. Each screen is a door to one terminal screen:

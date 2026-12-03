@@ -144,6 +144,20 @@ class World:
     def next_arrival(self, day: int) -> Listing | None:
         return next((l for l in self.schedule() if l.arrival_day > day), None)
 
+    def arrival_of(self, case_id: str) -> int | None:
+        return next((l.arrival_day for l in self.schedule() if l.case_id == case_id), None)
+
+    def news_out(self, s, day: int) -> list:
+        """The tape items already out on this world day, oldest first.
+
+        A case's news is dated from its arrival: negative is history, positive is what is
+        still to come. Everything that shows the player the tape goes through here, so an
+        item dated after today is never printed, posted or drawn."""
+        arr = self.arrival_of(s.id)
+        if arr is None:
+            return []
+        return sorted((n for n in s.news if arr + n.day <= day), key=lambda n: n.day)
+
     # ---- what happened while you were away
     def catch_up(self, c: Career, days: int) -> list[str]:
         """Post messages for the days that passed. Returns one-line summaries.
@@ -184,7 +198,7 @@ class World:
                 s = self.case(cid)
             except KeyError:
                 continue
-            pool = [n for n in s.news if n.day > -200]
+            pool = [n for n in self.news_out(s, day) if n.day > -200]
             if not pool:
                 continue
             item = pool[int(rng.integers(len(pool)))]

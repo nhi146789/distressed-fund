@@ -80,6 +80,11 @@ class Offer:
     desk_days: int = 6
     standing_on_accept: int = 2
     restricts: bool = True       # signing means you cannot trade the name until it resolves
+    # A holder outside the group is offered a worse exchange than the group took: so many
+    # dollars of the new facility per $1,000 of old loan. None means the letter offers the
+    # group's own terms. `cap_face` is how much late money the group will admit at all.
+    late_ratio: float | None = None
+    cap_face: float = 0.0
 
     def tier_at(self, days_elapsed: int) -> Tier:
         for t in self.tiers:
@@ -99,6 +104,12 @@ class Offer:
         lines = list(self.lede)
         lines.append("")
         lines.append(f"Consent required: {self.threshold}.")
+        if self.late_ratio is not None:
+            lines.append("")
+            lines.append(f"Terms for holders outside the group: ${self.late_ratio * 1000:,.0f} "
+                         f"of the new facility for each $1,000 of loan, on up to "
+                         f"${self.cap_face:,.0f}M of late participation. Members of the "
+                         f"group exchanged at par.")
         lines.append("")
         lines.append("The consent fee steps down as follows, and this schedule is fixed:")
         for window, label, note in self.ladder():
@@ -126,6 +137,8 @@ class Pending:
     fee_bp: float = 0.0
     fee_cash: float = 0.0            # $M actually paid
     face: float = 0.0                # the holding the election was made on, $M face
+    ratio: float = 0.0               # the exchange ratio signed at; 0 for the group's own terms
+    table: dict = field(default_factory=dict)   # the negotiation, if you sat down (career/table.py)
 
     @property
     def open(self) -> bool:
@@ -152,7 +165,7 @@ HALC_CONSENT = Offer(
     accept_label="SIGN",
     decline_label="DECLINE",
     accept_detail=("you join the transaction. Your loans are exchanged into the new "
-                   "super-priority facility, you take the consent fee at whatever rung the "
+                   "super-priority facility at the late-joiner ratio, you take the consent fee at whatever rung the "
                    "ladder is on when you answer, and you go restricted: no trading this "
                    "name until it resolves."),
     decline_detail=("you stay out and stay unrestricted. You keep the ability to trade the "
@@ -165,8 +178,10 @@ HALC_CONSENT = Offer(
         "",
         "The Credit Agreement does not treat subordination as a sacred right and requires a "
         "simple majority to amend. The group has the votes. This solicitation is being sent "
-        "to you because you hold Term Loans; it is an invitation to participate on the same "
-        "terms as the group, not a request for permission.",
+        "to you because you hold Term Loans; it is an invitation to participate on the "
+        "terms below, not a request for permission. Members of the group, who brought the "
+        "votes and the new money, exchanged at par. Lenders who join now exchange at a "
+        "discount to it.",
         "",
         "Lenders who do not participate will remain at the existing facility, structurally "
         "behind the new money. We make no representation as to what that paper will be worth.",
@@ -184,6 +199,13 @@ HALC_CONSENT = Offer(
     ),
     desk_days=6,
     standing_on_accept=2,
+    # The out-group's discount to par, inside the range the cited exchanges show: Empire
+    # Today's out-group took 82 against the group's 93, Quest's 77 against 92 (Pari Passu
+    # Ed. 176 and 145; `situations/CLAUDE.md`). Both are ratios of about 0.84-0.88; the
+    # letter opens below that because a letter is an opening, and `career/table.py` is
+    # where a holder with the standing to ask can close the distance.
+    late_ratio=0.78,
+    cap_face=100.0,
 )
 
 CATALOGUE: dict[str, Offer] = {o.key: o for o in (HALC_CONSENT,)}
@@ -279,6 +301,8 @@ def sweep(c) -> list[str]:
             continue
         p.answer = "lapsed"
         p.answered_world, p.answered_desk = c.clock.world_day, c.clock.desk_day
+        if p.table and not p.table.get("closed"):
+            p.table["closed"] = "lapsed"
         for m in c.inbox:
             if m.parked and m.case_id == o.case_id and m.subject == o.subject:
                 c.resolve_parked(m)
@@ -303,13 +327,18 @@ class Outcome:
     notes: list[str] = field(default_factory=list)
 
 
-def answer(c, key: str, choice: str) -> Outcome:
+def answer(c, key: str, choice: str, ratio: float | None = None,
+           founding: bool = False) -> Outcome:
     """Sign or decline. Costs no hours: deciding is not research.
 
     The fee is paid at whatever rung the ladder has reached, on the face actually held.
     Signing sets `Book.joined_group`, which is the flag `Book.resolve` has always read to
     choose between a case's participated and excluded prices — so this route and the
     `join_group` action converge on exactly one mechanism.
+
+    A holder outside the group signs at the letter's late-joiner ratio, or at the one
+    agreed at the table (`ratio`), and `Book.late_terms` carries it to resolution.
+    `founding` is the `join_group` route: a member of the group, on the group's terms.
     """
     choice = (choice or "").strip().lower()
     if choice in ("sign", "accept", "consent", "y", "yes"):
@@ -355,11 +384,18 @@ def answer(c, key: str, choice: str) -> Outcome:
         p.fee_bp, p.fee_cash = t.fee_bp, fee
         c.book.cash += fee
         c.book.joined_group[o.case_id] = True
+        r = None if founding else (ratio if ratio is not None else o.late_ratio)
+        if r is not None:
+            p.ratio = r
+            c.book.late_terms[o.case_id] = {"ratio": r, "cap": o.cap_face,
+                                            "tranche": o.tranche_id}
         notes += c.character.award(standing=o.standing_on_accept)
         if fee:
             notes.append(f"Consent fee +${fee:,.3f}M")
-        detail = (f"Signed on ${face:,.1f}M of {o.tranche_id}, on day {elapsed} of the "
-                  f"solicitation. {t.label} — {t.note}.\n\n"
+        terms = (f" at ${r * 1000:,.0f} per $1,000" if r is not None
+                 else " on the group's own terms")
+        detail = (f"Signed on ${face:,.1f}M of {o.tranche_id}{terms}, on day {elapsed} of "
+                  f"the solicitation. {t.label} — {t.note}.\n\n"
                   f"You are restricted on {o.case_id}: no trading it until it resolves. "
                   f"Your loans go into the new facility with the group's.")
         if t.fee_bp <= 0:

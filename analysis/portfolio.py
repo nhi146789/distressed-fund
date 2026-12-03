@@ -123,6 +123,36 @@ class Position:
         return self.tranche_id == "EQUITY"
 
 
+def late_joiner_price(final: float, part: float, excl: float, amount: float,
+                      face: float, ratio: float, cap: float) -> tuple[float, float]:
+    """What a late joiner's loan pays, and what a dollar of the new facility pays.
+
+    The case states three prices for one tranche of `amount`: the pool (`final`, the
+    tranche's recovery however it is sliced), the group's (`part`) and the excluded
+    lenders' (`excl`). The group's share of the tranche is the one that makes those three
+    agree: final = share x part + (1 - share) x excl.
+
+    A late joiner moves `face` (up to `cap`) from outside the group to inside it, but
+    exchanges at `ratio` dollars of new facility per dollar of loan instead of par. The
+    pool does not change: the excluded lenders who remain still take `excl`, and what is
+    left is shared across the new facility, the group's at par and the joiner's at
+    `ratio`. So whatever ratio is won comes out of the group's share, never from nowhere.
+    Returns (the joiner's price per 100 of face, the new facility's price per 100).
+    """
+    if part <= excl or amount <= 0:
+        return part, part
+    share = min(1.0, max(0.0, (final - excl) / (part - excl)))
+    group = amount * share
+    admitted = max(0.0, min(face, cap, amount - group))
+    pool = final * amount
+    new_pool = pool - excl * (amount - group - admitted)
+    p_new = new_pool / (group + ratio * admitted) if group + ratio * admitted > 0 else part
+    if face <= 0:
+        return p_new, p_new
+    price = (admitted * ratio * p_new + (face - admitted) * excl) / face
+    return price, p_new
+
+
 def _value(tranche_id: str, face: float, price: float) -> float:
     return face * price if tranche_id == "EQUITY" else face * price / 100.0
 
@@ -133,12 +163,17 @@ class Book:
     positions: dict[tuple[str, str], Position] = field(default_factory=dict)
     fills: list[Fill] = field(default_factory=list)
     joined_group: dict[str, bool] = field(default_factory=dict)      # case_id -> joined the lender group
+    # case_id -> {"ratio", "cap", "tranche"}: a late joiner's exchange terms (career/table.py)
+    late_terms: dict[str, dict] = field(default_factory=dict)
     committed: dict[str, bool] = field(default_factory=dict)         # case_id -> recommendation committed
     closed: dict[str, dict] = field(default_factory=dict)            # case_id -> resolution record
     # Dated capital flows per case, for IRR and MOIC. A case touched by any undated trade
     # is marked so, and reports no IRR rather than a wrong one.
     flows: dict[str, list] = field(default_factory=dict)
     undated: dict[str, bool] = field(default_factory=dict)
+    # Each dated trade's position afterwards, per case: [day, tranche, face, avg price].
+    # What the charts replay to mark a case day by day; kept whole, unlike `fills`.
+    trail: dict[str, list] = field(default_factory=dict)
     # The credit cycle this book is marking against. The world sets it when the clock
     # moves; None means no macro, which is exactly the behaviour that existed before one
     # was written. It is deliberately not serialised — it is derived from the week.
@@ -280,6 +315,7 @@ class Book:
         if day is None:
             self.undated[case_id] = True
             self.flows.pop(case_id, None)
+            self.trail.pop(case_id, None)
             return
         if not self.undated.get(case_id):
             self.flows.setdefault(case_id, []).append([day, amount])
@@ -376,6 +412,9 @@ class Book:
         self.fills.append(Fill(case_id, tranche_id, side, size, price, cash_delta, msg))
         for f in flows:
             self._flow(case_id, day, f)
+        if day is not None and not self.undated.get(case_id):
+            self.trail.setdefault(case_id, []).append(
+                [day, tranche_id, pos.face, pos.avg_price])
         return True, msg
 
     # ---------------------------------------------------------------- resolution
@@ -403,6 +442,12 @@ class Book:
                 final = h.final_prices.get(tid, 0.0)
                 if joined and tid in h.participated_bonus:
                     final = h.participated_bonus[tid]
+                    lt = self.late_terms.get(case_id)
+                    if lt and lt.get("tranche", tid) == tid and p.face > 0:
+                        final, _ = late_joiner_price(
+                            h.final_prices.get(tid, 0.0), h.participated_bonus[tid],
+                            h.excluded_penalty.get(tid, h.final_prices.get(tid, 0.0)),
+                            s.tranche(tid).amount, p.face, lt["ratio"], lt["cap"])
                 elif (not joined) and tid in h.excluded_penalty:
                     final = h.excluded_penalty[tid]
             proceeds = _value(tid, p.face, final)
@@ -431,6 +476,7 @@ class Book:
         received = sum(a for _d, a in flows if a > 0)
         days = (max(d for d, _ in flows) - min(d for d, _ in flows)) if flows else None
         rec = {"case_id": case_id, "path": h.path, "path_label": h.path_label, "joined": joined,
+               "terms": self.late_terms.get(case_id) if joined else None,
                "legs": legs, "pnl": pnl, "narrative": h.narrative, "lesson": h.lesson,
                "carry": carry, "invested": invested or None, "days": days,
                "moic": (received / invested) if invested > 1e-12 else None,
@@ -453,10 +499,12 @@ class Book:
                        "size": f.size, "price": f.price, "cash": f.cash, "note": f.note}
                       for f in self.fills[-400:]],
             "joined_group": dict(self.joined_group),
+            "late_terms": dict(self.late_terms),
             "committed": dict(self.committed),
             "closed": dict(self.closed),
             "flows": {k: [list(x) for x in v] for k, v in self.flows.items()},
             "undated": dict(self.undated),
+            "trail": {k: [list(x) for x in v] for k, v in self.trail.items()},
         }
 
     @classmethod
@@ -469,12 +517,14 @@ class Book:
             b.positions[(pos.case_id, pos.tranche_id)] = pos
         b.fills = [Fill(**r) for r in d.get("fills", [])]
         b.joined_group = dict(d.get("joined_group", {}))
+        b.late_terms = dict(d.get("late_terms", {}))
         b.committed = dict(d.get("committed", {}))
         b.closed = dict(d.get("closed", {}))
         b.flows = {k: [list(x) for x in v] for k, v in d.get("flows", {}).items()}
         # A save from before carry has open positions with no dated history: their IRR
         # would be computed from half the flows, so it is not computed at all.
         b.undated = dict(d.get("undated", {}))
+        b.trail = {k: [list(x) for x in v] for k, v in d.get("trail", {}).items()}
         if "flows" not in d:
             for r in d.get("positions", []):
                 b.undated[r["case_id"]] = True

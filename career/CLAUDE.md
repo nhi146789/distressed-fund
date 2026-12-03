@@ -7,7 +7,7 @@ Files: `model.py` (character, clock, inbox, save, lock), `actions.py` (the verbs
 lives in `do`), `world.py` (deal flow, catch-up, `roll_day`), `week.py`, `judgement.py` (the
 calls, marked twice), `calibration.py`, `decisions.py` (offers on a desk-day clock),
 `guided.py` (the guided case), `floor.py` (colleagues, rapport, mood, deal toys, Tom's bets),
-`intern.py` (concept questions), `mgmt.py` (the CFO call).
+`intern.py` (concept questions), `mgmt.py` (the CFO call), `table.py` (negotiating an LME).
 
 May import from `situations/` and `credit/`, never from `web/`.
 
@@ -29,14 +29,16 @@ May import from `situations/` and `credit/`, never from `web/`.
 - The room: the floor's mood is `Macro.weather` mapped to easy, steady, tense or panic, never a price. Every resolved case leaves a deal toy on your desk, cracked for a loss (`floor.shelf`). When you commit with a position, Tom takes a side from the mark alone (long below 60, a fixed contrarian streak on a third of names); `World._settle_floor` writes in who was right on resolution day, because `floor.py` never reads an outcome.
 - The intern (`intern.py`): in January–February and June–August an analyst asks one concept question a day (15 minutes). General credit knowledge with figures from `situations/CLAUDE.md` calibration, never a live name; a right answer earns 5 XP, a wrong one is repeated back and Ade corrects it.
 - The management call (`mgmt.py`, `actions.call_management`, `MGMT`, `ASK 1 3 5`): once per name, after the filings, one hour, three of six questions. The CFO's spin and the filings' figures side by side, every figure tied to the statements; the add-backs' legitimacy weights and the resolution are never read.
+- The table (`table.py`, `SIT`, `WALKAWAY`, `COUNTER`, `PLAY`, `ACCEPT`, `WALK`, screen `TABLE`): three tiers on an LME — the group at par (`join_group`), late joiners at an exchange ratio (the letter's `Offer.late_ratio`, $780 per $1,000 on Halcyon, or what the table agrees), and lenders left out. What is negotiated is the ratio, a document term; `analysis.portfolio.late_joiner_price` turns it into a price at resolution from a fixed pool, so a better ratio comes out of the group and the gap stays inside 11-15 points. The seat needs the paper and Street 18; Street 30 buys a fourth round; arguments need work (the document) and doors (Standing 38 for litigation, Street 22 for the other holdout, who signs after round 2). Counsel follows a script: a fair counter met half way, an absurd one (10 cents over the ceiling) ignored, two end the talks and leave the letter open; "final" before the ceiling is a bluff. One round a working day, an hour each, on the solicitation's desk-day clock; a lapse is a decline. The walk-away line is written before the first round and marked against the player's own public LME picture; `settle` checks it against the outcome only after resolution.
 
 ## Tests that hold it
 
 `test_career.py`, `test_week.py`, `test_decisions.py`, `test_calibration.py`, `test_guided.py`,
 `test_floor.py` (every line on all 54 names probed for the resolution), `test_room.py`,
-`test_mgmt.py`, `test_save_safety.py`, `test_save_lock.py`, `test_reset.py`.
+`test_mgmt.py`, `test_table.py`, `test_save_safety.py`, `test_save_lock.py`, `test_reset.py`.
 
 - Gates live in `actions.do`, not only the view; `offers` and `do` never disagree.
 - Absence capped, decisions park, one day cannot cover one name, gates refuse without blocking.
 - Two clocks: a 30-day absence spends no working day; every rung of the ladder is on the offer; fee floors at zero; signing sets the one flag resolution reads and restricts the name; elections cannot be withdrawn.
 - Guided case: a full walk, a drill export, a restart and a `RESET CONFIRM` inside practice leave the real save and `models/` byte for byte unchanged; no coaching before commit carries the path, a resolution price, the resolution EV or a six-word run of the narrative, lesson or debrief, and the same probe finds them after resolution.
+- The table: the pool conserved and the gap inside 11-15 points for any face and ratio; the three tiers in order at resolution; every sequence of moves stays inside the script's ceiling; the same moves draw the same answers at any Street or Standing; one round a working day; a lapse closes the table; no function but `settle` reads the resolution, and the screen carries none of it until the case closes.

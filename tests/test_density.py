@@ -107,7 +107,8 @@ def test_a_locked_docs_screen_is_unchanged():
 
 def test_every_nested_block_is_a_kind_the_terminal_can_draw():
     known = {"head", "rule", "text", "note", "kv", "table", "bars", "readout", "chips",
-             "spark", "calcurve", "fulcrum", "flow", "covpath", "lmeview", "tabs", "fold"}
+             "spark", "calcurve", "fulcrum", "flow", "covpath", "lmeview", "tabs", "fold",
+             "org", "stack", "chart"}
     g = _game()
     for cid in case_ids():
         for b in walk(_docs(g, cid)["blocks"]):

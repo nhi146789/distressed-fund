@@ -74,7 +74,7 @@ Stated requirements, in his words, consolidated:
 | 26 | Music | Built: generative, synthesised, no asset files, `N` to turn it off |
 | 27 | Deadline pressure that survives a week away from the desk | Built: two clocks — the world on the calendar, a decision's countdown in days you work |
 | 28 | A first case that teaches the process before the desk tests it | Built: the guided case — Calderon alone on a separate save, the MD coaching each of the seven steps (`PRACTICE`, `GUIDE`); offered at first log-on, with the committee's read of each call given at once |
-| 29 | A game with soul: people with personality, and a sim layer around the analyst | Building. Built: the floor — four colleagues and the MD with voices, portraits and rapport (`career/floor.py`); deal toys on your desk; the floor's mood following the credit cycle; Tom taking the other side of your commitments; an intern in season (`career/intern.py`); the management call (`career/mgmt.py`, `MGMT`). Next: the career shown in the room, set-piece moments, the day's rhythm (`docs/roadmap.md`) |
+| 29 | A game with soul: people with personality, and a sim layer around the analyst | Building. Built: the floor — four colleagues and the MD with voices, portraits and rapport (`career/floor.py`); deal toys on your desk; the floor's mood following the credit cycle; Tom taking the other side of your commitments; an intern in season (`career/intern.py`); the management call (`career/mgmt.py`, `MGMT`); the negotiating table on Halcyon's uptier (`career/table.py`, `TABLE`). Next: the career shown in the room, set-piece moments, the day's rhythm (`docs/roadmap.md`) |
 
 **The design tension to hold.** Reference screens he admires (Bloomberg YAS, institutional
 dashboards) are *monitoring and calculation surfaces* for people who already know the process.
@@ -134,7 +134,7 @@ Rules that cross every area:
 
 ## 4. Verification standard
 
-1,706 tests; new work is not done until they pass. Each area's `CLAUDE.md` lists what its tests enforce; the full itemised list with the reason each exists is in `docs/history.md` §8. Interface changes are verified by rendering every page in a browser and reading it. "It compiles" is not verification.
+1,992 tests; new work is not done until they pass. Each area's `CLAUDE.md` lists what its tests enforce; the full itemised list with the reason each exists is in `docs/history.md` §8. Interface changes are verified by rendering every page in a browser and reading it. "It compiles" is not verification.
 
 ### Lessons that keep recurring
 

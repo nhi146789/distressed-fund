@@ -5,7 +5,7 @@ the palette. Read `docs/history.md` §1.1 onward before a structural change.
 
 Files: `server.py` (stdlib HTTP over the engine), `terminal.py` (screens as blocks),
 `index.html` (terminal renderer, top bar, dialogs, sound and music, and the old front-view
-office), `iso.js` (the isometric office the game opens on).
+office), `iso.js` (the isometric office the game opens on), `desk.js` (the desk close up).
 
 ## The office
 
@@ -13,9 +13,9 @@ The game opens on the isometric floor in `iso.js`: the whole Howe & Partners flo
 
 ## How a screen is built
 
-The office is a canvas and the terminal is DOM text; sitting at your desk hands over from one to the other. Screens are *blocks* in `terminal.py` (head, rule, text, note, kv, table, bars, tabs, fold, readout, chips, spark, calcurve, guide, and drawn ones `fulcrum`, `flow`, `lmeview`), so a screen is a function plus a line in `SCREENS`, with no front-end work. 36 screens exist; `HELP` lists them grouped by process step.
+The office is a canvas and the terminal is DOM text; sitting at your desk (`E`) first shows the desk close up (`desk.js`: four screens, a phone, a notepad, each opening one terminal screen; `?nodesk` skips it), then hands over to the terminal. Screens are *blocks* in `terminal.py` (head, rule, text, note, kv, table, bars, tabs, fold, readout, chips, spark, calcurve, linechart (drawn in once, then still), guide, and drawn ones `fulcrum`, `flow`, `lmeview`, `covpath`, `chart` (bars and lines over labels, level lines, bands), `stack` (claims sized by face, the mark on each, an EV line), `org` (the group and where assets can go)), so a screen is a function plus a line in `SCREENS`, with no front-end work. 37 screens exist; `HELP` lists them grouped by process step.
 
-The command line takes a ticker, a function, or both (`CALD CAP`), plus `B 1 5`, `S 1 5`, `COMMIT`, `ADV n`, `XL n`/`GRADE n`, `CALL FULCRUM|EBITDA|EV|LME|VIEW` (`CALL EV 900 1150 80` carries a stated confidence), `SIGN`/`DECLINE`, `EX n`, `ASK n n n`, `LATE`, `RESET` / `RESET CONFIRM`, `PRACTICE` / `PRACTICE EXIT` / `PRACTICE RESTART`. Back is the BACK button, OFF or the backtick, never Escape (it exits full screen on a Mac); `F` toggles full screen, `M` mutes, `N` toggles music, `Z` zooms the office out and in.
+The command line takes a ticker, a function, or both (`CALD CAP`), plus `B 1 5`, `S 1 5`, `COMMIT`, `ADV n`, `XL n`/`GRADE n`, `CALL FULCRUM|EBITDA|EV|LME|VIEW` (`CALL EV 900 1150 80` carries a stated confidence), `SIGN`/`DECLINE`, the table (`SIT`, `WALKAWAY 800`, `COUNTER 860`, `PLAY DOCS|COURT|HOLDOUT`, `ACCEPT`, `WALK`), `EX n`, `ASK n n n`, `LATE`, `RESET` / `RESET CONFIRM`, `PRACTICE` / `PRACTICE EXIT` / `PRACTICE RESTART`. Back is the BACK button, OFF or the backtick, never Escape (it exits full screen on a Mac); `F` toggles full screen, `M` mutes, `N` toggles music, `Z` zooms the office out and in.
 
 Density (`docs/history.md` §1.1c-quinquies-bis): the answer first, teaching in a `fold`, content in `tabs`. Number keys switch tabs when the command line is empty.
 
@@ -36,6 +36,7 @@ Density (`docs/history.md` §1.1c-quinquies-bis): the answer first, teaching in 
 - Every screen in `SCREENS` renders against the real `Game`, unlocked and locked, on four cases (`tests/test_situations.py`).
 - `DES`/`VAL`/`COV` still carry every string in `tests/fixtures/density_before.json`; `DOCS` carries every source quote (`tests/test_density.py`).
 - One game per save (`tests/test_save_lock.py`).
+- Every picture draws the engine's numbers, only what is public, and every block type has a renderer (`tests/test_pictures.py`).
 
 Interface changes are verified by rendering every page in a browser and reading it. Start the
 server on a spare port against a temp save, never 8777 or the real save: `play.command` may be

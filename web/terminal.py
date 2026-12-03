@@ -17,6 +17,8 @@ from analysis.metrics import (ForecastAssumptions, addback_bridge, capital_struc
                               credit_ratios, fcf_build, football_field,
                               forecast, income_statement, liquidity_table, margin_table,
                               market_implied_ev, maturity_ladder)
+from analysis.benchmark import book_compare, case_compare
+from analysis.paths import book_path, case_path, mark_history
 from analysis.portfolio import GROSS_LIMIT, SHORT_LIMIT, SINGLE_NAME_LIMIT, START_NAV
 from analysis.scorecard import fulcrum_truth, lme_truth
 from analysis.steps import STEPS
@@ -107,6 +109,23 @@ def sparkrow(label, series, value="", colour="w", bars_=False):
             "bars": bars_}
 
 
+def linechart(days, series, title="", note_text="", unit="$M", ref=None, marks=None,
+              between=False, key="", xlabel="DAY"):
+    """A line chart over world days, drawn in on first sight.
+
+    `series` is [{label, s, c}] with one value per day; `ref` an optional level line
+    {v, label, c}; `marks` events on the first series [{d, label, c}]. `between` shades
+    the gap between the first two series green where the first is ahead and red where it
+    is behind, which is the only meaning those colours carry here. `key` names the chart
+    so the renderer animates it once and not on every repaint.
+    """
+    return {"type": "linechart", "days": [int(d) for d in days],
+            "series": [{"label": x["label"], "s": [float(v) for v in x["s"]],
+                        "c": x.get("c", "w")} for x in series],
+            "title": title, "note": note_text, "unit": unit, "ref": ref,
+            "marks": marks or [], "between": between, "key": key, "xlabel": xlabel}
+
+
 def calcurve(points, note_text=""):
     """Stated confidence against the rate actually hit, on the diagonal that means honest.
 
@@ -173,6 +192,57 @@ def covpath(points, levels, labels, breach_at=None, note_text="", metric="Net le
 def flow(nodes, links, note_text=""):
     """A two-column Sankey: what each claim was, and what it became."""
     return {"type": "flow", "nodes": nodes, "links": links, "note": note_text}
+
+
+def chart(x, series, title="", note_text="", unit="", refs=None, bands=None, marks=None,
+          key=""):
+    """Bars and lines over labelled steps (years, quarters), with level lines and bands.
+
+    The general picture for a screen whose table is a row of figures in order. `x` is the
+    labels; `series` is [{label, kind: 'bar'|'line', v: [number or None], c, dash}], one
+    value per label, None where the series has nothing to say; `refs` are horizontal
+    lines [{v, label, c}]; `bands` shade between two per-label arrays
+    [{lo, hi, c: colour or one colour per label, label}]; `marks` are events
+    [{i, label, c}] at a label's index. Colours follow the cell codes: green, amber and red
+    only where they carry meaning.
+    """
+    def nums(v):
+        return [None if a is None else float(a) for a in v]
+    return {"type": "chart", "x": [str(a) for a in x],
+            "series": [{"label": sr["label"], "kind": sr.get("kind", "line"),
+                        "v": nums(sr["v"]), "c": sr.get("c", "w"),
+                        "dash": bool(sr.get("dash"))} for sr in series],
+            "refs": [{"v": float(r["v"]), "label": r.get("label", ""), "c": r.get("c", "m")}
+                     for r in (refs or [])],
+            "bands": [{"lo": nums(bd["lo"]), "hi": nums(bd["hi"]), "c": bd.get("c", "m"),
+                       "label": bd.get("label", "")} for bd in (bands or [])],
+            "marks": marks or [], "title": title, "note": note_text, "unit": unit,
+            "key": key}
+
+
+def stack(claims, ev=None, title="", note_text=""):
+    """The capital structure as blocks, senior at the bottom, each as tall as its face.
+
+    `claims` is [{name, face, rank, mark, kind}], senior first; `mark` is the marked mid
+    (None for a claim that does not trade). `ev` is an optional value line {v, label}
+    drawn across the stack from the bottom, the way value fills it. Blocks are shaded by
+    seniority, never green, amber or red: rank is not good or bad news.
+    """
+    return {"type": "stack", "claims": claims, "ev": ev, "title": title,
+            "note": note_text}
+
+
+def org(nodes, links, title="", note_text=""):
+    """A group-structure diagram: who owns whom, who guarantees, where assets can go.
+
+    `nodes` are [{id, label, sub, kind, row, col}] with kind one of parent, guarantor,
+    restricted, unrestricted; rows run from the parent down. `links` are
+    [{a, b, kind: 'owns'|'moves', label, c, dash}]: ownership is a plain line, a route
+    assets can take out of your collateral is an arrow, red when the document leaves it
+    open and green when it is shut.
+    """
+    return {"type": "org", "nodes": nodes, "links": links, "title": title,
+            "note": note_text}
 
 
 def _num(v, fmt=",.1f", good=None):
@@ -506,6 +576,7 @@ def scr_cap(g, s):
                    [f"{a.mod_duration:.2f}" if ok else "—", ""]])
     r = credit_ratios(s)
     return {"title": f"{s.id} CAP · CAPITAL STRUCTURE", "sub": s.name, "blocks": [
+        cap_stack(g, s, cs),
         table([col("TRANCHE", "l", 31), col("AMT", "r", 8), col("CUM", "r", 8),
                col("PX", "r", 7), col("MKT VAL", "r", 9), col("LEV THRU", "r", 9)], rows),
         rule(), head("ANALYTICS"),
@@ -578,6 +649,7 @@ def scr_mat(g, s):
                                  "the ladder underneath it is the work.")
     ml = maturity_ladder(s)
     return {"title": f"{s.id} MAT · MATURITIES", "sub": s.name, "blocks": [
+        maturity_wall(s, ml),
         table([col("INSTRUMENT", "l", 32), col("AMT $M", "r", 10),
                col("MATURES", "l", 12), col("MONTHS", "r", 8)],
               [[[str(r["Instrument"])[:31], "w"], _num(r["Amount $M"], ",.0f"),
@@ -587,6 +659,156 @@ def scr_mat(g, s):
         note("A maturity inside eighteen months with no refinancing in sight is the clock "
              "the whole situation runs on."),
     ]}
+
+
+def cap_stack(g, s, cs=None):
+    """CAP's picture: each claim as tall as its face, the marked mid on it, and the
+    value the market implies drawn across. Marks and face only, so nothing private."""
+    cs = capital_structure(s, book=g.career.book) if cs is None else cs
+    by_name = {t.name: t for t in s.tranches}
+    claims = []
+    for _, r in cs.iterrows():
+        name = str(r["Tranche"])
+        if name.startswith("Less"):
+            continue
+        t = by_name.get(name)
+        claims.append({"name": name, "face": round(float(r["Amount $M"]), 1),
+                       "rank": int(t.rank) if t else 1,
+                       "mark": round(float(r["Price"]), 2) if t else None})
+    implied = market_implied_ev(s, g.career.book)
+    return stack(claims, ev={"v": round(implied, 1),
+                             "label": f"WHAT THE MARKET IMPLIES ${implied:,.0f}M"},
+                 title="THE STACK \u00b7 SENIOR AT THE BOTTOM",
+                 note_text="Each block is as tall as what is owed; the figure on it is "
+                           "the marked mid. Value fills the stack from the bottom, so "
+                           "the line is where the prices say the money runs out.")
+
+
+def _year_of(matures: str) -> str:
+    m = str(matures)
+    return m[-4:] if m[-4:].isdigit() else ("Revolver" if m == "Revolving" else "Now")
+
+
+def maturity_wall(s, ml=None):
+    """MAT's picture: what falls due each year against the cash that can meet it.
+
+    Red is a year inside eighteen months that liquidity cannot cover, amber one inside
+    eighteen months that it can, the rest muted. Liquidity is cash plus the undrawn
+    revolver, the same figure CF's runway is built on."""
+    ml = maturity_ladder(s) if ml is None else ml
+    liq = float(s.liquidity)
+    due, soon = {}, {}
+    for _, r in ml.iterrows():
+        y = _year_of(r["Matures"])
+        due[y] = due.get(y, 0.0) + float(r["Amount $M"])
+        soon[y] = min(soon.get(y, 999), int(r["Months"]))
+    years = sorted(int(y) for y in due if y.isdigit())
+    labels = [y for y in ("Now", "Revolver") if y in due]
+    if years:
+        labels += [str(y) for y in range(years[0], years[-1] + 1)]
+    v, cols = [], []
+    for y in labels:
+        a = due.get(y)
+        v.append(a)
+        if y == "Revolver":
+            cols.append("m")
+        elif y == "Now" or (a and soon.get(y, 999) < 18 and a > liq):
+            cols.append("r")
+        elif a and soon.get(y, 999) < 18:
+            cols.append("a")
+        else:
+            cols.append("m")
+    return chart(labels, [{"label": "DUE", "kind": "bar", "v": v, "c": cols}],
+                 title="THE MATURITY WALL \u00b7 $M DUE EACH YEAR", unit="$M",
+                 refs=[{"v": liq, "label": f"LIQUIDITY ${liq:,.0f}M", "c": "b"}],
+                 note_text="Bars are what falls due; the blue line is cash plus the "
+                           "undrawn revolver. A bar above the line inside eighteen months "
+                           "is a maturity the company cannot pay from what it has. The "
+                           "revolver bar is what is drawn on it today.")
+
+
+def news_chart(g, s):
+    """NEWS's picture: the mark on one tranche, with each item where it fell.
+
+    The mark moves with the credit cycle (MACRO), not with these headlines; the markers
+    show when each one landed against it. Only items already out are drawn."""
+    try:
+        seed, today = g.world.seed, int(g.career.clock.world_day)
+        arr = g.world.arrival_of(s.id)
+    except (AttributeError, TypeError):
+        return []
+    if arr is None:
+        return []
+    held = [tid for (cid, tid), p in g.career.book.positions.items()
+            if cid == s.id and p.face and tid != "EQUITY"]
+    tid = held[0] if held else next((t.id for t in s.tranches if t.rank > 1),
+                                    s.tranches[0].id if s.tranches else None)
+    if tid is None:
+        return []
+    # The chart starts at the campaign's first day; older items are in the table.
+    out = [n for n in g.world.news_out(s, today) if arr + n.day >= 0]
+    start = min([arr + n.day for n in out] + [today - 26 * 5])
+    weeks = max(2, (today - max(0, start)) // 5 + 1)
+    h = mark_history(s, tid, today, seed, weeks=weeks)
+    if len(h) < 2:
+        return []
+    marks = [{"d": arr + n.day, "label": n.source[:10],
+              "c": "g" if n.impact == "bullish" else ("r" if n.impact == "bearish" else "m")}
+             for n in out]
+    return [linechart([d for d, _ in h],
+                      [{"label": s.tranche(tid).name[:22], "s": [m for _, m in h], "c": "w"}],
+                      title="THE MARK, WITH THE TAPE ON IT", unit="pts", marks=marks,
+                      key=f"news-{s.id}-{today}",
+                      note_text="The mid each week, marked to the credit cycle. Each dot "
+                                "is an item from the tape on the day it landed: green "
+                                "bullish, red bearish. The price here follows the market, "
+                                "not the headline; whether the headline is real is yours "
+                                "to judge.")]
+
+
+def group_structure(s):
+    """DOCS's picture of the group, drawn from the document's own flags.
+
+    Who the lenders have a claim on (the parent and the guarantors, which pledge the
+    collateral), who they do not (restricted subsidiaries that do not guarantee, and an
+    unrestricted subsidiary outside the covenants altogether), and the routes by which
+    assets can leave the collateral. A route is red when the document leaves it open and
+    green when it shuts it; ownership lines carry no colour."""
+    d = s.docs
+    nodes = [
+        {"id": "p", "label": s.name[:26], "sub": "parent \u00b7 borrower", "kind": "parent",
+         "row": 0, "col": 1},
+        {"id": "g", "label": "Guarantor subsidiaries", "sub": "pledge the collateral",
+         "kind": "guarantor", "row": 1, "col": 0},
+        {"id": "r", "label": "Non-guarantor subsidiaries", "sub": "restricted, no guarantee",
+         "kind": "restricted", "row": 1, "col": 2},
+        {"id": "u", "label": "Unrestricted subsidiary", "sub": "outside the covenants",
+         "kind": "unrestricted", "row": 2, "col": 1},
+    ]
+    basket = float(d.unrestricted_basket or 0)
+    links = [
+        {"a": "p", "b": "g", "kind": "owns", "label": ""},
+        {"a": "p", "b": "r", "kind": "owns", "label": ""},
+        {"a": "g", "b": "r", "kind": "moves",
+         "label": "investments in non-guarantors", "c": "a", "dash": False},
+        {"a": "g", "b": "u", "kind": "moves",
+         "label": f"${basket:,.0f}M basket" if basket else "no basket",
+         "c": "r" if basket else "g", "dash": not basket},
+        {"a": "r", "b": "u", "kind": "moves",
+         "label": "trapdoor: no cap" if d.trapdoor else "trapdoor shut",
+         "c": "r" if d.trapdoor else "g", "dash": not d.trapdoor},
+    ]
+    release = ("released if no longer wholly owned"
+               if d.guarantor_release == "ceases_to_be_wholly_owned" else
+               "released only if no longer a subsidiary")
+    nodes[1]["foot"] = release
+    nodes[1]["foot_c"] = "r" if d.guarantor_release == "ceases_to_be_wholly_owned" else "g"
+    return org(nodes, links, title="THE GROUP \u00b7 WHERE THE ASSETS CAN GO",
+               note_text="Your claim reaches the parent and the guarantors. Assets moved "
+                         "to a non-guarantor sit behind that subsidiary's own creditors; "
+                         "assets in an unrestricted subsidiary are outside the covenants "
+                         "and can secure new debt ahead of you. Red is a route the "
+                         "document leaves open, green one it shuts.")
 
 
 def _act_drills(g, s):
@@ -759,6 +981,10 @@ def scr_dec(g, s=None):
         rule(), head("WHAT THE DOCUMENT REQUIRES"),
         kv([["Consent threshold", o.threshold],
             ["Affected paper", f"{o.tranche_id} — you hold ${face:,.1f}M face"],
+            *([["Terms outside the group",
+                f"${o.late_ratio * 1000:,.0f} of the new facility per $1,000 of loan, on up to "
+                f"${o.cap_face:,.0f}M; the group exchanged at par"]]
+              if o.late_ratio is not None else []),
             ["Arrived", f"world day {p.arrived_world}, your desk day {p.arrived_desk}"]], 1),
         rule(), head("THE PUBLISHED STEP-DOWN"),
         table([col("WINDOW", "l", 12), col("FEE", "l", 8), col("ON YOUR FACE", "r", 14),
@@ -771,8 +997,171 @@ def scr_dec(g, s=None):
         chips([chip("DECLINE", "a", True), chip(o.decline_detail, "w")]),
         note("Type SIGN or DECLINE. Neither costs hours — deciding is not research. "
              "Not answering is a decline, taken for you when the working days run out."),
-    ]}
+    ] + _table_offer(c, o)}
 
+
+def _table_offer(c, o) -> list:
+    """The third answer, for a holder the market knows: ask for a seat."""
+    from career import decisions as dec
+    from career import table as tb
+    sc = tb.script_for(o.key)
+    if sc is None:
+        return []
+    t = tb.state(dec.get(c, o.key))
+    if t.get("closed"):
+        return [note(tb._closed_line(sc, t))]
+    ok, why = tb.seat(c, o.key)
+    if ok:
+        return [chips([chip("TABLE", "k", True),
+                       chip(f"ask for a seat and negotiate the ratio with {sc.counsel} of "
+                            f"{sc.firm}", "w")])]
+    return [note(why)]
+
+
+def scr_table(g, s=None):
+    """The negotiation: their offers, your asks and your walk-away line, round by round.
+
+    Everything on it is a document term or your own number. What a dollar of the new
+    facility will be worth is the case's resolution and appears only after it, in the
+    debrief block at the bottom (`career/table.py` `settle`).
+    """
+    from career import decisions as dec
+    from career import table as tb
+    c = g.career
+    pick = None
+    for o, p in dec.live(c) + dec.answered(c):
+        if tb.script_for(o.key) and (tb.state(p) or p.open):
+            pick = (o, p)
+            break
+    if pick is None:
+        return {"title": "TABLE · NEGOTIATION", "sub": "no table open", "blocks": [
+            note("No negotiation is open. A table opens on a consent solicitation for a "
+                 "holder the market knows: when one arrives, DEC shows it and TABLE asks "
+                 "for a seat.")]}
+    o, p = pick
+    sc = tb.script_for(o.key)
+    case = g.world.case(o.case_id)
+    t = tb.state(p)
+    title = f"TABLE · {o.case_id} · NEGOTIATION"
+    ok, why = tb.seat(c, o.key)
+    if not t:
+        if not ok:
+            return {"title": title, "sub": case.name, "blocks": [note(why)]}
+        return {"title": title, "sub": case.name, "blocks": [
+            _table_scene(c, sc, o, p, t, dec.desk_days_left(c, o, p) if p.open else 0,
+                         tb.max_rounds(c, sc)),
+            text(["Counsel to the group will take your call. You can try for better than the "
+                  f"letter's {tb.money(sc.published)}, and they can refuse."]),
+            note("Press SIT, or type it, to take the seat. Sitting down costs nothing; each round costs "
+                 "an hour and one working day of the solicitation's clock.")]}
+
+    left = dec.desk_days_left(c, o, p) if p.open else 0
+    rounds = tb.max_rounds(c, sc)
+    w = t.get("walkaway")
+    blocks = [_table_scene(c, sc, o, p, t, left, rounds)]
+
+    hist = t.get("history", [])
+    if len(hist) >= 2:
+        xs = list(range(len(hist)))
+        theirs, mine, last_t, last_m = [], [], hist[0][1], hist[0][1]
+        for _r, th, me, _n in hist:
+            last_t = th if th is not None else last_t
+            last_m = me if me is not None else last_m
+            theirs.append(round(last_t * 1000, 1))
+            mine.append(round(last_m * 1000, 1))
+        series = [{"label": "THEM", "s": theirs, "c": "g"}]
+        if w is not None:
+            series.append({"label": "LINE", "s": [round(w * 1000, 1)] * len(xs), "c": "k"})
+        series.append({"label": "YOU", "s": mine, "c": "b"})
+        rows = [[[str(r), "k"], [tb.money(th) if th is not None else "\u2014", "g"],
+                 [tb.money(me) if me is not None else "\u2014", "b"], [n, "m"]]
+                for r, th, me, n in hist]
+        blocks.append(fold(f"table-record-{o.key}", "THE RECORD, ROUND BY ROUND", [
+            linechart(xs, series, title="THE ROUNDS \u00b7 $ OF NEW FACILITY PER $1,000",
+                      unit="", between=w is not None, key=f"table-{o.key}-{len(xs)}",
+                      xlabel="ROUND",
+                      note_text="Green where their offer is above your line, red where it "
+                                "is below."),
+            table([col("RND", "l", 4), col("THEY", "l", 18), col("YOU", "l", 18),
+                   col("", "l", 40)], rows)], closed=True))
+
+    if not t["closed"]:
+        blocks.append(fold("table-howto", "HOW THE TABLE WORKS", [note(
+            "Drag the slider to your ask and press COUNTER, or type COUNTER 860. A card "
+            "puts an argument you have earned on the table (PLAY DOCS). ACCEPT takes their "
+            "number; WALK declines the solicitation. They meet a fair counter part way, do "
+            "not move for an absurd one, and end the talks after the second. Final is a "
+            "word; whether they still have room is in how far they moved, and in what "
+            "Marsh does with her hands.")]))
+    else:
+        blocks += [rule(), note(tb._closed_line(sc, t))]
+        found = tb.review(c, case, o.key)
+        if found:
+            blocks += [rule(), head("YOUR LINE AGAINST YOUR OWN NUMBERS"),
+                       table([col("", "l", 4), col("", "l", 40), col("", "l", 80, wrap=True)],
+                             [[["✓" if f.ok else ("✗" if f.ok is False else "·"),
+                                "g" if f.ok else ("r" if f.ok is False else "m")],
+                               [f.title, "w"], [f.detail, "m"]] for f in found])]
+        after = tb.settle(c, case, o.key)
+        if after:
+            blocks += [rule(), head("AT RESOLUTION"),
+                       table([col("", "l", 4), col("", "l", 40), col("", "l", 80, wrap=True)],
+                             [[["✓" if f.ok else "✗", "g" if f.ok else "r"],
+                               [f.title, "w"], [f.detail, "m"]] for f in after])]
+    return {"title": title, "sub": case.name, "blocks": blocks}
+
+
+
+def _table_scene(c, sc, o, p, t, left, rounds):
+    """The room, the track and the hand, as one drawn block (`negtable` in index.html).
+
+    Everything in it is a document term, your own number, a clock, or the script's
+    negotiating range. The tell is computed from the script's ceiling, which is how far
+    counsel will go, not what the paper pays: the resolution is not read here.
+    """
+    from career import decisions as dec
+    from career import table as tb
+    hist = t.get("history", [])
+    cap = tb.ceiling(sc, t)
+    last_note = hist[-1][3] if hist else ""
+    tell = (not t.get("closed") and last_note == "they said final"
+            and cap - t["offer"] > 0.01)
+    cards = []
+    for k in sc.cards:
+        can, why = tb.card_status(c, sc, t, k)
+        st = ("played" if k.key in t.get("cards", []) else
+              "gone" if k.gone_after and t.get("turns", 0) >= k.gone_after else
+              "ready" if can else "locked")
+        cards.append({"key": k.key, "label": k.label, "state": st, "why": why})
+    holdout = next((k for k in sc.cards if k.key == "HOLDOUT"), None)
+    keller = bool(holdout and "HOLDOUT" not in t.get("cards", [])
+                  and t.get("turns", 0) >= holdout.gone_after)
+    fee_left, fee_label = None, ""
+    if p.open:
+        tier = dec.tier_now(c, o, p)
+        if tier.fee_bp > 0:
+            fee_left = max(0, tier.through - dec.days_elapsed(c, p))
+            fee_label = tier.label
+    gate = tb._turn_gate(c, sc, t) if t else ""
+    mine = next((h[2] for h in reversed(hist) if h[2] is not None), None)
+    trail = [h[1] for h in hist if h[1] is not None]
+    return {"type": "negtable",
+            "key": o.key, "counsel": sc.counsel, "firm": sc.firm,
+            "banker": sc.banker.split(",")[0], "holdout": sc.holdout,
+            "seated": bool(t), "offer": t.get("offer", sc.published),
+            "published": sc.published, "walkaway": t.get("walkaway"),
+            "ask": mine, "trail": trail, "final": bool(t.get("final")),
+            "closed": t.get("closed", ""), "ratio": t.get("ratio"),
+            "turns": t.get("turns", 0), "rounds": rounds,
+            "extra_round": rounds > sc.rounds,
+            "desk_left": left, "desk_total": o.desk_days,
+            "fee_left": fee_left, "fee_label": fee_label,
+            "said": list(t.get("said") or (sc.opening if t else [
+                f"{sc.counsel} is at the table. {sc.banker.split(',')[0]} is beside her "
+                f"and has not looked up. The Ashgrove chair is empty."])),
+            "cards": cards,
+            "keller": keller, "tell": tell, "gate": gate,
+            "lo": 0.70, "hi": 1.00}
 
 def scr_msg(g, s=None):
     c = g.career
@@ -816,7 +1205,7 @@ def scr_msg(g, s=None):
 # nothing about which screen to open next. Grouped by what you are actually trying to do,
 # it reads as the process it is meant to teach.
 HELP_GROUPS = [
-    ("FINDING A NAME", ["SCRN", "WEEK", "MACRO", "NEWS", "MSG", "DEC"]),
+    ("FINDING A NAME", ["SCRN", "WEEK", "MACRO", "NEWS", "MSG", "DEC", "TABLE"]),
     ("THE SEVEN STEPS", ["STEPS", "DES", "SU", "QA", "FA", "CF", "CAP", "FCST", "VAL",
                          "DOCS", "MEMO"]),
     ("THE DOCUMENTS", ["FIL", "10K", "10Q3", "10Q2", "10Q1"]),
@@ -1305,6 +1694,7 @@ def scr_docs(g, s):
         note(exposure_note(s)),
     ]
     document = [
+        group_structure(s),
         kv([["MAINTENANCE COVENANT", [d.maintenance_covenant or "None \u2014 covenant-lite",
                                       "r" if not d.maintenance_covenant else "g"]],
             ["HEADROOM", [f"{d.covenant_headroom:.0%}" if d.covenant_headroom is not None
@@ -1561,12 +1951,43 @@ def scr_trad(g, s):
         table([col("#", "l", 4), col("INSTRUMENT", "l", 31), col("BID", "r", 8),
                col("ASK", "r", 8), col("OUTSTANDING", "r", 13), col("BORROW", "l", 8),
                col("POSITION $M", "r", 13), col("AVG", "r", 7)], rows),
-    ] + state + [
+    ] + _tape_chart(g, s) + state + [
         note("B 1 5  buys $5M of line 1.   S 1 5  sells or shorts it.   "
              "COMMIT closes trading and starts the clock."),
         note(f"Limits: gross {GROSS_LIMIT:.0%} of NAV, short {SHORT_LIMIT:.0%}, "
              f"any one name {SINGLE_NAME_LIMIT:.0%}. Size moves the price against you."),
     ], "trade_ids": ids}
+
+
+def _tape_chart(g, s):
+    """Six months of marks on the paper you hold, or the first three lines if none.
+
+    Public: the mid `Book.quote` showed each week. Your average entry is the level line,
+    so above it is money made and below it money lost on the price alone.
+    """
+    b, today = g.career.book, g.career.clock.world_day
+    held = [tid for (cid, tid), p in b.positions.items() if cid == s.id and p.face]
+    ids = held[:3] or [t.id for t in s.tranches][:3]
+    if not ids:
+        return []
+    colours = ["k", "w", "b"]
+    series, days = [], None
+    for i, tid in enumerate(ids):
+        h = mark_history(s, tid, today, g.world.seed)
+        days = [d for d, _ in h]
+        name = "Equity" if tid == "EQUITY" else s.tranche(tid).name
+        series.append({"label": name[:22], "s": [m for _, m in h], "c": colours[i]})
+    if len(days) < 2:
+        return []
+    ref = None
+    if held:
+        p = b.positions[(s.id, held[0])]
+        ref = {"v": p.avg_price, "label": f"YOUR AVG {p.avg_price:.2f}", "c": "a"}
+    return [linechart(days, series, title="THE TAPE \u00b7 SIX MONTHS OF MARKS",
+                      unit="" if "EQUITY" in ids else "pts",
+                      ref=ref, key=f"trad-{s.id}-{today}",
+                      note_text="The mid each week, marked to the credit cycle on MACRO. "
+                                "The last point is today's price.")]
 
 
 def scr_port(g, s=None):
@@ -1625,6 +2046,79 @@ _IRR_NOTE = ("P&L includes carry: coupons earned on longs, less coupons and borr
              "dollars made faster are a higher IRR, which is what waiting costs.")
 
 
+_INDEX_NOTE = ("The index is a CCC credit index built from the market on MACRO: it earns "
+               "the CCC all-in yield as carry and moves with the credit cycle the way every "
+               "mark in the book does. \"Same dates\" puts your money into it when you put "
+               "it into the trade and takes it out when you did (PME+). PME is your money "
+               "out over your money in, each grown at the index to the last date "
+               "(Kaplan and Schoar): above 1.00 beat it. A rally lifts every long; this is "
+               "what was left after the rally (Gatto, ch. 3, p. 120).")
+
+
+_BOOK_INDEX_NOTE = ("Every dated trade in the book pooled, with what is still open valued at "
+                    "the mark today. The rate is on the money you put to work, not on NAV: "
+                    "cash left idle earns nothing here and costs nothing against the index.")
+
+
+def _index_blocks(res, title="AGAINST THE INDEX", extra=None):
+    """Your IRR, the index over the same dates, and the gap, or nothing without dated flows."""
+    if not res:
+        return []
+    gap = res["gap"]
+    return [rule(), head(title),
+            kv([["YOUR IRR", [f"{res['irr']:+.1%}", "g" if res["irr"] >= 0 else "r"]],
+                ["INDEX, SAME DATES", [f"{res['index_irr']:+.1%}", "m"]],
+                ["DIFFERENCE", [f"{gap * 100:+.1f}pts", "g" if gap >= 0 else "r"]],
+                ["PME", [f"{res['pme']:.2f}", "g" if res["pme"] >= 1 else "r"]]], cols=4),
+            note(_INDEX_NOTE)] + ([note(extra)] if extra else [])
+
+
+def _duel_blocks(p, title, key, marks=None, note_text=""):
+    """You against the same money in the index, drawn, with what the race looked like."""
+    from analysis.paths import duel
+    if not p or len(p["days"]) < 2:
+        return []
+    d = duel(p)
+    ahead = d["ahead"]
+    lead = ("never changed hands" if not d["lead_changes"] else
+            f"changed hands {d['lead_changes']} time{'s' if d['lead_changes'] != 1 else ''}")
+    return [
+        linechart(p["days"], [{"label": "YOU", "s": p["you"], "c": "k"},
+                              {"label": "INDEX", "s": p["index"], "c": "m"}],
+                  title=title, unit="$M", marks=marks, between=True, key=key,
+                  ref={"v": 0.0, "label": "", "c": "m"}),
+        readout([
+            card("AHEAD" if ahead >= 0 else "BEHIND", f"${abs(ahead):,.1f}M",
+                 "g" if ahead >= 0 else "r", "of the index, same cash, same days"),
+            card("THE LEAD", str(d["lead_changes"]), "w", lead),
+            card("WORST MOMENT", f"{d['worst'][1]:+,.1f}M", "r" if d["worst"][1] < 0 else "m",
+                 f"day {d['worst'][0]}: what you had to sit through"),
+            card("WIDEST LEAD", f"{d['widest'][1]:+,.1f}M",
+                 "g" if d["widest"][1] > 0 else "m", f"day {d['widest'][0]}"),
+        ]),
+    ] + ([note(note_text)] if note_text else [])
+
+
+def _trail_marks(b, case_id):
+    """Each dated trade as a dot on your line: B for adding, S for reducing or shorting."""
+    out, last = [], {}
+    for day, tid, face, _avg in b.trail.get(case_id, []):
+        prev = last.get(tid, 0.0)
+        out.append({"d": int(day), "label": "B" if face > prev else "S", "c": "b"})
+        last[tid] = face
+    return out
+
+
+def _book_duel(b, today, seed):
+    p = book_path(b, today, seed)
+    if not p:
+        return []
+    left = p.get("left_out", 0)
+    return _duel_blocks(p, "THE BOOK AGAINST THE INDEX, DAY BY DAY", "perf-book",
+                        note_text=(f"{left} case{'s' if left != 1 else ''} traded before "
+                                   "positions were dated, so not drawn." if left else ""))
+
+
 def _irr_moic(rec):
     """IRR and MOIC as table cells. A case traded before carry existed has no dated
     history and says so rather than printing a rate solved from half its flows."""
@@ -1660,15 +2154,37 @@ def scr_dbrf(g, s):
             ["IRR", irr],
             ["MOIC", moic]], cols=3),
         note(_IRR_NOTE),
+    ] + _index_blocks(case_compare(b, s.id, g.world.seed)) + _duel_blocks(
+        case_path(b, s.id, g.world.seed, g.career.clock.world_day),
+        "YOUR P&L AGAINST THE SAME MONEY IN THE INDEX, DAY BY DAY", f"dbrf-{s.id}",
+        _trail_marks(b, s.id),
+        "Your line is the case's P&L at each day's mark; on the last day the paper is "
+        "replaced by what the resolution paid. The grey line put the same cash in and took "
+        "it out on the same days, in the index.") + [
         rule(), head("YOUR LEGS"),
         table([col("INSTRUMENT", "l", 31), col("FACE $M", "r", 10), col("ENTRY", "r", 8),
                col("FINAL", "r", 8), col("P&L $M", "r", 9)], legs) if legs
         else note("You held nothing. The case resolved without you in it."),
+        *_tape_marked(s),
         rule(), head("WHAT HAPPENED"), text(_para(h.narrative, 5)),
         head("THE LESSON"), text(_para(h.lesson, 3)),
     ] + _verdict_blocks(g, s) + [
     ] + ([rule(), head("THE PLAN OF REORGANISATION"), _plan_flow(h)]
          if h.plan_flows else [])}
+
+
+def _tape_marked(s):
+    """After resolution: which items on the tape had nothing behind them."""
+    lone = [n for n in s.news if not n.signal]
+    if not lone:
+        return []
+    return [rule(), head("THE TAPE, MARKED \u00b7 SINGLE-SOURCE CLAIMS"),
+            table([col("DAY", "l", 6), col("SOURCE", "l", 17),
+                   col("HEADLINE", "l", 75, wrap=True)],
+                  [[[f"d{n.day}", "m"], [n.source[:16], "b"], [n.headline[:74], "a"]]
+                   for n in lone]),
+            note("These came from one source with nothing behind them: noise on the tape, "
+                 "not information. A call that leaned on one leaned on a rumour.")]
 
 
 def _plan_flow(h):
@@ -1770,6 +2286,9 @@ def scr_perf(g, s=None):
               ["Credibility", ch.credibility, "a"]], mx=100),
         note("None of these makes an analysis right. They decide what you can reach: the "
              "group, counsel's time, and the size the committee will approve."),
+    ] + _index_blocks(book_compare(b, c.clock.world_day, g.world.seed),
+                      "THE BOOK AGAINST THE INDEX, SINCE YOUR FIRST TRADE",
+                      _BOOK_INDEX_NOTE) + _book_duel(b, c.clock.world_day, g.world.seed) + [
         rule(), head("JUDGEMENT, ACROSS EVERY CASE YOU HAVE CLOSED"),
     ] + _judgement_record(g) + [
         rule(), head("CLOSED CASES, WITH THE ANSWER"),
@@ -2018,17 +2537,21 @@ def _spread_rows(g, m):
 
 
 def scr_news(g, s):
+    # Only what is out by today: an item dated after it would be the future on the tape.
+    tape = g.world.news_out(s, g.career.clock.world_day)
     rows = [[[f"d{n.day}", "m"], [n.source[:16], "b"], [n.headline[:74], "w"],
              [n.impact, "g" if n.impact == "bullish" else
-              ("r" if n.impact == "bearish" else "m")],
-             ["" if n.signal else "single source", "a"]] for n in s.news]
+              ("r" if n.impact == "bearish" else "m")]] for n in tape]
+    # Which item is the single-source claim is not shown before resolution: finding it is
+    # the work. DBRF marks it once the case has closed.
     return {"title": f"{s.id} NEWS \u00b7 THE TAPE", "sub": s.name, "blocks": [
+        *news_chart(g, s),
         table([col("DAY", "l", 6), col("SOURCE", "l", 17), col("HEADLINE", "l", 75, wrap=True),
-               col("TONE", "l", 9), col("", "l", 14)], rows),
+               col("TONE", "l", 9)], rows),
         note("At least one item in every tape is a single-source claim with nothing behind "
              "it. Finding which is part of the work."),
         rule(), head("THE LATEST IN FULL"),
-        text([s.news[-1].body]) if s.news else text(["Nothing on the tape."]),
+        text([tape[-1].body]) if tape else text(["Nothing on the tape."]),
     ]}
 
 
@@ -2415,14 +2938,20 @@ def scr_cov(g, s):
         from situations.reporting import run_rate
         growth = run_rate(s).h2_yoy / 100.0
         ahead, path = projected_breach(s, sch0.covenant, growth)
-        hist = [(r.period, r.metric_value, r.level) for r in sch0.rows]
-        proj = [(lab, val, lvl) for lab, val, lvl in path]
-        points = ([{"x": i, "label": l, "v": v, "solid": True}
-                   for i, (l, v, _lv) in enumerate(hist)]
-                  + [{"x": len(hist) + i, "label": l, "v": v, "solid": False}
-                     for i, (l, v, _lv) in enumerate(proj)])
-        levels = ([{"x": i, "v": lv} for i, (_l, _v, lv) in enumerate(hist)]
-                  + [{"x": len(hist) + i, "v": lv} for i, (_l, _v, lv) in enumerate(proj)])
+        from analysis.covenants import headroom_of, maintenance_status
+        hist = [(r.period, r.metric_value, r.level, r.status) for r in sch0.rows]
+        proj = [(lab, val, lvl,
+                 maintenance_status(headroom_of(sch0.covenant, val, lvl)))
+                for lab, val, lvl in path]
+        # `status` shades the gap between the line and the level: green with room,
+        # amber under ten per cent, red once it fails. The engine's verdict, not ours.
+        points = ([{"x": i, "label": l, "v": v, "solid": True, "status": st}
+                   for i, (l, v, _lv, st) in enumerate(hist)]
+                  + [{"x": len(hist) + i, "label": l, "v": v, "solid": False, "status": st}
+                     for i, (l, v, _lv, st) in enumerate(proj)])
+        levels = ([{"x": i, "v": lv} for i, (_l, _v, lv, _s) in enumerate(hist)]
+                  + [{"x": len(hist) + i, "v": lv}
+                     for i, (_l, _v, lv, _s) in enumerate(proj)])
         breach_x = (len(hist) + ahead - 1) if ahead else None
         the_test = [head(f"{sch0.covenant.name.upper()}  \u00b7  WHERE IT GOES"),
                     covpath(points, levels, [p["label"] for p in points], breach_x,
@@ -2435,7 +2964,10 @@ def scr_cov(g, s):
                                    "  No failure inside two years on this trajectory.")),
                             metric="First lien net leverage"
                             if sch0.covenant.metric == "first_lien_net_leverage"
-                            else "Net leverage")] + the_test
+                            else "Net leverage"),
+                    note("The shading between the line and the level is the headroom: "
+                         "green with room, amber under ten per cent, red once it fails.")
+                    ] + the_test
 
     built = []
     ca = schedules[0].rows[-1].ca if schedules and schedules[0].rows else None
@@ -2829,6 +3361,7 @@ SCREENS = {
     "ACT":  (scr_act,  "What you can do on this name, and what it costs", True),
     "MSG":  (scr_msg,  "Messages and decisions waiting on you", False),
     "DEC":  (scr_dec,  "A decision that arrived at you: the terms, the ladder, the clock", False),
+    "TABLE":(scr_table,"The negotiation: rounds, your walk-away line, the arguments you have earned", False),
     "FIL":  (scr_fil,  "What this issuer has on file, and how to read it", True),
     "10K":  (_doc_screen("10K"),  "The annual report", True),
     "10Q3": (_doc_screen("10Q3"), "Third quarter report", True),

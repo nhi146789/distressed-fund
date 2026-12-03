@@ -5,7 +5,9 @@ the scorecard, the LME before/after picture or covenant compliance.
 
 Files: `steps.py` (seven steps), `metrics.py` (`capital_structure(s, book=)` prices each
 tranche at its marked mid), `portfolio.py` (the book), `scorecard.py`, `lme_view.py`
-(before/after waterfall, public inputs only), `covenants.py` (covenant EBITDA, headroom, cap).
+(before/after waterfall, public inputs only), `covenants.py` (covenant EBITDA, headroom, cap),
+`benchmark.py` (the CCC index and each trade and the book against it), `paths.py` (the same,
+day by day, for the charts on DBRF, PERF and TRAD).
 
 Imports nothing from `career/` or `web/`.
 
@@ -43,12 +45,15 @@ teaching note or anything that leans on the framework, pull the chapter:
 - Resolution pays exactly the hidden final prices, never early, never uncommitted.
 - Covenant EBITDA solves the circular add-back cap (base / (1 - cap)), it is not added.
 - The LME picture (§1.1c-octies-nonies) uses public inputs only and never draws what the document blocks.
+- The benchmark (`benchmark.py`) is a CCC index built from the macro path only: carry at the CCC all-in yield at five years, price moved by `Macro.price_factor` at the average cycle beta, so it is priced by the same market as the book (duration on the CCC spread would swing it four times as hard). Each case and the book are compared over their own dated flows: Kaplan–Schoar PME and the index's IRR on the same dates (PME+, distributions scaled by 1/PME). `paths.py` draws it day by day: the case's P&L at each day's mark, replayed from `Book.trail` (each dated trade's position afterwards), against the same cash in and out of the index; a case with no full trail is left out, never drawn wrong. A macro week is five world days, as `Clock.week_index`. Gatto ch. 3, p. 120 (alpha); ch. 13, p. 414 (a bond against the index over its hold).
 
 ## Tests that hold it
 
-`test_book.py`, `test_carry.py`, `test_lme_view.py`, `test_reference.py`, `test_capital_structure.py`.
+`test_book.py`, `test_carry.py`, `test_benchmark.py`, `test_paths.py`, `test_lme_view.py`, `test_reference.py`, `test_capital_structure.py`.
 
 - Cash and NAV tie through a trade-and-resolve cycle; limits; save/reload.
 - Carry: a longer hold earns more on a long and costs more on a short; accrual is path-independent; dated flows sum to the P&L and IRR solves NPV to zero.
 - LME picture: "before" equals `WF` on all 54; value conserved; a holdout never ahead of the group; no trace of the resolution.
 - Covenant picture ties to its table and the breach marker is the first failing date.
+- Benchmark: a flat week returns carry only; the index rebuilt week by week from the path at a non-zero cycle; PME and the index IRR on hand-worked flows; PME above 1 exactly when the IRR gap is positive; open legs valued at the mark; no hidden field read; DBRF and PERF print the figures.
+- Paths: a closed case ends at exactly its P&L, an open one at today's mark; every mark is `Book.quote` at that week; between trades the line holds what was held then; the index line ends behind you exactly when PME is above 1; the trail survives a save; DBRF, PERF and TRAD draw the engine's numbers.

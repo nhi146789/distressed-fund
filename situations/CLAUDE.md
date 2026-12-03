@@ -89,6 +89,7 @@ Figures used in the cases and in the Library. Do not change these without a sour
   deadline 9 August, $30.00 early tender payment (company press release, PR Newswire, Aug.
   2023); the same $30 appears in Glencore's 2016 and United Technologies' 2020 tenders. This
   is the bond-tender convention applied to a loan consent; no loan-specific source was found.
+- **Late joiners' exchange ratio:** the out-group's discount to par in the cited exchanges is about 0.84-0.88 (Empire Today 82 against 93; Quest 77 against 92). Halcyon's letter opens at $780 per $1,000, below that range because a letter is an opening; the table (`career/table.py`) can reach the range and, with every argument, a little above it.
 - **This universe's own distribution,** measured across all 54 and the reason the rating scale is
   the distressed one: median reported net leverage 9.3x, median interest cover 1.1x, minimum
   leverage 5.7x. Nothing here is investment grade and the screen should not pretend otherwise.

@@ -464,6 +464,23 @@ class Game:
                 "headline": r.headline, "detail": r.detail, "notes": r.notes,
                 "state": self.state()}
 
+    def table(self, action: str, value: str = "") -> dict:
+        """A move at the negotiating table. The engine is `career/table.py`; this only
+        picks the open table and saves."""
+        from career import decisions as dec
+        from career import table as tb
+        c = self.career
+        key = next((o.key for o, p in dec.live(c) if tb.script_for(o.key)), None)
+        if key is None:
+            return {"ok": False, "msg": "No solicitation with a table is open.",
+                    "state": self.state()}
+        m = tb.move(c, key, action, value)
+        c.save()
+        msg = m.headline + (" \u2014 " + m.lines[-1] if m.lines else "")
+        if m.notes:
+            msg += "   [" + "  ".join(m.notes) + "]"
+        return {"ok": m.ok, "msg": msg, "lines": m.lines, "state": self.state()}
+
     def exclude_comp(self, case_id: str, n: int) -> dict:
         """Throw a comparable out of the set, or put it back.
 
@@ -725,6 +742,8 @@ class Handler(SimpleHTTPRequestHandler):
                 out["name"] = GAME.career.character.name
                 out["tickers"] = [r["id"] for r in GAME.state()["screen"]]
                 return self._json(out)
+            if u.path == "/api/table":
+                return self._json(GAME.table(data.get("action", ""), data.get("value", "")))
             if u.path == "/api/talk":
                 return self._json(GAME.conversation(q.get("who", [""])[0]))
             if u.path == "/api/case":
@@ -775,6 +794,8 @@ class Handler(SimpleHTTPRequestHandler):
             if u.path == "/api/decide":
                 return self._json(GAME.decide(data.get("choice", ""),
                                               data.get("key", "")))
+            if u.path == "/api/table":
+                return self._json(GAME.table(data.get("action", ""), data.get("value", "")))
             if u.path == "/api/talk":
                 out = GAME.talk(data.get("who", ""), int(data.get("choice", -1)))
                 out["state"] = GAME.state()
