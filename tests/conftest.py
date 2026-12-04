@@ -31,7 +31,8 @@ _REAL_SAVE = _model.SAVE_PATH
 _REAL_MODELS = _drills_core.MODELS_DIR
 _model.SAVE_PATH = _SANDBOX / "data" / "career.json"
 _model.SAVE_PATH.parent.mkdir(parents=True)
-for _name, _rest in (("save", ()), ("load", ()), ("archive", ("",)), ("archives", ())):
+for _name, _rest in (("save", ()), ("load", ()), ("archive", ("",)), ("archives", ()),
+                     ("prune", (None,))):
     _fn = getattr(_model.Career, _name)
     _fn = getattr(_fn, "__func__", _fn)
     _fn.__defaults__ = (_model.SAVE_PATH,) + _rest

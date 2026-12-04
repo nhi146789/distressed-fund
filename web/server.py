@@ -165,6 +165,12 @@ class Game:
         # The workbooks go with the save. Left in place, a model completed in the old
         # campaign still grades in the new one, which would make the reset cosmetic.
         books = archive_models(stamp)
+        # The newest KEEP_ARCHIVES campaigns are kept; older ones go, with their workbooks.
+        from drills.core import drop_model_archive
+        # The folder the save was archived in, so a sandboxed game prunes only its own.
+        gone = Career.prune(dest.with_name("career.json")) if dest else []
+        for p in gone:
+            drop_model_archive(p.stem[len("career-"):])
         self._boot()
         where = dest.name if dest else "nothing to archive"
         msg = (f"New campaign. The old one is kept as {where} — rename it to "
@@ -172,8 +178,17 @@ class Game:
         if books:
             msg += (f" {books} graded workbook{'s' if books != 1 else ''} moved to "
                     f"models/archive-{stamp}.")
+        if gone:
+            msg += (f" {len(gone)} older campaign{'s' if len(gone) != 1 else ''} deleted; "
+                    f"the last three are kept.")
         return {"ok": True, "archived": where, "workbooks": books,
-                "msg": msg, "state": self.state()}
+                "deleted": [p.name for p in gone], "msg": msg, "state": self.state()}
+
+    def new_game(self) -> dict:
+        """The start screen's NEW GAME: out of the guided case if in it, then a reset."""
+        if self.practice:
+            self.exit_practice()
+        return self.reset(True)
 
     # ---- the guided case
     def enter_practice(self) -> dict:
@@ -841,6 +856,8 @@ class Handler(SimpleHTTPRequestHandler):
                 if a == "toured":
                     return self._json(GAME.toured(data.get("fn", "")))
                 return self._json(GAME.enter_practice())
+            if u.path == "/api/newgame":
+                return self._json(GAME.new_game())
             if u.path == "/api/reset":
                 return self._json(GAME.reset(bool(data.get("confirmed"))))
             if u.path == "/api/intro":

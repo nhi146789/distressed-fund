@@ -243,3 +243,78 @@ def test_a_reset_archives_the_folders_and_leaves_none_behind(tmp_path, monkeypat
     core.path_for(get_case("PINE"), ALL["fin"]).write_bytes(b"y")
     assert core.archive_models("20261120-0400") == 1
     assert (arch / "PINE" / "PINE_fin.xlsx").exists(), "the first archive stayed put"
+
+
+# --------------------------------------------------------------------- the last three
+def test_prune_keeps_the_newest_three_and_never_a_hand_made_copy(tmp_path):
+    """Vinh asked for the last three games to be kept and older ones removed. A copy put
+    aside by hand under any other name is his, not the game's."""
+    path = tmp_path / "career.json"
+    stamped = [f"career-2026110{i}-000000.json" for i in range(1, 6)]
+    hand = ["career-before-street-20261202.json", "career-damaged-20261202-0303.json"]
+    for n in stamped + hand:
+        (tmp_path / n).write_text("{}")
+    gone = Career.prune(path)
+    assert sorted(p.name for p in gone) == stamped[:2], "the two oldest go"
+    left = sorted(p.name for p in tmp_path.iterdir())
+    assert left == sorted(stamped[2:] + hand)
+    assert Career.prune(path) == [], "a second prune has nothing to do"
+
+
+def test_a_new_game_keeps_three_old_campaigns_and_drops_the_oldest_workbooks(
+        monkeypatch, tmp_path):
+    import career.model as model
+    import drills.core as dc
+    import web.server as server
+
+    path = tmp_path / "career.json"
+    models = tmp_path / "models"
+    monkeypatch.setattr(model, "SAVE_PATH", path)
+    monkeypatch.setattr(model.Career.save, "__defaults__", (path,))
+    monkeypatch.setattr(model.Career.load.__func__, "__defaults__", (path,))
+    monkeypatch.setattr(model.Career.archive.__func__, "__defaults__", (path, ""))
+    monkeypatch.setattr(model.Career.archives.__func__, "__defaults__", (path,))
+    monkeypatch.setattr(dc, "MODELS_DIR", models)
+
+    old = ["20251101-000000", "20251102-000000", "20251103-000000"]
+    for st in old:
+        Career().save(tmp_path / f"career-{st}.json")
+        (models / f"archive-{st}").mkdir(parents=True)
+        (models / f"archive-{st}" / "x.xlsx").write_text("x")
+
+    g = server.Game()
+    g.career.character.name = "Vinh"
+    g.career.save(path)
+    r = g.new_game()
+    assert r["ok"] and r["deleted"] == [f"career-{old[0]}.json"]
+    kept = sorted(p.name for p in tmp_path.glob("career-*.json"))
+    assert len(kept) == 3 and r["archived"] in kept
+    assert Career.load(path.with_name(r["archived"])).character.name == "Vinh"
+    assert not (models / f"archive-{old[0]}").exists(), "its workbooks went with it"
+    assert (models / f"archive-{old[1]}").exists()
+    assert g.career.character.name == "New analyst"
+
+
+def test_a_new_game_from_the_guided_case_resets_the_real_campaign(monkeypatch, tmp_path):
+    """In practice RESET restarts the practice case; NEW GAME leaves it and starts over."""
+    import career.model as model
+    import web.server as server
+    from career import guided
+
+    path = tmp_path / "career.json"
+    monkeypatch.setattr(model, "SAVE_PATH", path)
+    monkeypatch.setattr(model.Career.save, "__defaults__", (path,))
+    monkeypatch.setattr(model.Career.load.__func__, "__defaults__", (path,))
+    monkeypatch.setattr(model.Career.archive.__func__, "__defaults__", (path, ""))
+    monkeypatch.setattr(model.Career.archives.__func__, "__defaults__", (path,))
+    monkeypatch.setattr(guided, "practice_path", lambda: tmp_path / "practice.json")
+
+    g = server.Game()
+    g.career.character.name = "Vinh"
+    g.career.save(path)
+    g.enter_practice()
+    assert g.practice
+    r = g.new_game()
+    assert r["ok"] and not g.practice
+    assert Career.load(path.with_name(r["archived"])).character.name == "Vinh"
+    assert g.career.character.name == "New analyst"

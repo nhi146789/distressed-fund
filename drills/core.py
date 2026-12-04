@@ -266,6 +266,16 @@ def archive_models(stamp: str, base: Path | None = None) -> int:
     return len(books)
 
 
+def drop_model_archive(stamp: str, base: Path | None = None) -> bool:
+    """Delete the workbooks set aside with the campaign of this stamp, which is gone."""
+    import shutil
+    d = (base or MODELS_DIR) / f"archive-{stamp}"
+    if not d.is_dir():
+        return False
+    shutil.rmtree(d)
+    return True
+
+
 def archived_model_sets() -> list[Path]:
     """Every set of workbooks set aside by a reset, newest first."""
     if not MODELS_DIR.exists():

@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 SAVE_PATH = Path(__file__).resolve().parents[1] / "data" / "career.json"
+KEEP_ARCHIVES = 3          # finished campaigns kept after a new game; older ones go
 
 # How long to wait before reading a save a second time. A read can land while another
 # process is writing (the server restarts itself on every source change), and the second
@@ -451,7 +452,7 @@ class Career:
         Starting again is a reasonable thing to want and deleting someone's record is
         not a reasonable way to give it to them. A mistyped reset should cost nothing
         but the rename, so the old campaign is kept and can be restored by renaming it
-        back. Nothing in the game ever removes one of these.
+        back. Only `prune` removes one, and only beyond the newest KEEP_ARCHIVES.
         """
         if not path.exists():
             return None
@@ -459,6 +460,24 @@ class Career:
         dest = path.with_name(f"{path.stem}-{stamp}{path.suffix}")
         path.rename(dest)
         return dest
+
+    @classmethod
+    def prune(cls, path: Path = SAVE_PATH, keep: int | None = None) -> list[Path]:
+        """Delete the campaigns a reset set aside, beyond the newest `keep`; return them.
+
+        Vinh asked (3 December 2026) for the last three games to be kept and older ones
+        removed. Only the names `archive` writes (career-YYYYMMDD-HHMMSS.json) are
+        candidates: a copy set aside by hand under any other name is never touched.
+        """
+        import re
+        keep = KEEP_ARCHIVES if keep is None else keep
+        pat = re.compile(rf"^{re.escape(path.stem)}-\d{{8}}-\d{{6}}{re.escape(path.suffix)}$")
+        stamped = sorted((p for p in path.parent.glob(f"{path.stem}-*{path.suffix}")
+                          if pat.match(p.name)), reverse=True)
+        gone = stamped[keep:]
+        for p in gone:
+            p.unlink()
+        return gone
 
     @classmethod
     def archives(cls, path: Path = SAVE_PATH) -> list[Path]:
