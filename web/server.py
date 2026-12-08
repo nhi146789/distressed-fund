@@ -168,6 +168,8 @@ class Game:
         from drills.core import archive_models
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         dest = Career.archive(stamp=stamp)
+        if dest:                    # a same-second reset counts up; the workbooks follow it
+            stamp = dest.stem[len("career-"):]
         # The workbooks go with the save. Left in place, a model completed in the old
         # campaign still grades in the new one, which would make the reset cosmetic.
         books = archive_models(stamp)

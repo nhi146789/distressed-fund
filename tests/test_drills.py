@@ -588,3 +588,17 @@ def test_none_is_wrong_when_something_is_impaired(tmp_path):
     lines, fulc, ev, cash = _solve_wf(CASE)
     m = {x.key: x for x in grade(WF, CASE, _write_wf(tmp_path, CASE, lines, "none", ev, cash)).marks}
     assert not m["fulc"].ok
+
+
+def test_a_generated_fin_drill_grades_headlessly(tmp_path, monkeypatch):
+    """Only `Game._boot` registers generated names, so a grader that looked its own
+    name up by id failed headlessly with a KeyError on the EBITDA band."""
+    import situations.library as lib
+    from career.world import World, _index
+    monkeypatch.setattr(lib, "_REGISTERED", {})
+    w = World()
+    s = next(x for x in _index(w.seed, w.n_proc).values()
+             if x.id not in lib.case_ids() and not FIN.why_not(x))
+    r = grade(FIN, s, _write_fin(tmp_path, s))
+    failed = [(m.key, m.detail) for m in r.marks if not m.ok]
+    assert not failed, failed

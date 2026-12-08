@@ -43,9 +43,11 @@ def lme_truth(case_id: str) -> set[str]:
     return {x.key for x in available_structures(s.docs) if x.available}
 
 
-def ebitda_band(case_id: str) -> tuple[float, float]:
-    """The range of EBITDA a careful analyst could defend: the house number plus or minus 12%."""
-    s = get_case(case_id)
+def ebitda_band(case) -> tuple[float, float]:
+    """The range of EBITDA a careful analyst could defend: the house number plus or minus 12%.
+    Takes an id or the situation itself: a grader holding the situation needs no registry,
+    so a generated name grades headlessly as it does in the game."""
+    s = get_case(case) if isinstance(case, str) else case
     h = s.ltm.honest_ebitda
     return h * 0.88, h * 1.12
 

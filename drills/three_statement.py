@@ -189,7 +189,7 @@ def checks(s) -> list[Check]:
         adj = g.v(L["adj"], C)
         if adj is None:
             return False, "no EBITDA built"
-        lo, hi = ebitda_band(s.id)
+        lo, hi = ebitda_band(s)
         return (lo <= adj <= hi, f"{adj:,.1f} is defensible" if lo <= adj <= hi
                 else f"{adj:,.1f} is outside {lo:,.0f}–{hi:,.0f}, the band you could defend")
 

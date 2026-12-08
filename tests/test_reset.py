@@ -318,3 +318,21 @@ def test_a_new_game_from_the_guided_case_resets_the_real_campaign(monkeypatch, t
     assert r["ok"] and not g.practice
     assert Career.load(path.with_name(r["archived"])).character.name == "Vinh"
     assert g.career.character.name == "New analyst"
+
+
+def test_two_resets_in_one_second_keep_both_archives(tmp_path):
+    """The stamp has one-second resolution and `Path.rename` replaces what is at the
+    destination, so a second reset in the same second lost the first archive."""
+    path = tmp_path / "career.json"
+    names = []
+    for i in range(3):
+        c = Career()
+        c.character.xp = i
+        c.save(path)
+        names.append(Career.archive(path, stamp="20261208-120000").name)
+    assert len(set(names)) == 3, names
+    xp = sorted(json.loads((tmp_path / n).read_text())["character"]["xp"] for n in names)
+    assert xp == [0, 1, 2], "every campaign set aside is still on disk"
+    assert [p.name for p in Career.archives(path)] == names[::-1], "newest first"
+    gone = Career.prune(path, keep=2)
+    assert [p.name for p in gone] == [names[0]], "the oldest of the three goes, not another"

@@ -458,22 +458,35 @@ class Career:
             return None
         stamp = stamp or datetime.now().strftime("%Y%m%d-%H%M%S")
         dest = path.with_name(f"{path.stem}-{stamp}{path.suffix}")
+        # Two resets in one second share a stamp, and `rename` replaces what is at the
+        # destination without asking: the first archive would be lost. Count up instead.
+        n = 1
+        while dest.exists():
+            n += 1
+            dest = path.with_name(f"{path.stem}-{stamp}-{n}{path.suffix}")
         path.rename(dest)
         return dest
+
+    @staticmethod
+    def _archive_order(p: Path) -> tuple:
+        """Newest-first sort key for an archive name: the stamp, then the same-second count."""
+        import re
+        m = re.search(r"-(\d{8}-\d{6})(?:-(\d+))?$", p.stem)
+        return (m.group(1), int(m.group(2) or 1)) if m else (p.stem, 0)
 
     @classmethod
     def prune(cls, path: Path = SAVE_PATH, keep: int | None = None) -> list[Path]:
         """Delete the campaigns a reset set aside, beyond the newest `keep`; return them.
 
         Vinh asked (3 December 2026) for the last three games to be kept and older ones
-        removed. Only the names `archive` writes (career-YYYYMMDD-HHMMSS.json) are
+        removed. Only the names `archive` writes (career-YYYYMMDD-HHMMSS[-N].json) are
         candidates: a copy set aside by hand under any other name is never touched.
         """
         import re
         keep = KEEP_ARCHIVES if keep is None else keep
-        pat = re.compile(rf"^{re.escape(path.stem)}-\d{{8}}-\d{{6}}{re.escape(path.suffix)}$")
+        pat = re.compile(rf"^{re.escape(path.stem)}-\d{{8}}-\d{{6}}(-\d+)?{re.escape(path.suffix)}$")
         stamped = sorted((p for p in path.parent.glob(f"{path.stem}-*{path.suffix}")
-                          if pat.match(p.name)), reverse=True)
+                          if pat.match(p.name)), key=cls._archive_order, reverse=True)
         gone = stamped[keep:]
         for p in gone:
             p.unlink()
@@ -482,7 +495,8 @@ class Career:
     @classmethod
     def archives(cls, path: Path = SAVE_PATH) -> list[Path]:
         """Every campaign set aside by a reset, newest first."""
-        return sorted(path.parent.glob(f"{path.stem}-*{path.suffix}"), reverse=True)
+        return sorted(path.parent.glob(f"{path.stem}-*{path.suffix}"),
+                      key=cls._archive_order, reverse=True)
 
     @classmethod
     def load(cls, path: Path = SAVE_PATH) -> "Career | None":
