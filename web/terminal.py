@@ -1456,6 +1456,18 @@ def scr_steps(g, s):
     ]}
 
 
+# The screen each step of the process is worked on.
+STEP_OF = {"SU": "s1", "QA": "s2", "FA": "s3a", "CF": "s3b", "CAP": "s3c", "FCST": "s4",
+           "VAL": "s5", "DOCS": "s6", "MEMO": "s7"}
+
+
+def read_line(st):
+    """The Gatto companion for a step: chapter, pages and what they cover, then the
+    screens and drills that practise it (`analysis.steps` READING and TRY_THIS)."""
+    tail = f"  \u00b7  TRY THIS: {', '.join(st.try_this)}" if st.try_this else ""
+    return note(f"READ  Gatto, {st.reading}{tail}")
+
+
 def _step(key):
     return next(x for x in STEPS if x.key == key)
 
@@ -2923,9 +2935,27 @@ def scr_mgmt(g, s):
     ]}
 
 
+def gatto_index():
+    """EDU's chapter-by-chapter index of the handbook: what each chapter covers in the
+    pages the game uses, and which steps and screens send you to it."""
+    from analysis.steps import book_index
+    rows = []
+    for r in book_index():
+        used = "; ".join(f"{u['label']} ({', '.join(u['try_this'])})" if u["try_this"]
+                         else u["label"] for u in r["used_by"])
+        rows.append([[f"ch. {r['chapter']}", "k"], [r["title"], "w"],
+                     [f"pp. {r['pages']}", "m"], [used, ""]])
+    return [head("THE HANDBOOK, CHAPTER BY CHAPTER"),
+            table([col("CH", "l", 6), col("TITLE", "l", 34, wrap=True),
+                   col("PAGES", "l", 12), col("USED BY", "l", 60, wrap=True)], rows),
+            note("Gatto, The Credit Investor's Handbook. Each step screen ends on its READ "
+                 "line: the pages to read, and the screens and drills to open after."),
+            rule()]
+
+
 def scr_edu(g, s=None):
     return {"title": "EDU \u00b7 REFERENCE", "sub": "nothing here is hidden from you",
-            "blocks": [
+            "blocks": gatto_index() + [
         head("RECOVERY BY SENIORITY, LONG RUN"),
         table([col("CLASS", "l", 34), col("RECOVERY", "r", 10), col("SOURCE", "l", 42)],
               [[["Revolver", "w"], ["83%", "g"], ["S&P LossStats, discounted ultimate", "m"]],
@@ -3779,6 +3809,9 @@ def render(g, fn: str, case_id: str | None):
         out = func(g, g.world.case(case_id))
     else:
         out = func(g, None)
+    # Every step screen ends on where the book covers it and what to open to practise it.
+    if fn in STEP_OF and "blocks" in out:
+        out = dict(out, blocks=list(out["blocks"]) + [read_line(_step(STEP_OF[fn]))])
     # In practice the MD's prompt sits on top of every screen, so the next step is never
     # more than a glance away. GUIDE carries its own.
     if practice and fn != "GUIDE" and "blocks" in out:

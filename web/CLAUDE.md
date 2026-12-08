@@ -32,6 +32,8 @@ The office is a canvas and the terminal is DOM text; sitting at your desk (`E`) 
 
 The command line takes a ticker, a function, or both (`CALD CAP`), plus `B 1 5`, `S 1 5`, `COMMIT`, `ADV n`, `XL n`/`GRADE n`, `CALL FULCRUM|EBITDA|EV|LME|VIEW` (`CALL EV 900 1150 80` carries a stated confidence), `SIGN`/`DECLINE`, the table (`SIT`, `WALKAWAY 800`, `COUNTER 860`, `PLAY DOCS|COURT|HOLDOUT`, `ACCEPT`, `WALK`), `EX n`, `ASK n n n`, `LATE`, `RESET` / `RESET CONFIRM`, `PRACTICE` / `PRACTICE EXIT` / `PRACTICE RESTART`, `INTRO`. Back is the BACK button, OFF or the backtick, never Escape (it exits full screen on a Mac); `F` toggles full screen, `M` mutes, `N` toggles music, `Z` zooms the office out and in.
 
+The Gatto companion: every step screen (`STEP_OF` in `terminal.py`) ends on a READ line, the step's `reading` and `try_this` from `analysis/steps.py`, added in `render`; EDU opens on the handbook chapter by chapter (`analysis.steps.book_index`). Nothing about the book is written in `web/`.
+
 Density (`docs/history.md` §1.1c-quinquies-bis): the answer first, teaching in a `fold`, content in `tabs`. Number keys switch tabs when the command line is empty.
 
 ## Rules for this layer

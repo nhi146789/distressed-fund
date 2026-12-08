@@ -583,3 +583,30 @@ def test_a_short_hold_with_no_irr_still_shows_its_hpr_and_the_index():
     assert kv["HPR, 21 DAYS"][0] == f"{rec['hpr']:+.1%} HPR"
     assert kv["YOUR HPR, 21 DAYS"][0] == f"{res['hpr']:+.1%}"
     assert kv["FULCRUM"][0], "nothing broke, and the screen says so rather than a blank"
+
+
+# ------------------------------------------------------------------- Gatto companion
+@pytest.mark.parametrize("fn,key", sorted(__import__("web.terminal", fromlist=["STEP_OF"]).STEP_OF.items()))
+@pytest.mark.parametrize("cid", ["CALD", "NRTH"])
+def test_every_step_screen_ends_on_its_read_line(g, fn, key, cid):
+    """The step's own reading and try-this from analysis.steps, not a copy in web/."""
+    from analysis.steps import READING, TRY_THIS
+    from web.terminal import render
+    notes = [b["text"] for b in walk(render(g, fn, cid)["blocks"]) if b["type"] == "note"]
+    reads = [n for n in notes if n.startswith("READ")]
+    assert len(reads) == 1, (fn, cid)
+    assert READING[key] in reads[0]
+    assert ", ".join(TRY_THIS[key]) in reads[0]
+
+
+def test_the_library_indexes_the_book_chapter_by_chapter(g):
+    from analysis.steps import book_index
+    from web.terminal import render
+    (t,) = [b for b in walk(render(g, "EDU", None)["blocks"])
+            if b["type"] == "table" and b["cols"][0]["label"] == "CH"]
+    idx = book_index()
+    assert [r[0][0] for r in t["rows"]] == [f"ch. {r['chapter']}" for r in idx]
+    assert [r[2][0] for r in t["rows"]] == [f"pp. {r['pages']}" for r in idx]
+    for row, r in zip(t["rows"], idx):
+        for u in r["used_by"]:
+            assert u["label"] in row[3][0]
