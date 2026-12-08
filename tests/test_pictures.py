@@ -558,3 +558,28 @@ def test_a_120_day_hold_still_shows_its_irr():
     assert kv["IRR"][0] == f"{rec['irr']:+.1%}"
     assert kv["YOUR IRR"][0] == f"{res['irr']:+.1%}"
     assert not any(k.startswith(("HPR", "YOUR HPR")) for k in kv)
+
+
+def test_a_short_hold_with_no_irr_still_shows_its_hpr_and_the_index():
+    """Found in the browser pass: a 21-day NRTH short lost half its money, so its rate
+    annualises past -99.99% and has no IRR. DBRF printed "HPR, 21 DAYS —" and dropped
+    the index comparison, because both waited on the IRR a short hold does not use."""
+    import web.server as server
+    from analysis.benchmark import case_compare
+    from analysis.portfolio import Book
+    from situations.macro import at_week
+    from web.terminal import render
+    g = server.Game()
+    b = Book()
+    b.macro = at_week(0)
+    assert b.execute("NRTH", "NRTH_UN", "sell", 10, day=100)[0]
+    rec = b.resolve("NRTH", day=121)
+    g.career._book = b
+    g.career.clock.world_day = 130
+    assert rec["irr"] is None and rec["hpr"] is not None
+    res = case_compare(b, "NRTH", g.world.seed)
+    assert res and res["hpr"] == pytest.approx(rec["hpr"])
+    kv = _kv(render(g, "DBRF", "NRTH"))
+    assert kv["HPR, 21 DAYS"][0] == f"{rec['hpr']:+.1%} HPR"
+    assert kv["YOUR HPR, 21 DAYS"][0] == f"{res['hpr']:+.1%}"
+    assert kv["FULCRUM"][0], "nothing broke, and the screen says so rather than a blank"

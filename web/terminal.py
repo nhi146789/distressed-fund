@@ -2173,7 +2173,7 @@ def scr_port(g, s=None):
                           col("P&L $M", "r", 9), col("CARRY", "r", 8), col("IRR", "r", 11),
                           col("MOIC", "r", 7), col("GROUP", "l", 6)], closed),
                    note(_IRR_NOTE)]
-        if any(r.get("irr") is not None and not annualised(r.get("days"))
+        if any(r.get("days") is not None and not annualised(r.get("days"))
                for r in b.closed.values()):
             blocks.append(note(_SHORT_HOLD_NOTE))
     return {"title": "PORT \u00b7 THE BOOK", "sub": f"started at ${START_NAV:,.0f}M",
@@ -2330,7 +2330,7 @@ def _irr_moic(rec):
     history and says so rather than printing a rate solved from half its flows. A hold
     under SHORT_HOLD_DAYS shows its holding-period return, marked HP, not an annual rate."""
     irr, moic = rec.get("irr"), rec.get("moic")
-    if irr is not None and not annualised(rec.get("days")):
+    if rec.get("days") is not None and not annualised(rec.get("days")):
         hpr = rec.get("hpr")
         if hpr is None and moic is not None:
             hpr = moic - 1.0                     # a record closed before `hpr` was kept
@@ -2354,7 +2354,8 @@ def scr_dbrf(g, s):
     legs = [[[l["tranche"][:30], "w"], [f'{l["face"]:+,.1f}', ""],
              [f'{l["entry"]:.2f}', "m"], [f'{l["final"]:.2f}', "a"],
              [f'{l["pnl"]:+,.1f}', "g" if l["pnl"] >= 0 else "r"]] for l in rec["legs"]]
-    fulc = next((t.name for t in s.tranches if t.id == h.fulcrum_id), h.fulcrum_id)
+    fulc = next((t.name for t in s.tranches if t.id == h.fulcrum_id), h.fulcrum_id) \
+        or "none: every claim was paid"
     irr, moic = _irr_moic(rec)
     return {"title": f"{s.id} DBRF \u00b7 {rec['path_label'].upper()}", "sub": s.name,
             "blocks": [
@@ -2369,7 +2370,7 @@ def scr_dbrf(g, s):
             ["IRR" if annualised(rec.get("days")) else f"HPR, {rec.get('days')} DAYS", irr],
             ["MOIC", moic]], cols=3),
         note(_IRR_NOTE),
-    ] + ([note(_SHORT_HOLD_NOTE)] if rec.get("irr") is not None
+    ] + ([note(_SHORT_HOLD_NOTE)] if rec.get("days") is not None
          and not annualised(rec.get("days")) else []) + [
         dbrf_stack(g, s),
     ] + _index_blocks(case_compare(b, s.id, g.world.seed), explain=False) + _duel_blocks(

@@ -136,22 +136,31 @@ def index_flows(flows, lvl) -> list[tuple[int, float]] | None:
 def compare(flows, seed: int = 20270111) -> dict | None:
     """Your IRR, the index's IRR over the same dates, the gap, and the PME.
 
-    None when the flows have no IRR (undated, or no time elapsed).
+    None when there is nothing to compare: undated flows, or no time elapsed. A hold
+    under SHORT_HOLD_DAYS is compared on holding-period returns, so it needs no IRR: a
+    loss of half the money in three weeks annualises past -99.99% and has none.
     """
     lvl = lambda d: level(d, seed)                                  # noqa: E731
     flows = [(int(d), float(a)) for d, a in (flows or [])]
-    irr = case_irr(flows)
-    if irr is None:
+    if not flows:
+        return None
+    days = max(d for d, _ in flows) - min(d for d, _ in flows)
+    if days < 1:
         return None
     pme = ks_pme(flows, lvl)
     idx = index_flows(flows, lvl)
+    irr = case_irr(flows)
     index_irr = case_irr(idx) if idx else None
-    if index_irr is None:
+    hpr = holding_return(flows)
+    index_hpr = holding_return(idx) if idx else None
+    if annualised(days):
+        if irr is None or index_irr is None:
+            return None
+    elif hpr is None or index_hpr is None or pme is None:
         return None
-    days = max(d for d, _ in flows) - min(d for d, _ in flows)
-    hpr, index_hpr = holding_return(flows), holding_return(idx)
-    return {"irr": irr, "index_irr": index_irr, "gap": irr - index_irr, "pme": pme,
-            "days": days, "annualised": annualised(days), "hpr": hpr,
+    return {"irr": irr, "index_irr": index_irr,
+            "gap": (irr - index_irr) if irr is not None and index_irr is not None else None,
+            "pme": pme, "days": days, "annualised": annualised(days), "hpr": hpr,
             "index_hpr": index_hpr,
             "hpr_gap": (hpr - index_hpr) if hpr is not None and index_hpr is not None
             else None}

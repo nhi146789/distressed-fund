@@ -62,8 +62,8 @@ const DOORS = [
   {k: 'E', label: 'The terminal', sub: 'the full terminal',                      go: () => ['SCRN']},
 ];
 
-DESK.open = () => { DESK.on = true; DESK.hover = -1; SND.init(); SND.inside(true); SND.screen(); };
-DESK.close = () => { DESK.on = false; cv.style.cursor = ''; SND.inside(false); SND.close(); };
+DESK.open = () => { DESK.on = true; document.body.classList.add('desk'); DESK.hover = -1; SND.init(); SND.inside(true); SND.screen(); };
+DESK.close = () => { DESK.on = false; document.body.classList.remove('desk'); cv.style.cursor = ''; SND.inside(false); SND.close(); };
 function use(i){
   const d = DOORS[i]; if(!d) return;
   const [fn, id] = d.go();

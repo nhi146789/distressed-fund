@@ -195,6 +195,7 @@
   .t-login .opt.on b{color:#ff9e2c}
   .t-err{color:#ff5b4d;padding:4px 0}
   body.term #hint{display:none}
+  body.desk #hint{display:none}     /* the desk close-up draws its own key strip */
   /* The office's key line. It was #4a5570 on a dark floor and could not be read: now a
      dark pill under it, the words in light ink and each key in the amber accent. */
   #hint{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);width:max-content;
@@ -1079,11 +1080,16 @@ function drawTopBar(){
   px(0,0,W,28,C.panel2); px(0,27,W,1,C.line);
   if(!S) return;
   text('DAY '+S.day, 6, 4, C.gold);
-  text(S.date.toUpperCase(), 6+CW*7, 4, C.mute);
+  // After the day however many digits it has: DAY 130 ran into the date.
+  const dx = 6+CW*(('DAY '+S.day).length+1);
+  text(S.date.toUpperCase(), dx, 4, C.mute);
+  const dateEnd = dx + CW*S.date.length;
 
   // hours as pips: the day is the budget, so show it as one
   // ISO: on a canvas narrower than 480 the pips move left and lose their label
-  const pips = Math.round(S.hours_max), px0 = W >= 480 ? 236 : 188;
+  // ...and never on top of the date, whatever its length (HRS needs four cells before them).
+  const pips = Math.round(S.hours_max),
+        px0 = Math.max(W >= 480 ? 236 : 188, dateEnd + (W >= 480 ? CW*5 : 6));
   if(S.hours >= 0.5 && W >= 480) text('HRS', px0-CW*4, 4, C.dim);
   for(let i=0;S.hours >= 0.5 && i<pips;i++){
     const full = S.hours >= i+1, part = !full && S.hours > i;
@@ -1657,6 +1663,14 @@ function lcFmt(v, unit){
   return a >= 100 ? v.toFixed(0) : v.toFixed(1);
 }
 
+// A line's name and last value, cut to the right margin (`room` px at 10px mono, about
+// 6.1px a character) so a long tranche name ends in an ellipsis, never off the picture.
+function endLabel(name, val, room){
+  const fit = Math.max(4, Math.floor((room - 12) / 6.1)) - val.length - 1;
+  const nm = String(name);
+  return (nm.length > fit ? nm.slice(0, Math.max(1, fit - 1)) + '…' : nm) + ' ' + val;
+}
+
 function lineChartSvg(b){
   const W = 760, H = 230, L = 58, R = 120, T = 14, B = 26;
   const days = b.days || [], n = days.length, ser = b.series || [];
@@ -1704,7 +1718,7 @@ function lineChartSvg(b){
     const dd = s.s.map((v,i) => `${i?'L':'M'}${px(days[i]).toFixed(1)} ${py(v).toFixed(1)}`).join(' ');
     parts.push(`<path class="lc-draw${anim}" pathLength="1" d="${dd}" fill="none" stroke="${col}" `+
       `stroke-width="${first ? 2.2 : 1.4}" stroke-linejoin="round" stroke-linecap="round"/>`);
-    ends.push({y: py(s.s[n-1]), col, text: `${s.label} ${lcFmt(s.s[n-1], b.unit)}`, first});
+    ends.push({y: py(s.s[n-1]), col, text: endLabel(s.label, lcFmt(s.s[n-1], b.unit), R), first});
   });
   for(const m of (b.marks || [])){
     if(m.d < d0 || m.d > d1) continue;
@@ -1816,10 +1830,12 @@ function fulcrumDraw(b, idx, inner){
     if(last && last.rank === c.rank && step.fulcrum === i) last.fulc = true;
   });
   const total = bands.reduce((a, x) => a + x.amount, 0) || 1;
+  const avail = Math.max(0, H - 2*PAD - bands.length * (LME_MINH + 2));
   let y = PAD, parts = [], lineY = null;
   // Drawn senior at the bottom, so value rises through it like a water line.
   [...bands].reverse().forEach(bd => {
-    const h = Math.max(16, (H - 2*PAD) * bd.amount / total);
+    // Each band tall enough for its name and amount; the rest share what is left by face.
+    const h = Math.max(LME_MINH, avail * bd.amount / total);
     const fill = Math.max(0, Math.min(1, bd.pct / 100));
     const fh = h * fill;
     if(bd.fulc) lineY = y + h - fh;          // the line is the top of the fulcrum's fill
@@ -1846,7 +1862,7 @@ function fulcrumDraw(b, idx, inner){
     `<text x="${LAB+BAR+156}" y="${ly+4}" fill="#5aa9ff" font-size="11">VALUE RUNS OUT</text>`);
   // The picture grows with the monitor: --gw is set from the window, so on a big screen
   // the stack and its labels scale up together instead of sitting small in the corner.
-  const svg = `<svg class="gfx" viewBox="0 0 ${W} ${H}" width="100%">`+
+  const svg = `<svg class="gfx" viewBox="0 0 ${W} ${Math.max(H, Math.ceil(y + PAD))}" width="100%">`+
               parts.join('') + `</svg>`;
   return svg;
 }
@@ -2013,7 +2029,7 @@ function chartSvg(b){
       if(!sr.quiet) o.push(`<circle cx="${cx(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="2.4" fill="${col(sr.c)}"/>`);
     });
     o.push(`<path d="${d}" fill="none" stroke="${col(sr.c)}" stroke-width="2" ${sr.dash ? 'stroke-dasharray="6 5"' : ''}/>`);
-    if(last) ends.push({y: Y(last[1]), c: col(sr.c), t: `${sr.label} ${lcFmt(last[1], unit)}`});
+    if(last) ends.push({y: Y(last[1]), c: col(sr.c), t: endLabel(sr.label, lcFmt(last[1], unit), R)});
   });
   for(const r of (b.refs || [])){
     const y = py(r.v).toFixed(1);
@@ -2237,6 +2253,7 @@ function lmeShow(id, i){
   if(typeof SND !== 'undefined') SND.tick();
 }
 
+const LME_MINH = 28;
 function lmeStack(bands, x, w, top, H, scale, side){
   // Senior at the bottom, so value rises through it like a water line.
   const o = [];
@@ -2245,7 +2262,9 @@ function lmeStack(bands, x, w, top, H, scale, side){
   const tagCol = {new:'#5aa9ff', participant:'#2ee07a', excluded:'#ff5b4d', '':'#c9cbd4'};
   const tagTxt = {new:'NEW MONEY', participant:'IN THE GROUP', excluded:'LEFT OUT', '':''};
   bands.forEach(bd => {
-    const h = Math.max(14, bd.amount * scale);
+    // Tall enough for its two lines (name, then amount and recovery), so labels of
+    // neighbouring thin claims never print on each other.
+    const h = Math.max(LME_MINH, bd.amount * scale);
     y -= h;
     const fill = Math.max(0, Math.min(1, bd.pct / 100)), fh = h * fill;
     const col = fill > 0.995 ? '#2ee07a' : (fill > 0 ? '#ffc24d' : '#ff5b4d');
@@ -2268,7 +2287,8 @@ function lmeDraw(b, i){
   const s = b.scenarios[i];
   const W = 860, T = 26, H = 260, BW = 120, BX = 250, AX = 490;
   const sum = bs => bs.reduce((a, x) => a + x.amount, 0);
-  const scale = (H - 4 * 14) / Math.max(sum(s.before), sum(s.after), 1);
+  const nb = Math.max(s.before.length, s.after.length);
+  const scale = Math.max(0, H - nb * LME_MINH) / Math.max(sum(s.before), sum(s.after), 1);
   const bef = lmeStack(s.before, BX, BW, T, H, scale, 'l');
   const aft = lmeStack(s.after, AX, BW, T, H, scale, 'r');
   const o = [bef.svg, aft.svg,
