@@ -53,6 +53,7 @@ teaching note or anything that leans on the framework, pull the chapter:
 
 - Cash and NAV tie through a trade-and-resolve cycle; limits; save/reload.
 - Carry: a longer hold earns more on a long and costs more on a short; accrual is path-independent; dated flows sum to the P&L and IRR solves NPV to zero.
+- A total loss is IRR -100%, and its index comparison pays the index account out whole on the last date (PME+ has no distribution to scale). Its zero proceeds carry the end date, so they are dropped only after the dates are read; before 8 December 2026 DBRF printed a dash and no benchmark on a total loss, and no test had walked one to resolution (`test_selfplay.py`).
 - LME picture: "before" equals `WF` on all 54; value conserved; a holdout never ahead of the group; no trace of the resolution.
 - Covenant picture ties to its table and the breach marker is the first failing date.
 - Benchmark: a flat week returns carry only; the index rebuilt week by week from the path at a non-zero cycle; PME and the index IRR on hand-worked flows; PME above 1 exactly when the IRR gap is positive; open legs valued at the mark; no hidden field read; DBRF and PERF print the figures.

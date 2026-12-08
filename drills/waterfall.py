@@ -79,6 +79,13 @@ def build(s) -> Workbook:
                        "left over is a deficiency claim and ranks with the unsecured.")
     note(ws, last + 6, "The fulcrum is the most senior claim that is not paid in full. It "
                        "is where the equity of the reorganised company goes.")
+    shared = sorted({rk for _n, rk, _a, sec in cl if sec
+                     and sum(1 for _m, r2, _b, s2 in cl if s2 and r2 == rk) > 1})
+    if shared:
+        note(ws, last + 7, f"Secured claims that share rank {shared[0]} are paid in the order "
+                           "listed, the first in full before the next: here the documents "
+                           "put the first one ahead. Unsecured claims of one rank share "
+                           "pari passu.")
     return wb
 
 
@@ -186,10 +193,14 @@ def checks(s) -> list[Check]:
         if neg:
             return False, f"{neg[0]} has a negative recovery"
 
-        # Pari passu: the same rank recovers the same percentage.
+        # Pari passu: unsecured claims of one rank recover the same percentage. Secured
+        # claims that share a rank are paid in the order listed, as `credit.waterfall`
+        # pays them (credit/CLAUDE.md, Known limit): on Tamarind the double dip comes
+        # first, which is that case's lesson, and demanding equal recoveries there failed
+        # the model the engine itself builds.
         by_rank = {}
-        for rk, n, a, p, _s in seen:
-            if a > 0:
+        for rk, n, a, p, sec in seen:
+            if a > 0 and not sec:
                 by_rank.setdefault(rk, []).append((n, p / a))
         for rk, members in by_rank.items():
             if len(members) < 2:

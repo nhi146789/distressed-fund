@@ -71,14 +71,20 @@ def case_irr(flows) -> float | None:
     """The annual rate that sets the NPV of dated flows to zero (Gatto ch. 3, p. 109).
 
     `flows` is [(world_day, amount)]. None when there is no rate to find: no outlay, no
-    return, or no time elapsed between them.
+    return, or no time elapsed between them. A total loss is -100%: the outlay came back
+    as nothing. Its zero proceeds are a flow with no amount but a date, and the date is
+    what says time elapsed, so the span is read before zero amounts are dropped; until it
+    was, a total loss printed a dash and the debrief dropped its benchmark.
     """
-    flows = [(float(d), float(a)) for d, a in flows if abs(a) > 1e-12]
-    if not flows or not any(a < 0 for _, a in flows) or not any(a > 0 for _, a in flows):
+    dated = [(float(d), float(a)) for d, a in flows]
+    flows = [(d, a) for d, a in dated if abs(a) > 1e-12]
+    if not flows or not any(a < 0 for _, a in flows):
         return None
     t0 = min(d for d, _ in flows)
-    if max(d for d, _ in flows) - t0 < 1:
+    if max(d for d, _ in dated) - t0 < 1:
         return None
+    if not any(a > 0 for _, a in flows):
+        return -1.0
 
     def npv(r):
         return sum(a / (1 + r) ** ((d - t0) / 365.0) for d, a in flows)

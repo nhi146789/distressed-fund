@@ -105,20 +105,30 @@ def ks_pme(flows, lvl) -> float | None:
 
     `flows` is [(day, amount)], negative in, positive out; `lvl(day)` the index level.
     """
-    flows = [(int(d), float(a)) for d, a in flows if abs(a) > 1e-12]
+    dated = [(int(d), float(a)) for d, a in flows]
+    flows = [(d, a) for d, a in dated if abs(a) > 1e-12]
     if not flows:
         return None
-    end = lvl(max(d for d, _ in flows))
+    end = lvl(max(d for d, _ in dated))       # a total loss's last date carries no money
     out = sum(a * end / lvl(d) for d, a in flows if a > 0)
     inn = -sum(a * end / lvl(d) for d, a in flows if a < 0)
     return out / inn if inn > 1e-12 else None
 
 
 def index_flows(flows, lvl) -> list[tuple[int, float]] | None:
-    """PME+: your contributions, with distributions scaled so the index account ends at zero."""
+    """PME+: your contributions, with distributions scaled so the index account ends at zero.
+
+    With nothing distributed (a total loss) there is nothing to scale, so the index account
+    is paid out whole on the last date instead: the same money, the same days, in the index.
+    """
     pme = ks_pme(flows, lvl)
-    if not pme:
+    if pme is None:
         return None
+    if pme <= 1e-12:
+        dated = [(int(d), float(a)) for d, a in flows]
+        end = max(d for d, _ in dated)
+        paid = [(d, a) for d, a in dated if a < -1e-12]
+        return paid + [(end, -sum(a * lvl(end) / lvl(d) for d, a in paid))]
     lam = 1.0 / pme
     return [(int(d), a * lam if a > 0 else a) for d, a in flows if abs(a) > 1e-12]
 

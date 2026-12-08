@@ -315,7 +315,10 @@ def _classes(path, tranches, final, flows, group) -> str:
             how = "reinstated"
         else:
             how = " and ".join(_flow(form, a) for form, a in forms)
-        line = (f"The {t.name}, quoted at {_fmt_px(t.mid)} when it reached your screen, finished at "
+        # The anchor, not the screen's price: the screen marks it to the cycle of the day,
+        # so "when it reached your screen" was up to seven points wrong on some names.
+        line = (f"The {t.name}, quoted at {_fmt_px(t.mid)} before the credit cycle moved it, "
+                f"finished at "
                 f"{_fmt_px(f)}: {how}.")
         if group and t.id == group.tranche_id:
             line += (f" Inside the group it was worth {_fmt_px(group.inside)}; outside it, "

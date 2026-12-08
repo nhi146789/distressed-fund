@@ -13,6 +13,7 @@ Full account: `docs/history.md` §1.1b. A new drill is one file following the sa
 - `fin`, `debt`, `wf`, `ltm`, `cov`, `val` unlock `filings`, `model`, `capstruct`, `comps` and charge no hours.
 - A drill may decline a name (`Drill.applies`); `XL` and `ACT` honour `Drill.why_not`. The covenant drill declines defaulted names and non-leverage tests.
 - Cash flow cells are handed over as cash effects (a build is negative).
+- Secured claims that share a rank are paid in the order listed, as `credit.waterfall` pays them; pari passu is checked among unsecured claims of a rank. On Tamarind the grader once demanded pari passu and marked the engine's own answer 85%: no test built a correct waterfall on every name, only on one (`test_selfplay.py` now grades a reference model of every drill on all 54).
 - The waterfall drill's fulcrum answer must identify exactly one claim (full name, two or more whole words, or initials); "none"/"equity" is right only when every claim is paid in full.
 - Workbooks live in `models/<TICKER>/<TICKER>_<drill>.xlsx`; practice workbooks in `data/practice-models/`, never `models/`.
 - The grader needs Excel's cached values; workbooks saved by LibreOffice or Numbers are untested.
