@@ -67,6 +67,26 @@ def pays_cash(s: Situation, t) -> bool:
     return _performing(s, t) and "PIK" not in (t.coupon or "").upper()
 
 
+# Below this many days a return is shown over the holding period, not annualised. The
+# GIPS Standards for Firms (CFA Institute, 2020) do not allow returns for periods of less
+# than a year to be annualised, because compounding a few weeks' move over twelve months
+# describes nothing that happened: a 21-day short printed +248,382% before this existed.
+# A full year would hide most of this game's cases, so the cut-off is one quarter.
+SHORT_HOLD_DAYS = 90
+
+
+def annualised(days) -> bool:
+    """True when a hold is long enough for its return to be stated as an annual rate."""
+    return days is not None and days >= SHORT_HOLD_DAYS
+
+
+def holding_return(flows) -> float | None:
+    """Money out over money in, less one: the return over the hold, not annualised."""
+    inn = -sum(float(a) for _d, a in flows if float(a) < 0)
+    out = sum(float(a) for _d, a in flows if float(a) > 0)
+    return out / inn - 1.0 if inn > 1e-12 else None
+
+
 def case_irr(flows) -> float | None:
     """The annual rate that sets the NPV of dated flows to zero (Gatto ch. 3, p. 109).
 
@@ -486,7 +506,8 @@ class Book:
                "legs": legs, "pnl": pnl, "narrative": h.narrative, "lesson": h.lesson,
                "carry": carry, "invested": invested or None, "days": days,
                "moic": (received / invested) if invested > 1e-12 else None,
-               "irr": case_irr(flows) if flows else None}
+               "irr": case_irr(flows) if flows else None,
+               "hpr": holding_return(flows) if flows else None}
         self.closed[case_id] = rec
         return rec
 

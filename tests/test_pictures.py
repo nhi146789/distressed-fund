@@ -497,3 +497,59 @@ def test_port_sizes_each_position_at_the_mark():
 def test_port_with_no_book_draws_no_pictures(g):
     assert not [c for c in _blocks(g, "PORT", None, "chart")
                 if "BENCHMARK" in c["title"] or "SIZE" in c["title"]]
+
+
+# -------------------------------------------------------------- short holds, not annualised
+def _held(days):
+    """NRTH bought on day 0 and resolved `days` later, in a game at a non-zero cycle."""
+    import web.server as server
+    from analysis.portfolio import Book
+    from situations.macro import at_week
+    game = server.Game()
+    b = Book()
+    b.macro = at_week(0)
+    assert b.execute("NRTH", "NRTH_UN", "buy", 20, day=0)[0]
+    b.macro = at_week(days // 5)
+    rec = b.resolve("NRTH", day=days)
+    game.career._book = b
+    game.career.clock.world_day = days
+    return game, rec
+
+
+def _kv(screen):
+    out = {}
+    for blk in walk(screen["blocks"]):
+        if blk["type"] == "kv":
+            out.update({k: v for k, v in blk["rows"]})
+    return out
+
+
+def test_a_21_day_hold_shows_its_holding_return_not_an_annual_rate():
+    """A 21-day short printed +248,382% once: a few weeks compounded over a year."""
+    from analysis.benchmark import case_compare
+    from web.terminal import render
+    g, rec = _held(21)
+    res = case_compare(g.career.book, "NRTH", g.world.seed)
+    kv = _kv(render(g, "DBRF", "NRTH"))
+    assert "IRR" not in kv and "YOUR IRR" not in kv
+    hp = kv["HOLDING RETURN"][0]
+    assert hp == f"{rec['hpr']:+.1%} HP"
+    assert rec["hpr"] == pytest.approx(rec["moic"] - 1)
+    assert kv["YOUR RETURN, 21 DAYS"][0] == f"{res['hpr']:+.1%}"
+    assert kv["INDEX, SAME DATES"][0] == f"{res['index_hpr']:+.1%}"
+    assert kv["DIFFERENCE"][0] == f"{res['hpr_gap'] * 100:+.1f}pts"
+    assert f"{rec['irr']:+.1%}" not in str(kv), "the annualised figure is still printed"
+    port = render(g, "PORT", None)
+    assert any(f"{rec['hpr']:+.1%} HP" == c[0] for blk in walk(port["blocks"])
+               if blk["type"] == "table" for row in blk["rows"] for c in row)
+
+
+def test_a_120_day_hold_still_shows_its_irr():
+    from analysis.benchmark import case_compare
+    from web.terminal import render
+    g, rec = _held(120)
+    res = case_compare(g.career.book, "NRTH", g.world.seed)
+    kv = _kv(render(g, "DBRF", "NRTH"))
+    assert kv["IRR"][0] == f"{rec['irr']:+.1%}"
+    assert kv["YOUR IRR"][0] == f"{res['irr']:+.1%}"
+    assert "HOLDING RETURN" not in kv

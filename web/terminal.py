@@ -19,7 +19,8 @@ from analysis.metrics import (ForecastAssumptions, addback_bridge, capital_struc
                               market_implied_ev, maturity_ladder)
 from analysis.benchmark import book_compare, case_compare
 from analysis.paths import book_path, case_path, mark_history
-from analysis.portfolio import GROSS_LIMIT, SHORT_LIMIT, SINGLE_NAME_LIMIT, START_NAV
+from analysis.portfolio import (GROSS_LIMIT, SHORT_HOLD_DAYS, SHORT_LIMIT,
+                                SINGLE_NAME_LIMIT, START_NAV, annualised)
 from analysis.scorecard import fulcrum_truth, lme_truth
 from analysis.steps import STEPS
 from career import guided
@@ -2169,9 +2170,13 @@ def scr_port(g, s=None):
     if closed:
         blocks += [rule(), head("CLOSED"),
                    table([col("TKR", "l", 6), col("RESOLUTION", "l", 35),
-                          col("P&L $M", "r", 9), col("CARRY", "r", 8), col("IRR", "r", 8),
+                          col("P&L $M", "r", 9), col("CARRY", "r", 8), col("IRR", "r", 11),
                           col("MOIC", "r", 7), col("GROUP", "l", 6)], closed),
                    note(_IRR_NOTE)]
+        if any(r.get("irr") is not None and not annualised(r.get("days"))
+               for r in b.closed.values()):
+            blocks.append(note("HP marks a return over a hold under "
+                               f"{SHORT_HOLD_DAYS} days, not annualised. " + _SHORT_HOLD_NOTE))
     return {"title": "PORT \u00b7 THE BOOK", "sub": f"started at ${START_NAV:,.0f}M",
             "blocks": blocks}
 
@@ -2253,13 +2258,24 @@ def _index_blocks(res, title="AGAINST THE INDEX", extra=None):
     """Your IRR, the index over the same dates, and the gap, or nothing without dated flows."""
     if not res:
         return []
-    gap = res["gap"]
+    if res.get("annualised", True) or res.get("hpr") is None:
+        mine, idx, gap, label = res["irr"], res["index_irr"], res["gap"], "YOUR IRR"
+        short = []
+    else:
+        mine, idx, gap = res["hpr"], res["index_hpr"], res["hpr_gap"]
+        label = f"YOUR RETURN, {res['days']} DAYS"
+        short = [note(_SHORT_HOLD_NOTE)]
     return [rule(), head(title),
-            kv([["YOUR IRR", [f"{res['irr']:+.1%}", "g" if res["irr"] >= 0 else "r"]],
-                ["INDEX, SAME DATES", [f"{res['index_irr']:+.1%}", "m"]],
+            kv([[label, [f"{mine:+.1%}", "g" if mine >= 0 else "r"]],
+                ["INDEX, SAME DATES", [f"{idx:+.1%}", "m"]],
                 ["DIFFERENCE", [f"{gap * 100:+.1f}pts", "g" if gap >= 0 else "r"]],
                 ["PME", [f"{res['pme']:.2f}", "g" if res["pme"] >= 1 else "r"]]], cols=4),
-            note(_INDEX_NOTE)] + ([note(extra)] if extra else [])
+            note(_INDEX_NOTE)] + short + ([note(extra)] if extra else [])
+
+
+_SHORT_HOLD_NOTE = (f"Held under {SHORT_HOLD_DAYS} days, so these are returns over the hold, "
+                    "not annual rates: the GIPS standards do not annualise a period under a "
+                    "year, and a few weeks compounded over twelve months says nothing true.")
 
 
 def _duel_blocks(p, title, key, marks=None, note_text=""):
@@ -2310,10 +2326,19 @@ def _book_duel(b, today, seed):
 
 def _irr_moic(rec):
     """IRR and MOIC as table cells. A case traded before carry existed has no dated
-    history and says so rather than printing a rate solved from half its flows."""
+    history and says so rather than printing a rate solved from half its flows. A hold
+    under SHORT_HOLD_DAYS shows its holding-period return, marked HP, not an annual rate."""
     irr, moic = rec.get("irr"), rec.get("moic")
-    return ([f"{irr:+.1%}" if irr is not None else "\u2014",
-             ("g" if irr >= 0 else "r") if irr is not None else "m"],
+    if irr is not None and not annualised(rec.get("days")):
+        hpr = rec.get("hpr")
+        if hpr is None and moic is not None:
+            hpr = moic - 1.0                     # a record closed before `hpr` was kept
+        irr_cell = ([f"{hpr:+.1%} HP", "g" if hpr >= 0 else "r"] if hpr is not None
+                    else ["\u2014", "m"])
+    else:
+        irr_cell = [f"{irr:+.1%}" if irr is not None else "\u2014",
+                    ("g" if irr >= 0 else "r") if irr is not None else "m"]
+    return (irr_cell,
             [f"{moic:.2f}x" if moic is not None else "\u2014",
              ("g" if moic >= 1 else "r") if moic is not None else "m"])
 
@@ -2340,9 +2365,11 @@ def scr_dbrf(g, s):
             ["IN THE GROUP", ["yes" if rec.get("joined") else "no", ""]],
             ["CARRY", [f'{rec.get("carry", 0.0):+,.1f}M', "m"]],
             ["DAYS HELD", [str(rec["days"]) if rec.get("days") is not None else "\u2014", ""]],
-            ["IRR", irr],
+            ["IRR" if annualised(rec.get("days")) else "HOLDING RETURN", irr],
             ["MOIC", moic]], cols=3),
         note(_IRR_NOTE),
+    ] + ([note(_SHORT_HOLD_NOTE)] if rec.get("irr") is not None
+         and not annualised(rec.get("days")) else []) + [
         dbrf_stack(g, s),
     ] + _index_blocks(case_compare(b, s.id, g.world.seed)) + _duel_blocks(
         case_path(b, s.id, g.world.seed, g.career.clock.world_day),
@@ -2355,7 +2382,7 @@ def scr_dbrf(g, s):
         table([col("INSTRUMENT", "l", 31), col("FACE $M", "r", 10), col("ENTRY", "r", 8),
                col("FINAL", "r", 8), col("P&L $M", "r", 9)], legs) if legs
         else note("You held nothing. The case resolved without you in it."),
-        *_tape_marked(s),
+        *_tape_marked(g, s),
         rule(), head("WHAT HAPPENED"), text(_para(h.narrative, 5)),
         head("THE LESSON"), text(_para(h.lesson, 3)),
     ] + _verdict_blocks(g, s) + [
@@ -2416,9 +2443,10 @@ def dbrf_stack(g, s):
                  note_text=" ".join(bits))
 
 
-def _tape_marked(s):
-    """After resolution: which items on the tape had nothing behind them."""
-    lone = [n for n in s.news if not n.signal]
+def _tape_marked(g, s):
+    """After resolution: which items on the tape had nothing behind them. Only items
+    already out (`World.news_out`), like every other place the tape is shown."""
+    lone = [n for n in g.world.news_out(s, g.career.clock.world_day) if not n.signal]
     if not lone:
         return []
     return [rule(), head("THE TAPE, MARKED \u00b7 SINGLE-SOURCE CLAIMS"),

@@ -49,7 +49,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from analysis.portfolio import _value, case_irr
+from analysis.portfolio import _value, annualised, case_irr, holding_return
 from situations.library import get_case
 from situations.macro import path as macro_path
 
@@ -148,7 +148,13 @@ def compare(flows, seed: int = 20270111) -> dict | None:
     index_irr = case_irr(idx) if idx else None
     if index_irr is None:
         return None
-    return {"irr": irr, "index_irr": index_irr, "gap": irr - index_irr, "pme": pme}
+    days = max(d for d, _ in flows) - min(d for d, _ in flows)
+    hpr, index_hpr = holding_return(flows), holding_return(idx)
+    return {"irr": irr, "index_irr": index_irr, "gap": irr - index_irr, "pme": pme,
+            "days": days, "annualised": annualised(days), "hpr": hpr,
+            "index_hpr": index_hpr,
+            "hpr_gap": (hpr - index_hpr) if hpr is not None and index_hpr is not None
+            else None}
 
 
 def case_compare(book, case_id: str, seed: int = 20270111) -> dict | None:
