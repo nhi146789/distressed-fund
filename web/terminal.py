@@ -2157,6 +2157,8 @@ def scr_port(g, s=None):
                        "a" if b.gross()/max(nav,1) > GROSS_LIMIT*0.8 else ""]],
             ["SHORT", [f"{b.short_exposure()/max(nav,1):.0%} of NAV", ""]],
             ["OPEN NAMES", [str(len(b.open_cases())), ""]]], cols=3),
+    ] + [x for x in (port_nav_chart(b, c.clock.world_day, g.world.seed),
+                     port_size_chart(g, b)) if x] + [
         rule(), head("POSITIONS"),
     ]
     blocks.append(table([col("TKR", "l", 6), col("INSTRUMENT", "l", 29), col("FACE $M", "r", 10),
@@ -2172,6 +2174,59 @@ def scr_port(g, s=None):
                    note(_IRR_NOTE)]
     return {"title": "PORT \u00b7 THE BOOK", "sub": f"started at ${START_NAV:,.0f}M",
             "blocks": blocks}
+
+
+def port_nav_chart(b, today, seed):
+    """PORT's first picture: NAV on the dated book against the same cash in the index.
+
+    Both lines are `analysis.paths.book_path`, on top of the starting NAV: yours is every
+    dated trade's P&L at the mark, the index's is the same money put into the benchmark
+    (`analysis.benchmark`) on the same days. Nothing is recomputed here."""
+    p = book_path(b, today, seed)
+    if not p or len(p["days"]) < 2:
+        return None
+    days = p["days"]
+    n = len(days)
+    step = max(1, n // 5)
+    # A label every fifth of the way and on the last day, never two touching at the end.
+    xs = [f"day {d}" if (i == n - 1 or (i % step == 0 and n - 1 - i >= step / 2)) else ""
+          for i, d in enumerate(days)]
+    you = [round(START_NAV + v, 2) for v in p["you"]]
+    idx = [round(START_NAV + v, 2) for v in p["index"]]
+    left = p.get("left_out", 0)
+    return chart(xs, [
+        {"label": "YOUR NAV", "kind": "line", "v": you, "c": "k", "quiet": True},
+        {"label": "SAME CASH IN THE INDEX", "kind": "line", "v": idx, "c": "m",
+         "dash": True, "quiet": True},
+    ], unit="$M", fit=True, refs=[{"v": START_NAV, "label": "START", "c": "m"}],
+        title="NAV AGAINST THE BENCHMARK",
+        note_text=("The solid line is the starting NAV plus every dated trade's P&L at the "
+                   "mark; the dashed one puts the same money into the CCC index on the "
+                   "same days. Above the dashed line is what the analysis earned, not the "
+                   "cycle." + (f" {left} case{'s' if left != 1 else ''} traded before "
+                               "positions were dated, so not drawn." if left else "")))
+
+
+def port_size_chart(g, b):
+    """PORT's second picture: each open position's market value at the mark, shorts below
+    the line, green where it is making money and red where it is losing."""
+    xs, vs, cs = [], [], []
+    for (cid, tid), pos in sorted(b.positions.items()):
+        if pos.face == 0:
+            continue
+        sit = g.world.case(cid)
+        bid, ask = b.quote(sit, tid)
+        mid = (bid + ask) / 2
+        per = 1 if tid == "EQUITY" else 100
+        xs.append(f"{cid} {'EQ' if tid == 'EQUITY' else tid.split('_')[-1]}")
+        vs.append(round(pos.face * mid / per, 2))
+        cs.append("g" if pos.face * (mid - pos.avg_price) >= 0 else "r")
+    if not xs:
+        return None
+    return chart(xs, [{"label": "MARKET VALUE", "kind": "bar", "v": vs, "c": cs}],
+                 unit="$M", title="POSITIONS BY SIZE \u00b7 AT THE MARK",
+                 note_text="Each bar is a position's market value at the mark; a short "
+                           "hangs below the line. Green is making money, red is losing.")
 
 
 _IRR_NOTE = ("P&L includes carry: coupons earned on longs, less coupons and borrow paid "

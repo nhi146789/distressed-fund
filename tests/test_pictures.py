@@ -442,3 +442,58 @@ def test_a_note_that_pays_in_kind_shows_no_cash_yield(g):
                 assert row[curr][0] == "PIK", (s.id, t.name)
             else:
                 assert row[curr][0].endswith("%") or row[curr][0] == "flat", (s.id, t.name)
+
+
+# ----------------------------------------------------------------------------- PORT
+def _port_game():
+    """A book with a long and a short open, dated, marked at a non-zero cycle."""
+    import web.server as server
+    from analysis.portfolio import Book
+    from situations.macro import at_week
+    game = server.Game()
+    b = Book()
+    b.macro = at_week(0)
+    assert b.execute("NRTH", "NRTH_UN", "buy", 20, day=0)[0]
+    assert b.execute("CALD", "CALD_TL", "sell", 10, day=60)[0]
+    assert b.execute("NRTH", "NRTH_UN", "sell", 5, day=120)[0]
+    game.career._book = b
+    game.career.clock.world_day = 300
+    b.macro = at_week(60)
+    assert abs(b.macro.cycle) > 0.05
+    return game
+
+
+def test_port_draws_nav_against_the_benchmark_from_the_book_path():
+    from analysis.paths import book_path
+    from analysis.portfolio import START_NAV
+    g = _port_game()
+    (ch,) = [c for c in _blocks(g, "PORT", None, "chart") if "BENCHMARK" in c["title"]]
+    you, idx = ch["series"]
+    p = book_path(g.career.book, 300, g.world.seed)
+    assert you["v"] == pytest.approx([START_NAV + v for v in p["you"]], abs=0.006)
+    assert idx["v"] == pytest.approx([START_NAV + v for v in p["index"]], abs=0.006)
+    assert you["v"] != idx["v"], "the index line is not a copy of yours"
+    assert ch["fit"] and all(s["kind"] == "line" for s in ch["series"])
+
+
+def test_port_sizes_each_position_at_the_mark():
+    g = _port_game()
+    b = g.career.book
+    (ch,) = [c for c in _blocks(g, "PORT", None, "chart") if "SIZE" in c["title"]]
+    (bars,) = ch["series"]
+    want = []
+    for (cid, tid), pos in sorted(b.positions.items()):
+        if pos.face == 0:
+            continue
+        bid, ask = b.quote(get_case(cid), tid)
+        mid = (bid + ask) / 2
+        want.append((pos.face * mid / 100, "g" if pos.face * (mid - pos.avg_price) >= 0 else "r"))
+    assert bars["v"] == pytest.approx([w[0] for w in want], abs=0.006)
+    assert bars["c"] == [w[1] for w in want]
+    assert any(v < 0 for v in bars["v"]), "the short hangs below the line"
+    assert len(ch["x"]) == len(want) == 2
+
+
+def test_port_with_no_book_draws_no_pictures(g):
+    assert not [c for c in _blocks(g, "PORT", None, "chart")
+                if "BENCHMARK" in c["title"] or "SIZE" in c["title"]]
