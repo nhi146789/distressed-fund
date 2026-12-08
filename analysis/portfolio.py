@@ -123,6 +123,10 @@ def case_irr(flows) -> float | None:
     return (lo + hi) / 2
 
 
+# Where a debt mark starts bending toward par as the cycle lifts it (Book.mark).
+PAR_KNEE = 95.0
+
+
 @dataclass
 class Fill:
     case_id: str
@@ -237,6 +241,12 @@ class Book:
         f = self.macro.price_factor(getattr(s, "sector", ""))
         mid, half = (bid + ask) / 2 * f, (ask - bid) / 2
         half *= 1.0 + max(0.0, -self.macro.cycle) * 1.2        # wider when credit is shut
+        if not equity and mid > PAR_KNEE:
+            # Debt rallies toward par, never through it. A hard cap at 100 once quoted a
+            # whole stack level in a good market, a HoldCo PIK with its first lien; bending
+            # the factor smoothly toward par keeps every class in its order.
+            room = 100.0 - PAR_KNEE
+            mid = 100.0 - room / (1.0 + (mid - PAR_KNEE) / room)
         cap = 1e9 if equity else 100.0                          # debt does not trade over par here
         hi = min(cap, max(0.02, mid + half))
         lo = max(0.01, min(hi - 0.01, mid - half))

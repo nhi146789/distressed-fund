@@ -333,6 +333,24 @@ def _legacy_stack_draws(rng) -> None:
 REQUIRED_SPREAD = {2: 0.0450, 3: 0.0450, 4: 0.0800, 5: 0.0950, 6: 0.1250}
 
 
+# Long-run recovery by seniority (S&P LossStats, discounted ultimate; situations/CLAUDE.md,
+# Calibration). Senior secured notes are first lien paper and take the first lien figure;
+# a HoldCo PIK, structurally behind every OpCo creditor, takes the subordinated one.
+RECOVERY_BY_RANK = {1: 83.0, 2: 75.0, 3: 75.0, 4: 52.0, 5: 49.0, 6: 32.0}
+PAR_MID = 99.875           # with the narrowest spread (0.25) the ask is exactly 100
+
+
+def _junior_gap(senior: int, junior: int) -> float:
+    """How far below a senior class a junior one must quote, as a fraction of its price.
+
+    A fifth of the shortfall in long-run recovery between the two ranks, and never less
+    than one and a half per cent: first lien to second lien about six per cent, first lien
+    to a HoldCo PIK about eleven, two classes with near-equal recoveries the floor.
+    """
+    short = 1 - RECOVERY_BY_RANK[junior] / RECOVERY_BY_RANK[senior]
+    return max(0.015, 0.2 * short)
+
+
 def _promised_value(rate: float, pik: bool, years: float, y: float) -> float:
     """Price per 100 of the promised coupons and principal at yield `y`, annual compounding.
 
@@ -638,12 +656,15 @@ def generate(seed: int, index: int, cid: str | None = None) -> Situation:
         px = implied * nearness + performing * (1 - nearness)
         if rank not in noise:
             noise[rank] = float(srng.uniform(0.95, 1.05))
-        px = min(101.0, max(4.0, px * noise[rank]))
-        # A junior class never quotes above a senior one: what it can recover is capped by
-        # what the class ahead of it can.
-        senior_px = [t.mid for t in tranches if t.rank < rank]
-        if senior_px:
-            px = min(px, min(senior_px))
+        # Capped so the ask is at most par: Book.mark holds debt at par once the cycle moves,
+        # and a flat cycle quotes this anchor untouched, so the two agree only if it is.
+        px = min(PAR_MID, max(4.0, px * noise[rank]))
+        # A junior class quotes strictly below every class ahead of it, by a gap that grows
+        # with how far down it sits. Clamping it level once put a HoldCo PIK at its second
+        # lien's price whenever a rank's noise drew higher than the one above it.
+        for t in tranches:
+            if t.rank < rank:
+                px = min(px, t.mid * (1 - _junior_gap(t.rank, rank)))
         spread = max(0.25, min(4.0, (100 - px) * 0.06))
         due = dues[n]
         tranches.append(Tranche(
