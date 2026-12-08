@@ -532,15 +532,20 @@ def test_a_21_day_hold_shows_its_holding_return_not_an_annual_rate():
     res = case_compare(g.career.book, "NRTH", g.world.seed)
     kv = _kv(render(g, "DBRF", "NRTH"))
     assert "IRR" not in kv and "YOUR IRR" not in kv
-    hp = kv["HOLDING RETURN"][0]
-    assert hp == f"{rec['hpr']:+.1%} HP"
+    hp = kv["HPR, 21 DAYS"][0]
+    assert hp == f"{rec['hpr']:+.1%} HPR"
     assert rec["hpr"] == pytest.approx(rec["moic"] - 1)
-    assert kv["YOUR RETURN, 21 DAYS"][0] == f"{res['hpr']:+.1%}"
+    assert kv["YOUR HPR, 21 DAYS"][0] == f"{res['hpr']:+.1%}"
     assert kv["INDEX, SAME DATES"][0] == f"{res['index_hpr']:+.1%}"
     assert kv["DIFFERENCE"][0] == f"{res['hpr_gap'] * 100:+.1f}pts"
     assert f"{rec['irr']:+.1%}" not in str(kv), "the annualised figure is still printed"
+    screen = render(g, "DBRF", "NRTH")
+    notes = [b["text"] for b in walk(screen["blocks"]) if b["type"] == "note"]
+    assert sum(n.startswith("HPR = holding-period return") for n in notes) == 1
     port = render(g, "PORT", None)
-    assert any(f"{rec['hpr']:+.1%} HP" == c[0] for blk in walk(port["blocks"])
+    assert sum(b["text"].startswith("HPR = holding-period return")
+               for b in walk(port["blocks"]) if b["type"] == "note") == 1
+    assert any(f"{rec['hpr']:+.1%} HPR" == c[0] for blk in walk(port["blocks"])
                if blk["type"] == "table" for row in blk["rows"] for c in row)
 
 
@@ -552,4 +557,4 @@ def test_a_120_day_hold_still_shows_its_irr():
     kv = _kv(render(g, "DBRF", "NRTH"))
     assert kv["IRR"][0] == f"{rec['irr']:+.1%}"
     assert kv["YOUR IRR"][0] == f"{res['irr']:+.1%}"
-    assert "HOLDING RETURN" not in kv
+    assert not any(k.startswith(("HPR", "YOUR HPR")) for k in kv)

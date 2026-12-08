@@ -2175,8 +2175,7 @@ def scr_port(g, s=None):
                    note(_IRR_NOTE)]
         if any(r.get("irr") is not None and not annualised(r.get("days"))
                for r in b.closed.values()):
-            blocks.append(note("HP marks a return over a hold under "
-                               f"{SHORT_HOLD_DAYS} days, not annualised. " + _SHORT_HOLD_NOTE))
+            blocks.append(note(_SHORT_HOLD_NOTE))
     return {"title": "PORT \u00b7 THE BOOK", "sub": f"started at ${START_NAV:,.0f}M",
             "blocks": blocks}
 
@@ -2254,8 +2253,9 @@ _BOOK_INDEX_NOTE = ("Every dated trade in the book pooled, with what is still op
                     "cash left idle earns nothing here and costs nothing against the index.")
 
 
-def _index_blocks(res, title="AGAINST THE INDEX", extra=None):
-    """Your IRR, the index over the same dates, and the gap, or nothing without dated flows."""
+def _index_blocks(res, title="AGAINST THE INDEX", extra=None, explain=True):
+    """Your IRR, the index over the same dates, and the gap, or nothing without dated flows.
+    `explain` False where the screen has already spelt out HPR above."""
     if not res:
         return []
     if res.get("annualised", True) or res.get("hpr") is None:
@@ -2263,8 +2263,8 @@ def _index_blocks(res, title="AGAINST THE INDEX", extra=None):
         short = []
     else:
         mine, idx, gap = res["hpr"], res["index_hpr"], res["hpr_gap"]
-        label = f"YOUR RETURN, {res['days']} DAYS"
-        short = [note(_SHORT_HOLD_NOTE)]
+        label = f"YOUR HPR, {res['days']} DAYS"
+        short = [note(_SHORT_HOLD_NOTE)] if explain else []
     return [rule(), head(title),
             kv([[label, [f"{mine:+.1%}", "g" if mine >= 0 else "r"]],
                 ["INDEX, SAME DATES", [f"{idx:+.1%}", "m"]],
@@ -2273,8 +2273,9 @@ def _index_blocks(res, title="AGAINST THE INDEX", extra=None):
             note(_INDEX_NOTE)] + short + ([note(extra)] if extra else [])
 
 
-_SHORT_HOLD_NOTE = (f"Held under {SHORT_HOLD_DAYS} days, so these are returns over the hold, "
-                    "not annual rates: the GIPS standards do not annualise a period under a "
+_SHORT_HOLD_NOTE = ("HPR = holding-period return: the gain over the days held, not "
+                    f"annualised. Any hold under {SHORT_HOLD_DAYS} days shows it in place of "
+                    "an IRR, because the GIPS standards do not annualise a period under a "
                     "year, and a few weeks compounded over twelve months says nothing true.")
 
 
@@ -2333,7 +2334,7 @@ def _irr_moic(rec):
         hpr = rec.get("hpr")
         if hpr is None and moic is not None:
             hpr = moic - 1.0                     # a record closed before `hpr` was kept
-        irr_cell = ([f"{hpr:+.1%} HP", "g" if hpr >= 0 else "r"] if hpr is not None
+        irr_cell = ([f"{hpr:+.1%} HPR", "g" if hpr >= 0 else "r"] if hpr is not None
                     else ["\u2014", "m"])
     else:
         irr_cell = [f"{irr:+.1%}" if irr is not None else "\u2014",
@@ -2365,13 +2366,13 @@ def scr_dbrf(g, s):
             ["IN THE GROUP", ["yes" if rec.get("joined") else "no", ""]],
             ["CARRY", [f'{rec.get("carry", 0.0):+,.1f}M', "m"]],
             ["DAYS HELD", [str(rec["days"]) if rec.get("days") is not None else "\u2014", ""]],
-            ["IRR" if annualised(rec.get("days")) else "HOLDING RETURN", irr],
+            ["IRR" if annualised(rec.get("days")) else f"HPR, {rec.get('days')} DAYS", irr],
             ["MOIC", moic]], cols=3),
         note(_IRR_NOTE),
     ] + ([note(_SHORT_HOLD_NOTE)] if rec.get("irr") is not None
          and not annualised(rec.get("days")) else []) + [
         dbrf_stack(g, s),
-    ] + _index_blocks(case_compare(b, s.id, g.world.seed)) + _duel_blocks(
+    ] + _index_blocks(case_compare(b, s.id, g.world.seed), explain=False) + _duel_blocks(
         case_path(b, s.id, g.world.seed, g.career.clock.world_day),
         "YOUR P&L AGAINST THE SAME MONEY IN THE INDEX, DAY BY DAY", f"dbrf-{s.id}",
         _trail_marks(b, s.id),
