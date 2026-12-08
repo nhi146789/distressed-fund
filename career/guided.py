@@ -2,7 +2,7 @@
 
 The main campaign drops a new analyst into fifty-four names under an eight-hour day, and
 that is the job. It is a poor first contact with the process. This is the on-ramp: a
-separate practice campaign on Calderon Stores alone, in which Michael Gatto says at each
+separate practice campaign on Calderon Stores alone, in which Martin Ferrance says at each
 step what to open, what to look for and what a good answer looks like, and then lets you
 do it.
 
@@ -40,7 +40,7 @@ from career.model import Career
 from career.world import Listing, World
 
 CASE_ID = "CALD"
-MENTOR = "Michael Gatto"
+MENTOR = "Martin Ferrance"
 MENTOR_ROLE = "Managing Director"
 
 
@@ -609,9 +609,9 @@ def strip(c: Career) -> dict:
 
 
 def mentor_look() -> dict:
-    """Gatto's portrait, from the floor's own record of him, so there is one face."""
+    """Ferrance's portrait, from the floor's own record of him, so there is one face."""
     from career.floor import COLLEAGUES
-    p = COLLEAGUES.get("gatto")
+    p = COLLEAGUES.get("ferrance")
     return dict(p.look) if p else {}
 
 

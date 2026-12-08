@@ -174,7 +174,7 @@ class Character:
     street: int = 15          # sell-side relationships, who calls you first
     credibility: int = 20     # with your own investment committee
     hours_per_day: float = 8.0
-    # The first morning: the intro, the interview-to-lift cutscene, Gatto's walk round the
+    # The first morning: the intro, the interview-to-lift cutscene, Ferrance's walk round the
     # floor, and her tour of the terminal, each watched or skipped. Presentation only: they open nothing and close
     # nothing, so they are not among the three stats.
     intro_seen: bool = False

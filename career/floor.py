@@ -66,7 +66,7 @@ COLLEAGUES: dict[str, Colleague] = {c.key: c for c in (
               ("SEEN IT.", "ONE SOURCE?", "CYCLES.."),
               {"skin": "#7a4e30", "hair": "#9aa0ad", "style": "crop", "beard": "#9aa0ad",
                "shirt": "#c08a3f", "mood": "calm"}),
-    Colleague("gatto", "Michael Gatto", "Managing director",
+    Colleague("ferrance", "Martin Ferrance", "Managing director",
               "Dry and exacting. Praise is rare and means something.",
               (),
               ("ON A CALL.",),
@@ -141,14 +141,14 @@ MOODS = {"Wide open": "easy", "Open": "easy", "Normal": "steady",
 
 MOOD_CHATTER = {
     "easy":   {"marcus": ("LUNCH?", "ALL BID."), "hana": ("NEW ISSUE..",),
-               "tom": ("LEAVING AT SIX.",), "ade": ("TOO EASY.",), "gatto": ("ON A CALL.",), "kamensky": ("CAREFUL HERE.",)},
+               "tom": ("LEAVING AT SIX.",), "ade": ("TOO EASY.",), "ferrance": ("ON A CALL.",), "kamensky": ("CAREFUL HERE.",)},
     "steady": {},
     "tense":  {"marcus": ("NO BIDS.", "WIDER.", "PHONES.."), "hana": ("CALL COUNSEL.",),
                "tom": ("RECUTTING..", "UH OH."), "ade": ("HERE WE GO.",),
-               "gatto": ("IN MY OFFICE.",), "kamensky": ("WHAT'S OUR SIZE?",)},
+               "ferrance": ("IN MY OFFICE.",), "kamensky": ("WHAT'S OUR SIZE?",)},
     "panic":  {"marcus": ("NO BIDS.", "SHUT.", "PICK UP.."), "hana": ("WAIVERS..",),
                "tom": ("NOT AGAIN.", "SELLING?"), "ade": ("SEEN WORSE.",),
-               "gatto": ("DOOR'S SHUT.",), "kamensky": ("CASH FIRST.",)},
+               "ferrance": ("DOOR'S SHUT.",), "kamensky": ("CASH FIRST.",)},
 }
 
 
@@ -286,7 +286,7 @@ def beat(c, who: str) -> Beat:
     """Today's conversation with one person. Fixed for the day, so asking twice is the
     same conversation and the answer you pick is judged against what you were shown."""
     return {"marcus": _marcus, "hana": _hana, "tom": _tom, "ade": _ade,
-            "gatto": _gatto, "kamensky": _kamensky, "intern": _intern}[who](c)
+            "ferrance": _ferrance, "kamensky": _kamensky, "intern": _intern}[who](c)
 
 
 def present(c, who: str) -> bool:
@@ -419,7 +419,7 @@ def _tom(c) -> Beat:
             Choice("Same. Want to compare templates later?", +1,
                    ("Yes. Please. I think mine has a circular reference I can't find.",)),
             Choice("Pick a name and start. The template will follow.", +1,
-                   ("You sound like Gatto.", "That's probably a compliment.")),
+                   ("You sound like Ferrance.", "That's probably a compliment.")),
             Choice("It's just you.", 0, ("Great. Thanks.",)),
         ))
     else:
@@ -431,7 +431,7 @@ def _tom(c) -> Beat:
                ("Working capital, probably. I'll know once I've rebuilt it.",
                 "Fourth time lucky.")),
         Choice("Want to split the work on it?", +1,
-               ("Gatto would have both our heads. Committee wants your view, not ours.",
+               ("Ferrance would have both our heads. Committee wants your view, not ours.",
                 "Coffee later, though. I need to complain to someone.")),
         Choice("Rough.", 0,
                ("Tell me about it.",)),
@@ -465,7 +465,7 @@ def _ade(c) -> Beat:
     ))
 
 
-def _gatto(c) -> Beat:
+def _ferrance(c) -> Beat:
     covered = len(c.covered)
     memos = sum(1 for k in c.covered if c.knowledge.has(k, "memo"))
     waiting = sum(1 for m in c.inbox if m.parked)
@@ -487,7 +487,7 @@ def _gatto(c) -> Beat:
         second = "The market's shut. Nothing refinances. This is when the work pays."
     elif mood(c) == "easy":
         second = "Everything's bid. Be careful what you buy in a market like this."
-    return Beat("gatto", (first, second), (
+    return Beat("ferrance", (first, second), (
         Choice("Which names should I prioritise?", 0,
                ("That's the job.", "If I chose for you, I'd need a different analyst.")),
         Choice("Any advice?", 0,

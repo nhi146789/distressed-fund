@@ -92,8 +92,8 @@ NPCS = [
 # The corner office, and the person in it. You do not interact with him yet; he is here
 # because a floor without somebody who outranks everyone on it reads as a co-working
 # space, and because the committee he chairs is already a door on this floor.
-BOSS = {"key": "gatto", "x": 412, "y": 182, "shirt": "#23242b", "hair": "#2a1f19", "skin": "#d6a384",
-        "beard": "#54504c", "plate": "M. GATTO",
+BOSS = {"key": "ferrance", "x": 412, "y": 182, "shirt": "#23242b", "hair": "#2a1f19", "skin": "#d6a384",
+        "beard": "#54504c", "plate": "M. FERRANCE",
         "name": guided.MENTOR, "role": guided.MENTOR_ROLE}
 
 # The other corner office: the co-head. He talks like everyone else on the floor

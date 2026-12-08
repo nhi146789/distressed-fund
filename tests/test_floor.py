@@ -86,7 +86,7 @@ def test_rapport_moves_with_the_answer_is_clamped_and_survives_a_save():
 
 
 def test_the_mds_have_no_rapport_and_talking_to_them_moves_nothing():
-    for who in ("gatto", "kamensky"):
+    for who in ("ferrance", "kamensky"):
         c = Career()
         before = dict(floor.state(c)["rapport"])
         assert talk(c, who, 0).ok
@@ -243,3 +243,19 @@ def test_the_server_hears_then_answers_through_the_action_layer():
     assert ({n["key"] for n in st["npcs"]} | {st["boss"]["key"], st["cohead"]["key"]} | {st["intern"]["key"]}
             == set(floor.COLLEAGUES))
     assert g.conversation("nobody").get("error")
+
+
+def test_no_character_is_the_author_of_the_book_the_game_cites():
+    """Every person in the game is invented (principle 4). The handbook's author is cited as a
+    book, never cast as a character: not a colleague, the MD, a speaker or a nameplate."""
+    from career import guided
+    from web import server
+    author = ("gatto",)
+    people = [(k.key, k.name, k.role) for k in floor.COLLEAGUES.values()]
+    people += [(guided.MENTOR, guided.MENTOR_ROLE)]
+    people += [tuple(str(v) for v in d.values()) for d in (server.BOSS, server.COHEAD)]
+    said = " ".join(" ".join(p) for p in people).lower()
+    assert not any(a in said for a in author), people
+    js = open("web/index.html").read() + open("web/iso.js").read()
+    for quoted in re.findall(r"""['"]([^'"]*Gatto[^'"]*)['"]""", js):
+        assert "Handbook" in quoted or "handbook" in quoted, quoted

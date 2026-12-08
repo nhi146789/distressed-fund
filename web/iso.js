@@ -7,7 +7,7 @@
    wall of windows with violet shade wherever the sun does not reach.
 
    The rooms: the investment committee room, the analyst bank (dual screens), two
-   portfolio manager offices (Gatto in one), the research area with the shelves, the
+   portfolio manager offices (Ferrance in one), the research area with the shelves, the
    files and a shared table, the restricted group room, the lounge with sofas and coffee
    machines, and reception with the fund's name by the lifts. Unnamed staff fill the
    rooms as scenery; nobody new can be talked to, so the game is unchanged.
@@ -159,7 +159,7 @@ function textOnY(g, str, x, y, z, size, col, bold){
    Every rectangle is [x0, y0, x1, y1] in tiles. */
 const ROOM = {
   ic:     [0, 0, 5, 5],          // investment committee
-  pmA:    [13.2, 0, 16.6, 4.4],  // Gatto
+  pmA:    [13.2, 0, 16.6, 4.4],  // Ferrance
   pmB:    [16.6, 0, 20, 4.4],
   group:  [10.4, 7.4, 13.6, 11], // restricted: the ad hoc group's room
   lounge: [0, 5, 5.2, 11],
@@ -193,7 +193,7 @@ const SPOT = {
 const SEAT = {
   marcus: [6.68, 1.95, 'n'], hana: [8.58, 1.95, 'n'],
   tom:    [8.58, 4.45, 'n'], ade:  [10.48, 4.45, 'n'],
-  gatto:  [15.0, 0.75, 's'], kamensky: [18.4, 0.75, 's'],
+  ferrance: [15.0, 0.75, 's'], kamensky: [18.4, 0.75, 's'],
   intern: [5.42, 3.3, 's'],
 };
 const BANK = {xs: [5.8, 7.7, 9.6], w: 1.75, rows: [[0.4, 1.1], [2.9, 1.1]]};
@@ -657,7 +657,7 @@ function scenery(){
   for(const x of [2.0, 2.7, 3.4]) push(chair(x, 3.45, 'n', CORAL));
   push(plant(0.55, 4.45, 18), plant(4.45, 0.55, 16));
 
-  // Gatto's office and the other PM's
+  // Ferrance's office and the other PM's
   push(desk(14.0, 1.2, 2.0, 0.75, '#5a4a6a', 's'), chair(15.0, 0.75, 's', '#3f3a52'));
   push(chair(14.3, 2.6, 'n', CORAL));
   push(item(13.6 + 0.3, [[13.4, 0.15, 0.6, 1.6, 0, 26]], g => {
@@ -885,7 +885,7 @@ function pendants(g, phase){
 const tileDist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 function seatOf(n){
   if(SEAT[n.key]) return SEAT[n.key];
-  return S.boss && n.key === S.boss.key ? SEAT.gatto : null;
+  return S.boss && n.key === S.boss.key ? SEAT.ferrance : null;
 }
 /* Write each person's and station's place back as a front-view position, so the
    sound's left-right pan and anything else that reads n.x still agrees. */
@@ -919,7 +919,7 @@ window.isoBlocked = function(fx, fy){
 };
 
 /* ------------------------------------------------------------------ TOUR
-   Michael Gatto's walk round the floor, once per campaign, straight after the intro.
+   Martin Ferrance's walk round the floor, once per campaign, straight after the intro.
    He gets up from his office, meets you off the lift, and walks you past every station,
    saying what each one is for; you follow his trail. ENTER moves on, S skips. While he
    walks he is drawn standing here and left out of STATIC; at the end he goes back to
@@ -990,7 +990,7 @@ const TOUR = window.TOUR = {
       <div class="tw">${boss}</div><p>${line.replace(/\s+/g, ' ')}</p>
       <div class="tf"><b>ENTER</b> ${this.i + 1 < n ? 'WALK ON' : 'DONE'} &nbsp;·&nbsp; <b>S</b> SKIP THE TOUR</div>`;
     this.box.className = 'on';
-    if(SND.ctx && SND.on) SND.phrase('gatto', 0, SND.ctx.currentTime + 0.1);
+    if(SND.ctx && SND.on) SND.phrase('ferrance', 0, SND.ctx.currentTime + 0.1);
   },
   hide(){ if(this.box) this.box.className = ''; },
 
@@ -1052,7 +1052,7 @@ const TOUR = window.TOUR = {
 /* ----------------------------------------------------------------- SCENE
    The opening cutscene, once per campaign, between the title card and TOUR. First a
    short film seen through your eyes (#film in index.html, drawn here on a 256 by 144
-   canvas scaled up square-pixelled, letterboxed, subtitled): Gatto across the committee
+   canvas scaled up square-pixelled, letterboxed, subtitled): Ferrance across the committee
    table, backlit by the morning window behind him, talking, then standing and reaching over to shake your
    hand. Then the lift up to 31 (#lift), and the floor seen whole before the camera
    closes in on you at the lifts. You have no control; ENTER moves on a line, S skips the
@@ -1120,7 +1120,7 @@ const SCENE = window.SCENE = {
       if(!this.on || !this.typing) return;
       const ch = text[n++]; out.textContent = text.slice(0, n);
       if(n >= text.length){ this.typing = false; return; }
-      if(/[a-z0-9]/i.test(ch) && n % 2) SND.blip('gatto');
+      if(/[a-z0-9]/i.test(ch) && n % 2) SND.blip('ferrance');
       this.typer = setTimeout(type, /[.,:;?]/.test(ch) ? 200 : 34);
     };
     this.typeAll = () => { this.typing = false; clearTimeout(this.typer); out.textContent = text; };
@@ -1194,7 +1194,7 @@ const SCENE = window.SCENE = {
     g.fillStyle = glow; g.fillRect(cx - 100, by - 70, 200, 200);
     // his outline: drawn first in the rim colour, nudged up and out, so the window light edges him
     const L = Object.assign({skin: '#d6a384', hair: '#2a1f19', shirt: '#23242b'},
-                            (S.floor && S.floor.gatto && S.floor.gatto.look) || {});
+                            (S.floor && S.floor.ferrance && S.floor.ferrance.look) || {});
     const rim = '#ffd9a0';
     const shape = (col, dx, dy) => {
       g.fillStyle = col; g.beginPath();
@@ -1414,7 +1414,7 @@ let KEY = '', BASE = null, GLOW = null, ITEMS = null, STATIC = null, PLATES = []
 function build(){
   STATIC = scenery();
   for(const n of S.npcs){ const st = SEAT[n.key]; if(st) STATIC.push(seated(st[0], st[1], st[2], n)); }
-  if(S.boss && !TOUR.on) STATIC.push(seated(SEAT.gatto[0], SEAT.gatto[1], 's', S.boss));   // TOUR: up and walking
+  if(S.boss && !TOUR.on) STATIC.push(seated(SEAT.ferrance[0], SEAT.ferrance[1], 's', S.boss));   // TOUR: up and walking
   if(S.cohead) STATIC.push(seated(SEAT.kamensky[0], SEAT.kamensky[1], 's', S.cohead));
   SOLIDS = [];
   for(const it of STATIC){

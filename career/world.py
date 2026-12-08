@@ -358,7 +358,7 @@ class World:
                "record, so the first few situations you will be watching from outside. And "
                "nothing moves while you are away from the desk: the world's news accrues, but "
                "no decision gets taken without you.\n\n"
-               "First time on a credit desk? Type PRACTICE. Michael Gatto will walk you "
+               "First time on a credit desk? Type PRACTICE. Martin Ferrance will walk you "
                "through one name, Calderon Stores, a step at a time, on a separate save. "
                "Your campaign waits here exactly as it is.")
         for l in self.live(0):

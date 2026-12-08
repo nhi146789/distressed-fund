@@ -288,7 +288,7 @@
     .neg-room.dim.still::after{animation:none;opacity:.62}
   .neg-room.dim::after{opacity:.62}
   }
-  /* COACH: Gatto in the corner during the guided case, handing over one thing at a time. */
+  /* COACH: Ferrance in the corner during the guided case, handing over one thing at a time. */
   #coach{position:fixed;right:16px;bottom:86px;z-index:52;display:none;
          width:min(25em,calc(100vw - 32px));background:rgba(8,10,16,.96);
          border:1px solid #4a3410;border-top:2px solid #ff9e2c;
@@ -327,7 +327,7 @@
          animation:coachping 1.2s ease-in-out infinite}
   @keyframes coachping{50%{outline-color:transparent}}
   @media (prefers-reduced-motion: reduce){ #coach{transition:none} #coach.min.news canvas{animation:none} }
-  /* TOUR: Gatto's line at each stop on the walk round the floor (iso.js), and TTOUR, his
+  /* TOUR: Ferrance's line at each stop on the walk round the floor (iso.js), and TTOUR, his
      tour of the terminal: the same box, pointed at the part he is talking about. */
   #tour,#ttour{position:fixed;left:50%;bottom:8%;transform:translateX(-50%);z-index:55;
          width:min(38em,86vw);background:rgba(8,10,16,.94);border:1px solid #4a3410;
@@ -1404,7 +1404,7 @@ function openBoard(){
 addEventListener('keydown', async (e) => {
   if(TE.open) return;
   if(window.SCENE && SCENE.on){ SCENE.key(e); return; } // SCENE: the opening cutscene
-  if(window.TOUR && TOUR.on){ TOUR.key(e); return; }   // TOUR: Gatto is walking you round
+  if(window.TOUR && TOUR.on){ TOUR.key(e); return; }   // TOUR: Ferrance is walking you round
   if(window.DESK && DESK.on && !dialog && DESK.key(e)) return;   // DESK demo
   const k = e.key.toLowerCase();
   if(k==='tab'){ e.preventDefault(); dialog && dialog.mode==='board' ? dialog=null : openBoard(); return; }
@@ -1541,7 +1541,7 @@ function renderBlocks(blocks){
     if(b.type==='head') out.push(`<div class="t-head">${esc(b.text)}</div>`);
     else if(b.type==='rule') out.push('<div class="t-rule"></div>');
     else if(b.type==='note') out.push(`<div class="t-note">${esc(b.text)}</div>`);
-    // The guide strip is Gatto's, and he says it from the corner (COACH), not the page.
+    // The guide strip is Ferrance's, and he says it from the corner (COACH), not the page.
     else if(b.type==='guide') COACH.feed(b);
     else if(b.type==='text')
       out.push('<div class="t-text">'+b.lines.map(l=>`<p>${esc(l)}</p>`).join('')+'</div>');
@@ -2725,7 +2725,7 @@ async function termGo(fn, id){
   TE.data = await (await jfetch('/api/term?'+q)).json();
   // A new screen starts with no message. Every command sets its reply after termGo
   // returns; left in place, the last reply was painted again on the next screen opened.
-  // Gatto's word on a finished step is said from the corner now (COACH), not up here.
+  // Ferrance's word on a finished step is said from the corner now (COACH), not up here.
   TE.msg = '';
   if(!TE.data.error){
     TE.fn = TE.data.fn; TE.tickers = TE.data.tickers || [];
@@ -2975,7 +2975,7 @@ function termLogin(){
       <label>DESK</label><input value="DISTRESSED / SPECIAL SITUATIONS" disabled>
       <label>START WITH</label>
       <button class="opt on" data-start="guided"><b>THE GUIDED CASE</b> · recommended the first time
-        <span>One name, Calderon Stores. Michael Gatto walks you through each of the seven steps
+        <span>One name, Calderon Stores. Martin Ferrance walks you through each of the seven steps
         and tells you what the committee thinks of each call as you make it. A separate save.</span></button>
       <button class="opt" data-start="desk"><b>THE DESK</b>
         <span>Fifty names, eight hours a day, and nobody says which step comes next.
@@ -3007,7 +3007,7 @@ function termLogin(){
     TTOUR.soon = !!tour;          // the terminal tour first; his lesson on the screen after it
     if(S && S.practice){
       await termGo('GUIDE', 'CALD');
-      TE.msg = 'Practice. One name, with Michael Gatto walking you through it. PRACTICE EXIT takes you to the desk.';
+      TE.msg = 'Practice. One name, with Martin Ferrance walking you through it. PRACTICE EXIT takes you to the desk.';
       termPaint();
     } else await termGo('SCRN');
     if(tour) TTOUR.start();
@@ -3732,7 +3732,7 @@ function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
 addEventListener('resize', fit);
 
 /* ------------------------------------------------------------------ COACH
-   The guided case, handed over a piece at a time. In practice Gatto sits in the corner of
+   The guided case, handed over a piece at a time. In practice Ferrance sits in the corner of
    the screen, office or terminal, and says one thing: the next thing to do. When it is
    done he pops up with the one after; when a whole step is done he says so first and
    then hands over the next step with its brief. Nothing past the current step is in the
@@ -3803,7 +3803,7 @@ const COACH = {
     this.render();
     const words = ((this.beat.brief || '') + ' ' + (this.beat.text || '')).split(/\s+/).length;
     this.talkUntil = performance.now() + Math.min(3200, 260 * Math.min(words, 12));
-    if(SND.ctx && SND.on && !this.min) SND.phrase('gatto', 0.6, SND.ctx.currentTime + 0.05);
+    if(SND.ctx && SND.on && !this.min) SND.phrase('ferrance', 0.6, SND.ctx.currentTime + 0.05);
     // A finished step is said, then the next one is handed over: on a click, or by itself
     // after a few seconds, so it never has to be dismissed before you can carry on.
     if(this.queue.length) this.timer = setTimeout(() => this.next(true), 6500);
@@ -3811,7 +3811,7 @@ const COACH = {
 
   render(){
     const b = this.beat, g = b.g, el = this.el;
-    const who = (g.who || 'Michael Gatto').toUpperCase();
+    const who = (g.who || 'Martin Ferrance').toUpperCase();
     const where = /^STEP /.test(g.step || '') ? `${esc(g.step)} \u00b7 ${g.n} OF ${g.of}`
                                              : `${g.n} OF ${g.of}`;
     const label = b.kind === 'done' ? `${where} \u00b7 DONE`
@@ -3868,7 +3868,7 @@ COACH.init();
 
 /* ------------------------------------------------------------------ LESSON
    In practice the player is a blank page. The first time a screen opens, it opens empty
-   but for its first section, and Gatto builds it in front of you: each section appears
+   but for its first section, and Ferrance builds it in front of you: each section appears
    as he says what it is and how to read it, outlined while he talks, with the rest
    still to come. His last word is the work this step wants done on it. After that the
    screen opens whole (the server remembers, guided.note_toured). The words and where
@@ -3914,7 +3914,7 @@ const LESSON = {
     this.el = this.el || document.getElementById('lesson');
     const low = this.hi && this.hi.getBoundingClientRect().top > innerHeight * 0.45;
     this.el.style.top = low ? '10%' : ''; this.el.style.bottom = low ? 'auto' : '';
-    const who = (g.who || 'Michael Gatto').toUpperCase();
+    const who = (g.who || 'Martin Ferrance').toUpperCase();
     const kick = last ? 'NOW, THE WORK' : esc(L.title);
     const body = last
       ? `${esc(g.line || '')}${g.next ? ` <b>${esc(g.next)}</b>` : ''}`
@@ -3927,7 +3927,7 @@ const LESSON = {
     this.cv = this.el.querySelector('canvas');
     face(0, 0, 1, g.look || {}, false, false, this.cv.getContext('2d'));
     const key = this.fn + ':' + this.i;              // repaints do not repeat him
-    if(key !== this.said){ this.said = key; if(SND.ctx && SND.on) SND.phrase('gatto', 0, SND.ctx.currentTime + 0.05); }
+    if(key !== this.said){ this.said = key; if(SND.ctx && SND.on) SND.phrase('ferrance', 0, SND.ctx.currentTime + 0.05); }
     $inp.blur();
   },
 
@@ -3969,7 +3969,7 @@ addEventListener('mousedown', (e) => {
 }, true);
 
 /* ------------------------------------------------------------------ TTOUR
-   The first time you sit down, Gatto goes through the terminal with you: each part he
+   The first time you sit down, Ferrance goes through the terminal with you: each part he
    names is outlined, and the rest of the screen dims. Once per campaign (terminal_seen,
    through /api/intro); marked as it starts, and before the logon when there is one,
    since a guided start opens practice and practice never writes the real save. It ends
@@ -4028,11 +4028,11 @@ const TTOUR = {
     const low = el && el.getBoundingClientRect().top > innerHeight * 0.5;
     this.el.style.top = low ? '14%' : ''; this.el.style.bottom = low ? 'auto' : '';
     this.el.innerHTML = `<div class="tk">${kick}<em>${this.i + 1} / ${n}</em></div>
-      <div class="tw">${((S && S.boss && S.boss.name) || 'Michael Gatto').toUpperCase()}</div>
+      <div class="tw">${((S && S.boss && S.boss.name) || 'Martin Ferrance').toUpperCase()}</div>
       <p>${text.replace(/\s+/g, ' ')}</p>
       <div class="tf"><b>ENTER</b> ${last ? 'START' : 'NEXT'}${last ? '' : ' &nbsp;·&nbsp; <b>S</b> SKIP'}</div>`;
     this.el.className = 'on';
-    if(SND.ctx && SND.on) SND.phrase('gatto', 0, SND.ctx.currentTime + 0.1);
+    if(SND.ctx && SND.on) SND.phrase('ferrance', 0, SND.ctx.currentTime + 0.1);
   },
 
   end(){
@@ -4056,7 +4056,7 @@ addEventListener('mousedown', (e) => {
 }, true);
 
 /* ------------------------------------------------------------------ INTRO
-   The first morning: a title, the fund, and Michael Gatto telling you what the job is,
+   The first morning: a title, the fund, and Martin Ferrance telling you what the job is,
    ending at your desk's logon (where the guided case is already the default start).
    It plays once per campaign; the save remembers it through /api/intro, which goes to
    career.actions.watch_intro. Later launches go straight to the floor; INTRO at the
@@ -4068,7 +4068,7 @@ const INTRO = {
   el: null,
 
   build(full){
-    const boss = (S && S.boss && S.boss.name) || 'Michael Gatto';
+    const boss = (S && S.boss && S.boss.name) || 'Martin Ferrance';
     const role = (S && S.boss && S.boss.role) || 'Managing Director';
     const day = (S && S.hours_max) || 8, cost = (S && S.cover_hours) || 0;
     const tape = (S && S.ticker && S.ticker.length) ? S.ticker.join('   ·   ') : '';
@@ -4130,7 +4130,7 @@ const INTRO = {
       + pips + `<div class="foot">${foot}</div>`;
     const c = this.el.querySelector('.card');
     requestAnimationFrame(() => requestAnimationFrame(() => c.classList.add('vis')));
-    if(card.voice && SND.ctx && SND.on) SND.phrase('gatto', 0, SND.ctx.currentTime + 0.4);
+    if(card.voice && SND.ctx && SND.on) SND.phrase('ferrance', 0, SND.ctx.currentTime + 0.4);
     clearTimeout(this.timer);
     if(card.hold) return;
     // Long enough to read twice at an easy pace, then it moves on by itself.

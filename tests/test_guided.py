@@ -638,7 +638,7 @@ def test_guide_puts_the_committee_first_and_one_question_at_a_time():
 
 # ------------------------------------------------------------------ one step at a time
 def test_the_corner_card_and_guide_never_show_a_step_before_it_is_reached():
-    """Gatto hands over the guided case a step at a time: neither the strip the corner
+    """Ferrance hands over the guided case a step at a time: neither the strip the corner
     card reads nor the GUIDE screen names a step the player has not reached yet."""
     from web.terminal import render
     g = _game()
@@ -674,7 +674,7 @@ def test_the_strip_carries_what_the_corner_card_needs():
         assert k in s, k
     assert s["n"] == 1 and s["of"] == len(guided.SCRIPT) and s["prev"] == ""
     from career.floor import COLLEAGUES
-    assert s["look"] == COLLEAGUES["gatto"].look, "the portrait is not Gatto's"
+    assert s["look"] == COLLEAGUES["ferrance"].look, "the portrait is not Ferrance's"
     g.act(guided.CASE_ID, "screen"); g.view("DES", guided.CASE_ID)
     s2 = guided.strip(g.career)
     assert s2["n"] == 2 and s2["prev"] == guided.SCRIPT[0].done
