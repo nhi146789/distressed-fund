@@ -89,11 +89,17 @@ NPCS = [
      "skin": "#7a4e30", "name": "Ade", "role": "research"},
 ]
 
-# The corner office, and the person in it. You do not interact with her yet; she is here
+# The corner office, and the person in it. You do not interact with him yet; he is here
 # because a floor without somebody who outranks everyone on it reads as a co-working
-# space, and because the committee she chairs is already a door on this floor.
-BOSS = {"key": "elena", "x": 412, "y": 182, "shirt": "#1f2f52", "hair": "#2b2118", "skin": "#d9b08c",
+# space, and because the committee he chairs is already a door on this floor.
+BOSS = {"key": "gatto", "x": 412, "y": 182, "shirt": "#23242b", "hair": "#2a1f19", "skin": "#d6a384",
+        "beard": "#54504c", "plate": "M. GATTO",
         "name": guided.MENTOR, "role": guided.MENTOR_ROLE}
+
+# The other corner office: the co-head. He talks like everyone else on the floor
+# (career.floor), and like the MD has no rapport to win.
+COHEAD = {"key": "kamensky", "x": 452, "y": 182, "shirt": "#27324a", "hair": "#b4977a", "skin": "#ecc3a4",
+          "bald": True, "plate": "KAMENSKY", "name": "Kamensky", "role": "co-head"}
 
 
 # The intern perches on the corner of your desk in the two intern seasons. No desk of
@@ -281,7 +287,7 @@ class Game:
         return out
 
     def toured(self, fn: str) -> dict:
-        """In practice, she has been through this screen with you: it opens whole from now."""
+        """In practice, he has been through this screen with you: it opens whole from now."""
         if self.practice and guided.note_toured(self.career, fn):
             self.career.save()
         return {"ok": True}
@@ -328,7 +334,7 @@ class Game:
             "desk_day": c.clock.desk_day, "decision": self._decision_badge(),
             "caught_up": self.caught_up, "screen": screen, "current": self.current,
             "market": self._market(),
-            "ticker": self.ticker(), "stations": STATIONS, "npcs": NPCS, "boss": BOSS,
+            "ticker": self.ticker(), "stations": STATIONS, "npcs": NPCS, "boss": BOSS, "cohead": COHEAD,
             "floor": floor.view(c), "room": floor.room(c),
             "intern": INTERN if floor.present(c, "intern") else None,
             "practice": self.practice,

@@ -288,7 +288,7 @@
     .neg-room.dim.still::after{animation:none;opacity:.62}
   .neg-room.dim::after{opacity:.62}
   }
-  /* COACH: Elena in the corner during the guided case, handing over one thing at a time. */
+  /* COACH: Gatto in the corner during the guided case, handing over one thing at a time. */
   #coach{position:fixed;right:16px;bottom:86px;z-index:52;display:none;
          width:min(25em,calc(100vw - 32px));background:rgba(8,10,16,.96);
          border:1px solid #4a3410;border-top:2px solid #ff9e2c;
@@ -319,7 +319,7 @@
   #coach .pips i{width:7px;height:7px;background:#2a2418;display:block}
   #coach .pips i.d{background:#2ee07a}
   #coach .pips i.n{background:#ff9e2c}
-  /* Minimised: the portrait alone, and a dot when she has something new to say. */
+  /* Minimised: the portrait alone, and a dot when he has something new to say. */
   #coach.min{width:auto;border-top-width:1px}
   #coach.min .cw{padding:.45em}
   #coach.min .cw > div,#coach.min .cb,#coach.min .cf{display:none}
@@ -327,8 +327,8 @@
          animation:coachping 1.2s ease-in-out infinite}
   @keyframes coachping{50%{outline-color:transparent}}
   @media (prefers-reduced-motion: reduce){ #coach{transition:none} #coach.min.news canvas{animation:none} }
-  /* TOUR: Elena's line at each stop on the walk round the floor (iso.js), and TTOUR, her
-     tour of the terminal: the same box, pointed at the part she is talking about. */
+  /* TOUR: Gatto's line at each stop on the walk round the floor (iso.js), and TTOUR, his
+     tour of the terminal: the same box, pointed at the part he is talking about. */
   #tour,#ttour{position:fixed;left:50%;bottom:8%;transform:translateX(-50%);z-index:55;
          width:min(38em,86vw);background:rgba(8,10,16,.94);border:1px solid #4a3410;
          border-top:2px solid #ff9e2c;padding:1em 1.3em .9em;display:none;
@@ -360,7 +360,7 @@
   .t-sec.t-hide{display:none}
   .t-sec.t-new{animation:secin .45s ease-out}
   @keyframes secin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-  /* The function key her next instruction names. */
+  /* The function key his next instruction names. */
   .t-fk button.pt{color:#ff9e2c;animation:fkpt 1.4s ease-in-out infinite}
   @keyframes fkpt{50%{background:#2a2110}}
   @media (prefers-reduced-motion: reduce){ .t-sec.t-new,.t-fk button.pt{animation:none} }
@@ -858,8 +858,8 @@ function deskPod(x, y, shirt, hair, now, key, w, skin){
   px(x - 2, dy + 4, 8, 5, '#c9cedd'); px(x - 1, dy + 6, 6, 1, '#8d93a6');
 }
 
-/* The managing director, at her own desk in the corner office. She is scenery: the
-   committee she chairs is already a door on this floor, and the point of her being
+/* The managing director, at his own desk in the corner office. He is scenery: the
+   committee he chairs is already a door on this floor, and the point of his being
    visible is that a floor needs somebody who outranks everyone on it. */
 function boss(b, now){
   deskPod(b.x - 6, b.y, b.shirt, b.hair, now, b.name, 32, b.skin);
@@ -919,12 +919,13 @@ function face(x0, y0, s, p, talking, blink, g){
   if(p.tie) P(9,16,2,4,p.tie);
   P(8,13,4,3,d); P(6,4,8,10,sk); P(5,5,10,8,sk); P(4,8,1,2,sk); P(15,8,1,2,sk);
   if(p.style==='long'){ P(4,4,2,10,h); P(14,4,2,10,h); }
-  if(p.style!=='crop'){ P(5,3,10,2,h); P(6,2,8,1,h); P(5,5,1,2,h); P(14,5,1,2,h); }
+  if(p.style==='bald'){ P(5,5,1,3,h); P(14,5,1,3,h); P(8,4,4,1,shadeHex(sk,.93)); }   // sides only, light on the crown
+  else if(p.style!=='crop'){ P(5,3,10,2,h); P(6,2,8,1,h); P(5,5,1,2,h); P(14,5,1,2,h); }
   else { P(6,3,8,1,h); P(5,4,10,1,h); }
   if(p.style==='bun'){ P(8,0,4,2,h); if(p.streak) P(11,3,2,1,p.streak); }
   if(p.style==='swept') P(10,4,4,1,h);
   if(p.style==='messy'){ P(5,1,2,1,h); P(9,1,1,1,h); P(13,1,2,1,h); P(7,4,2,1,h); }
-  if(p.beard){ P(5,11,10,2,p.beard); P(6,13,8,1,p.beard); }
+  if(p.beard){ P(5,10,1,3,p.beard); P(14,10,1,3,p.beard); P(5,12,10,1,p.beard); P(6,13,8,1,p.beard); P(8,11,4,1,p.beard); }
   const b = shadeHex(h,.7);
   if(p.mood==='stern'){ P(7,7,1,1,b); P(8,8,1,1,b); P(12,7,1,1,b); P(11,8,1,1,b); }
   else if(p.mood==='worried'){ P(7,8,1,1,b); P(8,7,1,1,b); P(11,7,1,1,b); P(12,8,1,1,b); }
@@ -1048,7 +1049,7 @@ async function post(url, body){
 }
 
 /* Everyone on the floor today: the four, the MD, and the intern in season. */
-function people(){ return S ? [...S.npcs, S.boss, S.intern].filter(Boolean) : []; }
+function people(){ return S ? [...S.npcs, S.boss, S.cohead, S.intern].filter(Boolean) : []; }
 function mood(){ return (S && S.room && S.room.mood) || 'steady'; }
 /* Left-right position of something on the floor, for the sound it makes. */
 function panX(x){ return (x / W) * 1.6 - 0.8; }
@@ -1203,7 +1204,7 @@ function drawDialog(){
 
 /* ------------------------------------------------------------- the player */
 function move(dt){
-  if(window.TOUR && TOUR.on) return;                    // TOUR: you follow her, iso.js walks you
+  if(window.TOUR && TOUR.on) return;                    // TOUR: you follow him, iso.js walks you
   if(window.SCENE && SCENE.on) return;                  // SCENE: a cutscene, no control
   if(dialog) { player.moving = false; return; }
   let dx=0, dy=0;
@@ -1268,7 +1269,7 @@ function loop(now){
     for(const n of crowd) nameplate(n);
     if(S.intern) nameplate({...S.intern, y: S.intern.y + 14});   // standing, so lower
     if(S.boss){
-      nameplate({x: S.boss.x, y: S.boss.y, name: 'E. VASQUEZ'});
+      nameplate({x: S.boss.x, y: S.boss.y, name: 'M. GATTO'});
       nameplate({x: S.boss.x, y: S.boss.y + 11, name: 'managing director'});
     }
     for(const s of S.stations) stationLabel(s, near && near.key===s.key);
@@ -1403,7 +1404,7 @@ function openBoard(){
 addEventListener('keydown', async (e) => {
   if(TE.open) return;
   if(window.SCENE && SCENE.on){ SCENE.key(e); return; } // SCENE: the opening cutscene
-  if(window.TOUR && TOUR.on){ TOUR.key(e); return; }   // TOUR: Elena is walking you round
+  if(window.TOUR && TOUR.on){ TOUR.key(e); return; }   // TOUR: Gatto is walking you round
   if(window.DESK && DESK.on && !dialog && DESK.key(e)) return;   // DESK demo
   const k = e.key.toLowerCase();
   if(k==='tab'){ e.preventDefault(); dialog && dialog.mode==='board' ? dialog=null : openBoard(); return; }
@@ -1540,7 +1541,7 @@ function renderBlocks(blocks){
     if(b.type==='head') out.push(`<div class="t-head">${esc(b.text)}</div>`);
     else if(b.type==='rule') out.push('<div class="t-rule"></div>');
     else if(b.type==='note') out.push(`<div class="t-note">${esc(b.text)}</div>`);
-    // The guide strip is Elena's, and she says it from the corner (COACH), not the page.
+    // The guide strip is Gatto's, and he says it from the corner (COACH), not the page.
     else if(b.type==='guide') COACH.feed(b);
     else if(b.type==='text')
       out.push('<div class="t-text">'+b.lines.map(l=>`<p>${esc(l)}</p>`).join('')+'</div>');
@@ -2700,7 +2701,7 @@ function termPaint(){
     `<button data-fn="${k}" class="${k===TE.fn?'on':''}"><b>F${i+1}</b>${k}</button>`).join('');
   $fk.querySelectorAll('button').forEach(b =>
     b.onclick = () => { termGo(b.dataset.fn); $inp.focus(); });
-  // In practice the key her next instruction names glows, so a new analyst knows where to press.
+  // In practice the key his next instruction names glows, so a new analyst knows where to press.
   const said = (S && S.practice && S.guide && S.guide.next) || '';
   $fk.querySelectorAll('button').forEach(b => {
     if(b.dataset.fn !== TE.fn && new RegExp('\\b' + b.dataset.fn + '\\b').test(said)) b.classList.add('pt'); });
@@ -2724,7 +2725,7 @@ async function termGo(fn, id){
   TE.data = await (await jfetch('/api/term?'+q)).json();
   // A new screen starts with no message. Every command sets its reply after termGo
   // returns; left in place, the last reply was painted again on the next screen opened.
-  // Elena's word on a finished step is said from the corner now (COACH), not up here.
+  // Gatto's word on a finished step is said from the corner now (COACH), not up here.
   TE.msg = '';
   if(!TE.data.error){
     TE.fn = TE.data.fn; TE.tickers = TE.data.tickers || [];
@@ -2974,7 +2975,7 @@ function termLogin(){
       <label>DESK</label><input value="DISTRESSED / SPECIAL SITUATIONS" disabled>
       <label>START WITH</label>
       <button class="opt on" data-start="guided"><b>THE GUIDED CASE</b> · recommended the first time
-        <span>One name, Calderon Stores. Elena Vasquez walks you through each of the seven steps
+        <span>One name, Calderon Stores. Michael Gatto walks you through each of the seven steps
         and tells you what the committee thinks of each call as you make it. A separate save.</span></button>
       <button class="opt" data-start="desk"><b>THE DESK</b>
         <span>Fifty names, eight hours a day, and nobody says which step comes next.
@@ -3003,10 +3004,10 @@ function termLogin(){
           body: JSON.stringify({name: f.value, start})})).json();
     SND.logon();
     TE.msg = ''; TE.phase = 'on'; termShell();
-    TTOUR.soon = !!tour;          // the terminal tour first; her lesson on the screen after it
+    TTOUR.soon = !!tour;          // the terminal tour first; his lesson on the screen after it
     if(S && S.practice){
       await termGo('GUIDE', 'CALD');
-      TE.msg = 'Practice. One name, with Elena Vasquez walking you through it. PRACTICE EXIT takes you to the desk.';
+      TE.msg = 'Practice. One name, with Michael Gatto walking you through it. PRACTICE EXIT takes you to the desk.';
       termPaint();
     } else await termGo('SCRN');
     if(tour) TTOUR.start();
@@ -3731,13 +3732,13 @@ function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
 addEventListener('resize', fit);
 
 /* ------------------------------------------------------------------ COACH
-   The guided case, handed over a piece at a time. In practice Elena sits in the corner of
+   The guided case, handed over a piece at a time. In practice Gatto sits in the corner of
    the screen, office or terminal, and says one thing: the next thing to do. When it is
-   done she pops up with the one after; when a whole step is done she says so first and
+   done he pops up with the one after; when a whole step is done he says so first and
    then hands over the next step with its brief. Nothing past the current step is in the
-   state she reads (guided.strip), so nothing ahead can be shown. She waits for the intro
-   and the terminal tour to finish, which is where she takes over: "Let's see."
-   Click her face to put her away or bring her back; she comes back on her own for a new
+   state he reads (guided.strip), so nothing ahead can be shown. He waits for the intro
+   and the terminal tour to finish, which is where he takes over: "Let's see."
+   Click his face to put him away or bring him back; he comes back on his own for a new
    step. The card adds no behaviour: it reads S.guide and the strip blocks, nothing else. */
 const COACH = {
   el: null, cv: null, g: null, cur: null, sig: '', queue: [], beat: null,
@@ -3797,12 +3798,12 @@ const COACH = {
     clearTimeout(this.timer);
     this.beat = this.queue.shift() || this.beat;
     if(!this.beat) return;
-    if(open) this.min = false;                            // a new step brings her back
+    if(open) this.min = false;                            // a new step brings him back
     else if(this.min) this.news = true;
     this.render();
     const words = ((this.beat.brief || '') + ' ' + (this.beat.text || '')).split(/\s+/).length;
     this.talkUntil = performance.now() + Math.min(3200, 260 * Math.min(words, 12));
-    if(SND.ctx && SND.on && !this.min) SND.phrase('elena', 0.6, SND.ctx.currentTime + 0.05);
+    if(SND.ctx && SND.on && !this.min) SND.phrase('gatto', 0.6, SND.ctx.currentTime + 0.05);
     // A finished step is said, then the next one is handed over: on a click, or by itself
     // after a few seconds, so it never has to be dismissed before you can carry on.
     if(this.queue.length) this.timer = setTimeout(() => this.next(true), 6500);
@@ -3810,7 +3811,7 @@ const COACH = {
 
   render(){
     const b = this.beat, g = b.g, el = this.el;
-    const who = (g.who || 'Elena Vasquez').toUpperCase();
+    const who = (g.who || 'Michael Gatto').toUpperCase();
     const where = /^STEP /.test(g.step || '') ? `${esc(g.step)} \u00b7 ${g.n} OF ${g.of}`
                                              : `${g.n} OF ${g.of}`;
     const label = b.kind === 'done' ? `${where} \u00b7 DONE`
@@ -3830,7 +3831,7 @@ const COACH = {
     if(g.flag && b.kind !== 'done') body += `<p class="gf">${esc(g.flag)}</p>`;
     const more = this.queue.length
       ? `<button data-c="next">NEXT STEP \u203a</button>` : `<button data-c="guide">GUIDE</button>`;
-    el.innerHTML = `<div class="cw"><canvas width="20" height="20" title="Click to put her away or bring her back"></canvas>
+    el.innerHTML = `<div class="cw"><canvas width="20" height="20" title="Click to put him away or bring him back"></canvas>
         <div><div class="ch">${who}</div><div class="ct">${label}</div>
         <div class="ch"><span>${b.kind === 'end' ? '' : esc(g.title || '')}</span></div></div></div>
       <div class="cb">${body}</div>
@@ -3867,9 +3868,9 @@ COACH.init();
 
 /* ------------------------------------------------------------------ LESSON
    In practice the player is a blank page. The first time a screen opens, it opens empty
-   but for its first section, and Elena builds it in front of you: each section appears
-   as she says what it is and how to read it, outlined while she talks, with the rest
-   still to come. Her last word is the work this step wants done on it. After that the
+   but for its first section, and Gatto builds it in front of you: each section appears
+   as he says what it is and how to read it, outlined while he talks, with the rest
+   still to come. His last word is the work this step wants done on it. After that the
    screen opens whole (the server remembers, guided.note_toured). The words and where
    they go come from the server (guided.LESSONS, as `lessons` on the screen); this only
    shows them. ENTER or a click moves on, S skips to the whole screen. */
@@ -3913,7 +3914,7 @@ const LESSON = {
     this.el = this.el || document.getElementById('lesson');
     const low = this.hi && this.hi.getBoundingClientRect().top > innerHeight * 0.45;
     this.el.style.top = low ? '10%' : ''; this.el.style.bottom = low ? 'auto' : '';
-    const who = (g.who || 'Elena Vasquez').toUpperCase();
+    const who = (g.who || 'Michael Gatto').toUpperCase();
     const kick = last ? 'NOW, THE WORK' : esc(L.title);
     const body = last
       ? `${esc(g.line || '')}${g.next ? ` <b>${esc(g.next)}</b>` : ''}`
@@ -3925,8 +3926,8 @@ const LESSON = {
     this.el.className = 'on';
     this.cv = this.el.querySelector('canvas');
     face(0, 0, 1, g.look || {}, false, false, this.cv.getContext('2d'));
-    const key = this.fn + ':' + this.i;              // repaints do not repeat her
-    if(key !== this.said){ this.said = key; if(SND.ctx && SND.on) SND.phrase('elena', 0, SND.ctx.currentTime + 0.05); }
+    const key = this.fn + ':' + this.i;              // repaints do not repeat him
+    if(key !== this.said){ this.said = key; if(SND.ctx && SND.on) SND.phrase('gatto', 0, SND.ctx.currentTime + 0.05); }
     $inp.blur();
   },
 
@@ -3968,7 +3969,7 @@ addEventListener('mousedown', (e) => {
 }, true);
 
 /* ------------------------------------------------------------------ TTOUR
-   The first time you sit down, Elena goes through the terminal with you: each part she
+   The first time you sit down, Gatto goes through the terminal with you: each part he
    names is outlined, and the rest of the screen dims. Once per campaign (terminal_seen,
    through /api/intro); marked as it starts, and before the logon when there is one,
    since a guided start opens practice and practice never writes the real save. It ends
@@ -4027,11 +4028,11 @@ const TTOUR = {
     const low = el && el.getBoundingClientRect().top > innerHeight * 0.5;
     this.el.style.top = low ? '14%' : ''; this.el.style.bottom = low ? 'auto' : '';
     this.el.innerHTML = `<div class="tk">${kick}<em>${this.i + 1} / ${n}</em></div>
-      <div class="tw">${((S && S.boss && S.boss.name) || 'Elena Vasquez').toUpperCase()}</div>
+      <div class="tw">${((S && S.boss && S.boss.name) || 'Michael Gatto').toUpperCase()}</div>
       <p>${text.replace(/\s+/g, ' ')}</p>
       <div class="tf"><b>ENTER</b> ${last ? 'START' : 'NEXT'}${last ? '' : ' &nbsp;·&nbsp; <b>S</b> SKIP'}</div>`;
     this.el.className = 'on';
-    if(SND.ctx && SND.on) SND.phrase('elena', 0, SND.ctx.currentTime + 0.1);
+    if(SND.ctx && SND.on) SND.phrase('gatto', 0, SND.ctx.currentTime + 0.1);
   },
 
   end(){
@@ -4039,7 +4040,7 @@ const TTOUR = {
     this.on = false; this.soon = false; this.el.className = '';
     if(this.hi){ this.hi.classList.remove('tt-hi'); this.hi = null; }
     setTimeout(() => $inp.focus(), 30);
-    if(TE.data && TE.data.lessons) termPaint();     // her lesson on the screen in front of you
+    if(TE.data && TE.data.lessons) termPaint();     // his lesson on the screen in front of you
   },
 };
 addEventListener('keydown', (e) => {
@@ -4055,7 +4056,7 @@ addEventListener('mousedown', (e) => {
 }, true);
 
 /* ------------------------------------------------------------------ INTRO
-   The first morning: a title, the fund, and Elena Vasquez telling you what the job is,
+   The first morning: a title, the fund, and Michael Gatto telling you what the job is,
    ending at your desk's logon (where the guided case is already the default start).
    It plays once per campaign; the save remembers it through /api/intro, which goes to
    career.actions.watch_intro. Later launches go straight to the floor; INTRO at the
@@ -4067,7 +4068,7 @@ const INTRO = {
   el: null,
 
   build(full){
-    const boss = (S && S.boss && S.boss.name) || 'Elena Vasquez';
+    const boss = (S && S.boss && S.boss.name) || 'Michael Gatto';
     const role = (S && S.boss && S.boss.role) || 'Managing Director';
     const day = (S && S.hours_max) || 8, cost = (S && S.cover_hours) || 0;
     const tape = (S && S.ticker && S.ticker.length) ? S.ticker.join('   ·   ') : '';
@@ -4129,7 +4130,7 @@ const INTRO = {
       + pips + `<div class="foot">${foot}</div>`;
     const c = this.el.querySelector('.card');
     requestAnimationFrame(() => requestAnimationFrame(() => c.classList.add('vis')));
-    if(card.voice && SND.ctx && SND.on) SND.phrase('elena', 0, SND.ctx.currentTime + 0.4);
+    if(card.voice && SND.ctx && SND.on) SND.phrase('gatto', 0, SND.ctx.currentTime + 0.4);
     clearTimeout(this.timer);
     if(card.hold) return;
     // Long enough to read twice at an easy pace, then it moves on by itself.

@@ -85,12 +85,25 @@ def test_rapport_moves_with_the_answer_is_clamped_and_survives_a_save():
     assert floor.talked_today(back, "hana")
 
 
-def test_the_md_has_no_rapport_and_talking_to_her_moves_nothing():
+def test_the_mds_have_no_rapport_and_talking_to_them_moves_nothing():
+    for who in ("gatto", "kamensky"):
+        c = Career()
+        before = dict(floor.state(c)["rapport"])
+        assert talk(c, who, 0).ok
+        assert floor.state(c)["rapport"] == before
+        assert who not in before
+
+
+def test_the_co_head_is_on_the_floor_and_seated():
+    """Kamensky is a colleague the room draws and the office has a chair for."""
+    from pathlib import Path
+    from web.server import COHEAD
     c = Career()
-    before = dict(floor.state(c)["rapport"])
-    assert talk(c, "elena", 0).ok
-    assert floor.state(c)["rapport"] == before
-    assert "elena" not in before
+    v = floor.view(c)
+    assert v["kamensky"]["look"]["style"] == "bald" and v["kamensky"]["present"]
+    assert COHEAD["key"] == "kamensky"
+    iso = (Path(__file__).resolve().parent.parent / "web" / "iso.js").read_text()
+    assert "kamensky: [" in iso and "S.cohead" in iso
 
 
 def test_rapport_buys_time_on_one_piece_of_work_and_nothing_else():
@@ -227,6 +240,6 @@ def test_the_server_hears_then_answers_through_the_action_layer():
     st = g.state()
     assert st["floor"]["hana"]["talked"]
     assert st["floor"]["hana"]["rapport"] == floor.rapport(g.career, "hana")
-    assert ({n["key"] for n in st["npcs"]} | {st["boss"]["key"]} | {st["intern"]["key"]}
+    assert ({n["key"] for n in st["npcs"]} | {st["boss"]["key"], st["cohead"]["key"]} | {st["intern"]["key"]}
             == set(floor.COLLEAGUES))
     assert g.conversation("nobody").get("error")

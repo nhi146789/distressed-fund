@@ -7,7 +7,7 @@
    wall of windows with violet shade wherever the sun does not reach.
 
    The rooms: the investment committee room, the analyst bank (dual screens), two
-   portfolio manager offices (Vasquez in one), the research area with the shelves, the
+   portfolio manager offices (Gatto in one), the research area with the shelves, the
    files and a shared table, the restricted group room, the lounge with sofas and coffee
    machines, and reception with the fund's name by the lifts. Unnamed staff fill the
    rooms as scenery; nobody new can be talked to, so the game is unchanged.
@@ -159,7 +159,7 @@ function textOnY(g, str, x, y, z, size, col, bold){
    Every rectangle is [x0, y0, x1, y1] in tiles. */
 const ROOM = {
   ic:     [0, 0, 5, 5],          // investment committee
-  pmA:    [13.2, 0, 16.6, 4.4],  // Vasquez
+  pmA:    [13.2, 0, 16.6, 4.4],  // Gatto
   pmB:    [16.6, 0, 20, 4.4],
   group:  [10.4, 7.4, 13.6, 11], // restricted: the ad hoc group's room
   lounge: [0, 5, 5.2, 11],
@@ -193,7 +193,7 @@ const SPOT = {
 const SEAT = {
   marcus: [6.68, 1.95, 'n'], hana: [8.58, 1.95, 'n'],
   tom:    [8.58, 4.45, 'n'], ade:  [10.48, 4.45, 'n'],
-  elena:  [15.0, 0.75, 's'],
+  gatto:  [15.0, 0.75, 's'], kamensky: [18.4, 0.75, 's'],
   intern: [5.42, 3.3, 's'],
 };
 const BANK = {xs: [5.8, 7.7, 9.6], w: 1.75, rows: [[0.4, 1.1], [2.9, 1.1]]};
@@ -494,11 +494,15 @@ function body(g, x, y, z, n, facing){
   const bw = side ? 0.32 : 0.44, bd = side ? 0.44 : 0.32;
   box(g, x - bw / 2, y - bd / 2, bw, bd, z, 8, shirt);
   box(g, x - 0.13, y - 0.13, 0.27, 0.26, z + 8, 5, skin);
-  box(g, x - 0.15, y - 0.15, 0.31, 0.3, z + 11.6, 1.9, hair);
+  if(n.bald){                                       // a bare crown, hair only at the sides and back
+    box(g, x - 0.13, y - 0.13, 0.27, 0.26, z + 13, 0.6, skin);
+    box(g, x - 0.15, y - 0.15, 0.04, 0.3, z + 10, 2.4, hair); box(g, x + 0.11, y - 0.15, 0.04, 0.3, z + 10, 2.4, hair);
+  } else box(g, x - 0.15, y - 0.15, 0.31, 0.3, z + 11.6, 1.9, hair);
   if(facing === 'n') box(g, x - 0.15, y + 0.05, 0.31, 0.1, z + 9, 3, hair);
   else if(facing === 's'){
     const [ex, ey] = P(x - 0.05, y + 0.135, z + 10.6);
     g.fillStyle = '#2a2030'; g.fillRect(ex - 1.4, ey, 0.8, 0.8); g.fillRect(ex + 0.6, ey + 0.5, 0.8, 0.8);
+    if(n.beard) box(g, x - 0.13, y + 0.1, 0.27, 0.04, z + 8, 2.6, n.beard);   // the beard, facing you
   } else if(facing === 'e'){ box(g, x - 0.15, y - 0.15, 0.1, 0.3, z + 9, 3, hair); }
 }
 function seated(x, y, facing, n){
@@ -653,7 +657,7 @@ function scenery(){
   for(const x of [2.0, 2.7, 3.4]) push(chair(x, 3.45, 'n', CORAL));
   push(plant(0.55, 4.45, 18), plant(4.45, 0.55, 16));
 
-  // Vasquez's office and the other PM's
+  // Gatto's office and the other PM's
   push(desk(14.0, 1.2, 2.0, 0.75, '#5a4a6a', 's'), chair(15.0, 0.75, 's', '#3f3a52'));
   push(chair(14.3, 2.6, 'n', CORAL));
   push(item(13.6 + 0.3, [[13.4, 0.15, 0.6, 1.6, 0, 26]], g => {
@@ -881,7 +885,7 @@ function pendants(g, phase){
 const tileDist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 function seatOf(n){
   if(SEAT[n.key]) return SEAT[n.key];
-  return S.boss && n.key === S.boss.key ? SEAT.elena : null;
+  return S.boss && n.key === S.boss.key ? SEAT.gatto : null;
 }
 /* Write each person's and station's place back as a front-view position, so the
    sound's left-right pan and anything else that reads n.x still agrees. */
@@ -915,16 +919,16 @@ window.isoBlocked = function(fx, fy){
 };
 
 /* ------------------------------------------------------------------ TOUR
-   Elena Vasquez's walk round the floor, once per campaign, straight after the intro.
-   She gets up from her office, meets you off the lift, and walks you past every station,
-   saying what each one is for; you follow her trail. ENTER moves on, S skips. While she
-   walks she is drawn standing here and left out of STATIC; at the end she goes back to
-   her desk. Lines are written here; each station's name and sub-line are server.py's.
+   Michael Gatto's walk round the floor, once per campaign, straight after the intro.
+   He gets up from his office, meets you off the lift, and walks you past every station,
+   saying what each one is for; you follow his trail. ENTER moves on, S skips. While he
+   walks he is drawn standing here and left out of STATIC; at the end he goes back to
+   his desk. Lines are written here; each station's name and sub-line are server.py's.
    It carries no price, name on the screen or answer, like everything else in the room. */
 const TOUR = window.TOUR = {
   on: false, i: -1, at: null, trail: [], path: [], waiting: false, facing: 's',
   last: 0, done: null, box: null,
-  // [station key or null, where she stands, the way there, what she says]
+  // [station key or null, where he stands, the way there, what he says]
   stops(){
     const who = k => { const n = (S.npcs || []).find(p => p.key === k); return n ? n.name : null; };
     const marcus = who('marcus'), hana = who('hana'), ade = who('ade'), tom = who('tom');
@@ -960,8 +964,8 @@ const TOUR = window.TOUR = {
     return new Promise(res => {
       if(!S || !S.boss){ res(); return; }
       this.done = res; this.on = true; this.i = -1; this.waiting = false;
-      this.at = [15.0, 2.3];                     // up from her desk this.trail = [];
-      this.list = this.stops(); STATIC = null;              // she stands up: rebuilt without her
+      this.at = [15.0, 2.3];                     // up from his desk this.trail = [];
+      this.list = this.stops(); STATIC = null;              // he stands up: rebuilt without him
       this.box = document.getElementById('tour');
       this.next();
     });
@@ -986,13 +990,13 @@ const TOUR = window.TOUR = {
       <div class="tw">${boss}</div><p>${line.replace(/\s+/g, ' ')}</p>
       <div class="tf"><b>ENTER</b> ${this.i + 1 < n ? 'WALK ON' : 'DONE'} &nbsp;·&nbsp; <b>S</b> SKIP THE TOUR</div>`;
     this.box.className = 'on';
-    if(SND.ctx && SND.on) SND.phrase('elena', 0, SND.ctx.currentTime + 0.1);
+    if(SND.ctx && SND.on) SND.phrase('gatto', 0, SND.ctx.currentTime + 0.1);
   },
   hide(){ if(this.box) this.box.className = ''; },
 
   end(){
     if(!this.on) return;
-    this.on = false; this.hide(); STATIC = null;           // back to her desk
+    this.on = false; this.hide(); STATIC = null;           // back to his desk
     jfetch('/api/intro', {method: 'POST', headers: {'Content-Type': 'application/json'},
                           body: JSON.stringify({part: 'tour'})})
       .then(r => r.json()).then(st => { if(st && !st.error) S = st; }).catch(() => {});
@@ -1006,7 +1010,7 @@ const TOUR = window.TOUR = {
     else if((k === 'enter' || k === ' ' || k === 'e') && this.waiting) this.next();
   },
 
-  /* Every frame: she walks the path; you walk her trail a step and a bit behind. */
+  /* Every frame: he walks the path; you walk his trail a step and a bit behind. */
   step(){
     const dt = Math.min(0.05, Math.max(0, t - this.last)); this.last = t;
     if(!this.on) return;
@@ -1021,7 +1025,7 @@ const TOUR = window.TOUR = {
       const lt = this.trail[this.trail.length - 1];
       if(!lt || tileDist(lt, this.at) > 0.08) this.trail.push(this.at.slice());
     }
-    // you: along her trail, stopping about a tile and a quarter behind her
+    // you: along his trail, stopping about a tile and a quarter behind him
     const me = G(player.x, player.y);
     while(this.trail.length > 1 && tileDist(me, this.trail[0]) < 0.12) this.trail.shift();
     const goal = this.trail[0];
@@ -1048,11 +1052,11 @@ const TOUR = window.TOUR = {
 /* ----------------------------------------------------------------- SCENE
    The opening cutscene, once per campaign, between the title card and TOUR. First a
    short film seen through your eyes (#film in index.html, drawn here on a 256 by 144
-   canvas scaled up square-pixelled, letterboxed, subtitled): Elena across the committee
-   table, backlit by the morning window behind her, talking, then standing and reaching over to shake your
+   canvas scaled up square-pixelled, letterboxed, subtitled): Gatto across the committee
+   table, backlit by the morning window behind him, talking, then standing and reaching over to shake your
    hand. Then the lift up to 31 (#lift), and the floor seen whole before the camera
    closes in on you at the lifts. You have no control; ENTER moves on a line, S skips the
-   lot. She murmurs her lines (SND.phrase), as she does on the floor. Nothing in it carries a price, a name on the
+   lot. He murmurs his lines (SND.phrase), as he does on the floor. Nothing in it carries a price, a name on the
    screen or an answer. */
 const FW = 256, FH = 144, FS = 5;          // drawn in 256 by 144 units, at five pixels each
 // The city through the glass: fixed, so every playing shows the same skyline.
@@ -1077,7 +1081,7 @@ const SCENE = window.SCENE = {
       `You will get ${day} hours a day. One name done properly, screened, worked, written up
        and taken to committee, costs ${cost}. More names will cross your screen than you can
        cover. Choosing which to drop is the job.`,
-      null,                                  // she stands and reaches across the table
+      null,                                  // he stands and reaches across the table
       `The committee met this morning. Congratulations. Welcome to Howe & Partners.`,
       `Thirty-first floor, tomorrow at seven. I will meet you off the lift, and we will start
        with one name together: Calderon Stores.`,
@@ -1104,7 +1108,7 @@ const SCENE = window.SCENE = {
   },
   after(ms, fn){ this.timers.push(setTimeout(() => { if(this.on) fn(); }, ms)); },
 
-  /* Her line types out a letter at a time, with a blip every other letter, as old games
+  /* His line types out a letter at a time, with a blip every other letter, as old games
      did; a stop or a comma holds a beat. ENTER while it types shows the rest at once. */
   say(line){
     const text = line.replace(/\s+/g, ' ');
@@ -1116,7 +1120,7 @@ const SCENE = window.SCENE = {
       if(!this.on || !this.typing) return;
       const ch = text[n++]; out.textContent = text.slice(0, n);
       if(n >= text.length){ this.typing = false; return; }
-      if(/[a-z0-9]/i.test(ch) && n % 2) SND.blip('elena');
+      if(/[a-z0-9]/i.test(ch) && n % 2) SND.blip('gatto');
       this.typer = setTimeout(type, /[.,:;?]/.test(ch) ? 200 : 34);
     };
     this.typeAll = () => { this.typing = false; clearTimeout(this.typer); out.textContent = text; };
@@ -1133,7 +1137,7 @@ const SCENE = window.SCENE = {
     }
     const line = this.list[this.i];
     if(line) return this.say(line);
-    // she closes the folder, stands, and reaches across; your hand comes up to meet hers
+    // he closes the folder, stands, and reaches across; your hand comes up to meet his
     SND.noise(0.14, 260, 0.025); SND.noise(0.2, 200, 0.02, 0.3);          // the chair goes back
     this.ease('stand', 1300);
     this.after(1500, () => this.ease('reach', 1100));
@@ -1147,13 +1151,13 @@ const SCENE = window.SCENE = {
     requestAnimationFrame(go);
   },
 
-  /* One frame of the film. She sits against the morning window, so she is a soft dark
+  /* One frame of the film. He sits against the morning window, so he is a soft dark
      shape with a warm rim of light: no face to stare back at you, as in a real shot. */
   paint(){
     const g = this.g, now = performance.now(), T = (now - this.t0) / 1000;
     const R = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
     g.setTransform(FS, 0, 0, FS, 0, 0); g.clearRect(0, 0, FW, FH);
-    // the camera: a slow push in, a breath of handheld sway, a tilt up as she stands
+    // the camera: a slow push in, a breath of handheld sway, a tilt up as he stands
     const z = 1 + Math.min(T, 40) * 0.0025 + this.stand * 0.04;
     const sx = Math.sin(T * 0.7) * 0.8, sy = Math.sin(T * 0.53) * 0.5 - this.stand * 10;
     g.setTransform(z * FS, 0, 0, z * FS, (FW / 2 * (1 - z) + sx) * FS, (FH / 2 * (1 - z) - sy) * FS);
@@ -1182,18 +1186,20 @@ const SCENE = window.SCENE = {
     R(197, 74, 14, 20, '#2a2230');                                                  // a plant, backlit
     for(const [px, py, rx, ry, c] of [[204, 62, 13, 12, '#2f3a34'], [196, 56, 8, 9, '#35423a'], [211, 54, 8, 10, '#33403a'], [204, 47, 7, 8, '#3a4a40']]){
       g.fillStyle = c; g.beginPath(); g.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2); g.fill(); }
-    // the light behind her
+    // the light behind him
     const cx = 128 + Math.sin(T * 0.9) * 0.3, rise = this.stand * 30;
-    const by = 34 - rise + Math.sin(T * 1.6) * 0.5;                                  // the top of her head
+    const by = 34 - rise + Math.sin(T * 1.6) * 0.5;                                  // the top of his head
     const glow = g.createRadialGradient(cx, by + 30, 4, cx, by + 30, 90);
     glow.addColorStop(0, 'rgba(255,236,200,.55)'); glow.addColorStop(1, 'rgba(255,236,200,0)');
     g.fillStyle = glow; g.fillRect(cx - 100, by - 70, 200, 200);
-    // her outline: drawn first in the rim colour, nudged up and out, so the window light edges her
+    // his outline: drawn first in the rim colour, nudged up and out, so the window light edges him
+    const L = Object.assign({skin: '#d6a384', hair: '#2a1f19', shirt: '#23242b'},
+                            (S.floor && S.floor.gatto && S.floor.gatto.look) || {});
     const rim = '#ffd9a0';
     const shape = (col, dx, dy) => {
       g.fillStyle = col; g.beginPath();
       g.ellipse(cx + dx, by + 20 + dy, 13, 17, 0, 0, Math.PI * 2);                  // head
-      g.ellipse(cx + 2 + dx, by + 1 + dy, 6, 5, 0, 0, Math.PI * 2);                 // the bun
+      if(L.style === 'bun') g.ellipse(cx + 2 + dx, by + 1 + dy, 6, 5, 0, 0, Math.PI * 2);   // the bun
       g.fill();
       g.fillRect(cx - 6 + dx, by + 32 + dy, 12, 12);                                // neck
       g.beginPath();                                                                // shoulders and suit
@@ -1206,18 +1212,19 @@ const SCENE = window.SCENE = {
       g.closePath(); g.fill();
     };
     shape(rim, -1, -1); shape(rim, 1, -1); shape('rgba(255,217,160,.35)', 0, -2);
-    // her, in her own colours (floor.py's look for her), lit softly from the room
-    const L = Object.assign({skin: '#d9b08c', hair: '#2b2118', streak: '#8d8f99', shirt: '#1f2f52', glasses: '#e0a93b'},
-                            (S.floor && S.floor.elena && S.floor.elena.look) || {});
+    // him, in his own colours (floor.py's look for him), lit softly from the room
     const ell = (x, y, rx, ry, col, rot = 0) => { g.fillStyle = col; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); g.fill(); };
     const line = (pts, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round';
       g.beginPath(); g.moveTo(pts[0], pts[1]); for(let k = 2; k < pts.length; k += 4) g.quadraticCurveTo(pts[k], pts[k + 1], pts[k + 2], pts[k + 3]); g.stroke(); };
     const suit = L.shirt, hair = L.hair, skin = L.skin;
-    shape(suit, 0, 0);                                                               // suit and the shape of her
-    ell(cx + 2, by + 1, 6, 5, hair); ell(cx, by + 19, 13.6, 17.2, hair);             // bun, and the hair behind her face
-    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(cx - 6, by + 32, 12, 12);            // neck in the shade of her jaw
+    shape(suit, 0, 0);                                                               // suit and the shape of him
+    if(L.style === 'bun') ell(cx + 2, by + 1, 6, 5, hair);
+    if(L.style !== 'bald') ell(cx, by + 19, 13.6, 17.2, hair);                       // the hair behind his face
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(cx - 6, by + 32, 12, 12);            // neck in the shade of his jaw
     g.fillStyle = skin; g.fillRect(cx - 5.5, by + 31, 11, 13);
-    g.fillStyle = '#f2efe8'; g.beginPath(); g.moveTo(cx - 9, by + 43); g.lineTo(cx, by + 58); g.lineTo(cx + 9, by + 43); g.fill();   // shirt
+    g.fillStyle = '#dfe8f2'; g.beginPath(); g.moveTo(cx - 9, by + 43); g.lineTo(cx, by + 58); g.lineTo(cx + 9, by + 43); g.fill();   // shirt, pale blue
+    if(L.tie){ g.fillStyle = L.tie; g.beginPath(); g.moveTo(cx - 2, by + 44); g.lineTo(cx + 2, by + 44); g.lineTo(cx + 3, by + 60); g.lineTo(cx, by + 64); g.lineTo(cx - 3, by + 60); g.fill();
+               g.fillStyle = 'rgba(255,255,255,.18)'; for(let k = 0; k < 4; k++) g.fillRect(cx - 1.5 + (k % 2), by + 47 + k * 3.5, 1, 1); }   // the tie, a small pattern in it
     g.fillStyle = 'rgba(0,0,0,.22)';                                                // lapels
     g.beginPath(); g.moveTo(cx - 9, by + 43); g.lineTo(cx - 2, by + 66); g.lineTo(cx - 15, by + 46); g.fill();
     g.beginPath(); g.moveTo(cx + 9, by + 43); g.lineTo(cx + 2, by + 66); g.lineTo(cx + 15, by + 46); g.fill();
@@ -1225,14 +1232,27 @@ const SCENE = window.SCENE = {
     ell(cx, by + 21, 12, 15.4, skin);                                                // face
     g.save(); g.beginPath(); g.ellipse(cx, by + 21, 12, 15.4, 0, 0, Math.PI * 2); g.clip();
     g.fillStyle = 'rgba(90,45,30,.14)'; g.fillRect(cx + 3, by + 4, 12, 34);          // the side away from the window light
-    g.fillStyle = hair; g.beginPath();                                              // her hair, swept back from a side parting
-    g.moveTo(cx - 14, by + 22); g.quadraticCurveTo(cx - 13, by + 3, cx - 2, by + 4);
-    g.quadraticCurveTo(cx + 14, by + 4, cx + 14, by + 22);
-    g.quadraticCurveTo(cx + 11, by + 10, cx + 2, by + 10);
-    g.quadraticCurveTo(cx - 8, by + 10, cx - 14, by + 22); g.fill();
+    if(L.style === 'bald'){                                                          // a bare crown: hair only low at the sides
+      g.fillStyle = hair; g.fillRect(cx - 13, by + 13, 3.2, 9); g.fillRect(cx + 9.8, by + 13, 3.2, 9);
+      g.fillStyle = 'rgba(255,240,220,.22)'; g.beginPath(); g.ellipse(cx - 2, by + 8, 6, 3, -0.2, 0, Math.PI * 2); g.fill();
+    } else {
+      g.fillStyle = hair; g.beginPath();                                            // short hair, swept back from a side parting
+      g.moveTo(cx - 14, by + 18); g.quadraticCurveTo(cx - 13, by + 3, cx - 2, by + 4);
+      g.quadraticCurveTo(cx + 14, by + 4, cx + 14, by + 18);
+      g.quadraticCurveTo(cx + 11, by + 9, cx + 2, by + 9);
+      g.quadraticCurveTo(cx - 8, by + 9, cx - 14, by + 18); g.fill();
+    }
+    if(L.beard){                                                                     // a full, close beard, grey through the dark
+      g.fillStyle = L.beard; g.beginPath();
+      g.moveTo(cx - 12, by + 20); g.quadraticCurveTo(cx - 13, by + 36, cx, by + 38);
+      g.quadraticCurveTo(cx + 13, by + 36, cx + 12, by + 20);
+      g.quadraticCurveTo(cx + 9, by + 29, cx, by + 28);
+      g.quadraticCurveTo(cx - 9, by + 29, cx - 12, by + 20); g.fill();
+      for(let k = 0; k < 14; k++){ g.fillStyle = k % 2 ? hair : '#a9a5a0'; g.fillRect(cx - 9 + (k * 5.3) % 18, by + 29 + (k * 3.1) % 7, 0.8, 0.8); }
+    }
     g.restore();
-    line([cx - 2, by + 4.5, cx + 5, by + 5, cx + 10, by + 10], L.streak || '#8d8f99', 1.1);   // the grey streak
-    // her face: brows, eyes behind the gold glasses, a nose, and a mouth that moves while she talks
+    if(L.streak) line([cx - 2, by + 4.5, cx + 5, by + 5, cx + 10, by + 10], L.streak, 1.1);   // a grey streak, if the look has one
+    // his face: brows, eyes (behind glasses if the look has them), a nose, and a mouth that moves while he talks
     const blink = (now % 4300) < 140, talking = this.typing && Math.floor(now / 95) % 2 === 0;
     const pleased = !!this.shakeAt;
     line([cx - 7.5, by + 17.2, cx - 5.5, by + 16.4, cx - 3, by + 17], hair, 0.9);
@@ -1241,18 +1261,21 @@ const SCENE = window.SCENE = {
                line([cx + 3.5, by + 21, cx + 5, by + 21.6, cx + 6.5, by + 21], '#2a1d18', 0.7); }
     else { ell(cx - 5, by + 20.8, 1.25, 1.55, '#2a1d18'); ell(cx + 5, by + 20.8, 1.25, 1.55, '#2a1d18');
            ell(cx - 4.6, by + 20.3, 0.4, 0.4, 'rgba(255,255,255,.8)'); ell(cx + 5.4, by + 20.3, 0.4, 0.4, 'rgba(255,255,255,.8)'); }
-    g.strokeStyle = L.glasses || '#e0a93b'; g.lineWidth = 0.65;
-    g.beginPath(); g.ellipse(cx - 5, by + 21, 3.6, 3, 0, 0, Math.PI * 2); g.stroke();
-    g.beginPath(); g.ellipse(cx + 5, by + 21, 3.6, 3, 0, 0, Math.PI * 2); g.stroke();
-    line([cx - 1.4, by + 20.6, cx, by + 19.9, cx + 1.4, by + 20.6], L.glasses || '#e0a93b', 0.6);
+    if(L.glasses){
+      g.strokeStyle = L.glasses; g.lineWidth = 0.65;
+      g.beginPath(); g.ellipse(cx - 5, by + 21, 3.6, 3, 0, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.ellipse(cx + 5, by + 21, 3.6, 3, 0, 0, Math.PI * 2); g.stroke();
+      line([cx - 1.4, by + 20.6, cx, by + 19.9, cx + 1.4, by + 20.6], L.glasses, 0.6);
+    }
     line([cx + 0.2, by + 23.5, cx + 1.4, by + 27, cx - 0.4, by + 27.6], 'rgba(120,70,50,.5)', 0.6);   // nose
     ell(cx - 7, by + 27, 2.2, 1.2, 'rgba(210,110,90,.16)'); ell(cx + 7, by + 27, 2.2, 1.2, 'rgba(210,110,90,.16)');
     if(talking) ell(cx, by + 31, 2.2, 1.3, '#6a2f2a');
     else if(pleased) line([cx - 3, by + 30.4, cx, by + 32.2, cx + 3, by + 30.4], '#8a4038', 0.75);
+    else if(L.mood === 'grin') line([cx - 3, by + 30.6, cx, by + 32, cx + 3, by + 30.6], '#8a4038', 0.75);   // he smiles easily
     else line([cx - 2.6, by + 31, cx, by + 31.5, cx + 2.6, by + 31], '#8a4038', 0.75);
     const glint = 0.5 * Math.max(0, Math.sin(T * 0.6) - 0.6) / 0.4;               // now and then, a lens catches the light
-    if(glint > 0.02) line([cx + 3, by + 19.4, cx + 4, by + 18.6, cx + 5.2, by + 18.6], `rgba(255,240,210,${glint})`, 0.5);
-    // the table, catching the window, with her folder and a glass of water
+    if(L.glasses && glint > 0.02) line([cx + 3, by + 19.4, cx + 4, by + 18.6, cx + 5.2, by + 18.6], `rgba(255,240,210,${glint})`, 0.5);
+    // the table, catching the window, with his folder and a glass of water
     const top = g.createLinearGradient(0, 112, 0, 144);
     top.addColorStop(0, '#d9c6ae'); top.addColorStop(0.2, '#a8957f'); top.addColorStop(1, '#4a3e3a');
     g.fillStyle = top; g.fillRect(-20, 112, FW + 40, 50);
@@ -1261,7 +1284,7 @@ const SCENE = window.SCENE = {
     if(this.stand < 0.5){ R(104, 109, 48, 6, '#241e2c'); R(106, 108, 44, 1, '#e8d8c0'); }
     else R(150, 111, 34, 4, '#241e2c');
     R(70, 98, 9, 14, 'rgba(230,240,250,.35)'); R(71, 104, 7, 8, 'rgba(250,230,190,.45)'); R(70, 98, 9, 1, '#fff6e0');
-    // the handshake: her arm out of the light, yours out of the foreground; then two pumps
+    // the handshake: his arm out of the light, yours out of the foreground; then two pumps
     const sh = this.shakeAt ? Math.max(0, 1 - (now - this.shakeAt) / 900) : 0;
     const pump = Math.sin((now - this.shakeAt) / 1000 * 14) * 3 * sh;
     const youSkin = '#a57c5e', youSleeve = '#1e2436', youCuff = '#b08440';         // you, lit from behind too
@@ -1272,8 +1295,8 @@ const SCENE = window.SCENE = {
       const hx = cx - 36 + (mx - 4 - (cx - 36)) * r, hy = by + 70 + (my - (by + 70)) * r;
       arm(cx - 30, by + 57, hx - 6, hy, 12, suit); arm(cx - 30, by + 57, hx - 6, hy, 12, 'rgba(0,0,0,.12)');
       g.fillStyle = rim; g.beginPath(); g.ellipse(hx + 1.5, hy - 0.6, 7, 5, 0.15, 0, Math.PI * 2); g.fill();
-      R(hx - 9, hy - 4, 4, 8, '#f2efe8');                                            // her cuff
-      g.fillStyle = skin; g.beginPath(); g.ellipse(hx + 1.5, hy, 7, 5, 0.15, 0, Math.PI * 2); g.fill();   // her hand
+      R(hx - 9, hy - 4, 4, 8, '#f2efe8');                                            // his cuff
+      g.fillStyle = skin; g.beginPath(); g.ellipse(hx + 1.5, hy, 7, 5, 0.15, 0, Math.PI * 2); g.fill();   // his hand
       const yx = 250 + (mx + 14 - 250) * r, yy = 190 + (my + 4 - 190) * r;
       arm(262, 200, yx + 12, yy + 4, 20, youSleeve);
       g.fillStyle = youCuff; g.beginPath(); g.ellipse(yx + 4, yy + 2, 3, 8, -0.3, 0, Math.PI * 2); g.fill();
@@ -1342,7 +1365,7 @@ const SCENE = window.SCENE = {
     this.after(10300, () => { el.className = ''; el.innerHTML = ''; });
   },
 
-  /* The floor whole, then the camera eases in on you, and you step out to meet her. */
+  /* The floor whole, then the camera eases in on you, and you step out to meet him. */
   reveal(){
     this.phase = 'reveal';
     const t0 = performance.now(), dur = 2800;
@@ -1391,7 +1414,8 @@ let KEY = '', BASE = null, GLOW = null, ITEMS = null, STATIC = null, PLATES = []
 function build(){
   STATIC = scenery();
   for(const n of S.npcs){ const st = SEAT[n.key]; if(st) STATIC.push(seated(st[0], st[1], st[2], n)); }
-  if(S.boss && !TOUR.on) STATIC.push(seated(SEAT.elena[0], SEAT.elena[1], 's', S.boss));   // TOUR: up and walking
+  if(S.boss && !TOUR.on) STATIC.push(seated(SEAT.gatto[0], SEAT.gatto[1], 's', S.boss));   // TOUR: up and walking
+  if(S.cohead) STATIC.push(seated(SEAT.kamensky[0], SEAT.kamensky[1], 's', S.cohead));
   SOLIDS = [];
   for(const it of STATIC){
     if(it.solid) SOLIDS.push(it.solid);
@@ -1497,9 +1521,8 @@ window.isoDraw = function(){
   const named = who ? who.key : '';
   for(const p of PLATES){
     if(p.n.key === named || tileDist(me, p.at) > 2.6) continue;
-    const isBoss = S.boss && p.n.key === S.boss.key;
     const [hx, hy] = onScreen(p.head);
-    nameplate({...p.n, x: hx, y: hy + 28, name: isBoss ? 'E. VASQUEZ' : p.n.name});
+    nameplate({...p.n, x: hx, y: hy + 28, name: p.n.plate || p.n.name});
   }
   // Pulled back with Z, every station is named, so the floor reads as a map of the work.
   if(CAM.z < 1.3 && !dialog) for(const s of S.stations){

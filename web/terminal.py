@@ -3614,7 +3614,7 @@ def _guide_intro(g):
             "blocks": [
         head("ONE NAME, START TO FINISH, WITH THE MD"),
         text([f"The guided case is Calderon Stores on its own, with {guided.MENTOR} walking "
-              "you through Gatto's seven steps in order. At each step she says which screen "
+              "you through the seven steps of his handbook in order. At each step he says which screen "
               "to open, what to look for, and what a good answer looks like. You do the "
               "work and make the calls; the committee and the resolution mark them exactly "
               "as they would on the desk. The one difference: the committee tells you what "
@@ -3623,7 +3623,7 @@ def _guide_intro(g):
               "hours are always enough for the next piece of work. Your own campaign, its "
               "save and its workbooks are not read, written, renamed or archived by "
               "anything in practice."]),
-        note(f"{len(guided.SCRIPT)} steps, from screening the name to the debrief. She sits "
+        note(f"{len(guided.SCRIPT)} steps, from screening the name to the debrief. He sits "
              "in the corner of the screen and hands you each one when the last is done."),
         note("Type PRACTICE to start or resume it. PRACTICE EXIT brings you back here."),
     ]}
@@ -3638,7 +3638,7 @@ def scr_guide(g, s=None):
     st = guided.current(c)
     pos = guided.position(c)
     # The case is handed over a step at a time: what is done, what is now, and nothing
-    # after it. A step she has not reached is not named, only counted.
+    # after it. A step he has not reached is not named, only counted.
     rows, ahead = [], 0
     for i, x in enumerate(guided.SCRIPT):
         if st is not None and i > pos:
@@ -3662,7 +3662,7 @@ def scr_guide(g, s=None):
                                         col("", "l", 6), col("SOURCE", "l", 59)], rows),
                                  note("A step is done when its work is done: the research "
                                       "unlocked, the screen opened, the call on the memo. "
-                                      "She hands you the next one when it is, in the corner "
+                                      "He hands you the next one when it is, in the corner "
                                       "of the screen. Doing one early is fine; it is ticked "
                                       "when you get there.")])])]
     # Before the outcome, the committee's coherence read; after it, the marking replaces it.
@@ -3719,9 +3719,9 @@ def _guide_committee(g):
     return [head(f"THE COMMITTEE'S READ SO FAR  \u2014  {quality:.0%} coherent"),
             table([col("", "l", 8), col("CHECK", "l", 40), col("", "l")], rows),
             *([text(why)] if why else []),
-            note("This is the committee's own check, not hers: whether your calls agree with "
+            note("This is the committee's own check, not his: whether your calls agree with "
                  "each other and with the work you have done. It cannot know the answer "
-                 "yet, and neither can she. Below 40% they send the memo back. A call can "
+                 "yet, and neither can he. Below 40% they send the memo back. A call can "
                  "be made again at any time before the committee."),
             rule()]
 
@@ -3796,7 +3796,7 @@ def render(g, fn: str, case_id: str | None):
     func, _, needs_case = SCREENS[fn]
     practice = getattr(g, "practice", False)
     if practice and not guided.introduced(g.career, fn):
-        # A blank page: nothing is on the desk until she has put it there. Marked locked,
+        # A blank page: nothing is on the desk until he has put it there. Marked locked,
         # so opening it early does not count as having read it.
         gb = guide_block(g)
         return {"title": fn, "sub": "not yet", "locked": True, "blocks": [
@@ -3816,8 +3816,8 @@ def render(g, fn: str, case_id: str | None):
     # more than a glance away. GUIDE carries its own.
     if practice and fn != "GUIDE" and "blocks" in out:
         out = dict(out, blocks=[guide_block(g)] + list(out["blocks"]))
-    # The first time a screen opens in practice she goes through it a section at a time,
-    # and each section appears as she explains it (COACH's lesson in index.html).
+    # The first time a screen opens in practice he goes through it a section at a time,
+    # and each section appears as he explains it (COACH's lesson in index.html).
     if (practice and "blocks" in out and not out.get("locked")
             and not guided.toured(g.career, fn)):
         ls = guided.lessons(fn, out["blocks"])
@@ -3827,7 +3827,7 @@ def render(g, fn: str, case_id: str | None):
 
 
 def fkeys(g) -> list[str]:
-    """The function keys: in practice, only the screens she has brought in, the newest
+    """The function keys: in practice, only the screens he has brought in, the newest
     last (and never more than eight)."""
     if not getattr(g, "practice", False):
         return FKEYS

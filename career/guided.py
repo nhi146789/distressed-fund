@@ -2,7 +2,7 @@
 
 The main campaign drops a new analyst into fifty-four names under an eight-hour day, and
 that is the job. It is a poor first contact with the process. This is the on-ramp: a
-separate practice campaign on Calderon Stores alone, in which Elena Vasquez says at each
+separate practice campaign on Calderon Stores alone, in which Michael Gatto says at each
 step what to open, what to look for and what a good answer looks like, and then lets you
 do it.
 
@@ -40,7 +40,7 @@ from career.model import Career
 from career.world import Listing, World
 
 CASE_ID = "CALD"
-MENTOR = "Elena Vasquez"
+MENTOR = "Michael Gatto"
 MENTOR_ROLE = "Managing Director"
 
 
@@ -173,7 +173,7 @@ class Step:
     look_for: tuple[str, ...]
     good: str                   # what a good answer looks like
     needs: tuple[str, ...]      # what must be true of the save for the step to be done
-    done: str                   # what she says when it is
+    done: str                   # what he says when it is
     debrief: str = ""           # what the step should have found; shown only after resolution
 
 
@@ -570,11 +570,11 @@ def note_call(c: Career, field_: str) -> None:
 
 
 def advanced(before: Step | None, c: Career) -> str:
-    """What she says when a piece of work moved the guide on, or '' if it did not."""
+    """What he says when a piece of work moved the guide on, or '' if it did not."""
     after = current(c)
     if before is None or after is before:
         return ""
-    line = f"{MENTOR.split()[0]}: {before.done}"
+    line = f"{MENTOR.split()[-1]}: {before.done}"
     if after is not None:
         label = f"Step {after.number}: {after.title}" if after.number else after.title
         line += f"  Next — {label}. Type GUIDE."
@@ -601,7 +601,7 @@ def strip(c: Career) -> dict:
             "next": next_command(c, st), "flag": flag(c),
             # What the corner card needs to hand the case over one piece at a time: which
             # step and which part of it, the step's brief for when it first arrives, and
-            # what she said on finishing the one before. Nothing later than the current
+            # what he said on finishing the one before. Nothing later than the current
             # step is in here, so nothing ahead can be shown.
             "key": st.key, "n": i + 1, "of": len(SCRIPT), "brief": st.brief,
             "part": len(st.needs) - len(todo) + 1, "parts": len(st.needs),
@@ -609,9 +609,9 @@ def strip(c: Career) -> dict:
 
 
 def mentor_look() -> dict:
-    """Elena's portrait, from the floor's own record of her, so there is one face."""
+    """Gatto's portrait, from the floor's own record of him, so there is one face."""
     from career.floor import COLLEAGUES
-    p = COLLEAGUES.get("elena")
+    p = COLLEAGUES.get("gatto")
     return dict(p.look) if p else {}
 
 
@@ -788,8 +788,8 @@ def debrief_facts(c: Career) -> list[tuple[str, str]]:
 # ------------------------------------------------------------------ one thing at a time
 # A new analyst is a blank page. In practice nothing is on the desk until the MD has put
 # it there: a screen opens only once a step has reached it, the work list shows only the
-# work of the steps reached, and the first time a screen opens she goes through it a
-# section at a time, each one appearing as she explains it. What she says is general
+# work of the steps reached, and the first time a screen opens he goes through it a
+# section at a time, each one appearing as he explains it. What he says is general
 # (what a section is and how to read it), never what this name's section shows.
 
 ALWAYS = ("GUIDE", "HELP", "SCRN")
@@ -809,7 +809,7 @@ def introduced(c: Career, fn: str) -> bool:
 
 
 def screens_so_far(c: Career) -> list[str]:
-    """The screens brought in so far, in the order she brought them."""
+    """The screens brought in so far, in the order he brought them."""
     out = ["GUIDE"]
     for st in _reached(c):
         for fn in st.opens:
@@ -834,7 +834,7 @@ def toured(c: Career, fn: str) -> bool:
 
 
 def note_toured(c: Career, fn: str) -> bool:
-    """Record that she has been through this screen with you. True if this is new."""
+    """Record that he has been through this screen with you. True if this is new."""
     fn = (fn or "").upper()
     t = _guide(c).setdefault("toured", [])
     if not fn or fn in t:
@@ -1120,7 +1120,7 @@ def _matches(at: str, b: dict) -> bool:
 
 
 def lessons(fn: str, blocks: list[dict]) -> list[dict]:
-    """Where each of her lessons on this screen goes: [{block, tab, title, text}], in order.
+    """Where each of his lessons on this screen goes: [{block, tab, title, text}], in order.
 
     `block` indexes `blocks`; `tab` is the tab to open for a lesson on one tab. A lesson
     whose section is not on the screen is left out."""

@@ -277,9 +277,9 @@ def test_finishing_a_step_tells_the_player_what_comes_next():
     g = _game()
     g.enter_practice(); g.restart_practice()
     r = g.act(guided.CASE_ID, "screen")
-    assert guided.MENTOR.split()[0] not in r["detail"], "screening alone finishes nothing"
+    assert guided.MENTOR.split()[-1] not in r["detail"], "screening alone finishes nothing"
     out = g.view("DES", guided.CASE_ID)
-    assert out.get("guide_msg", "").startswith(guided.MENTOR.split()[0])
+    assert out.get("guide_msg", "").startswith(guided.MENTOR.split()[-1])
     assert "Sources and Uses" in out["guide_msg"]
     g.exit_practice()
 
@@ -638,7 +638,7 @@ def test_guide_puts_the_committee_first_and_one_question_at_a_time():
 
 # ------------------------------------------------------------------ one step at a time
 def test_the_corner_card_and_guide_never_show_a_step_before_it_is_reached():
-    """Elena hands over the guided case a step at a time: neither the strip the corner
+    """Gatto hands over the guided case a step at a time: neither the strip the corner
     card reads nor the GUIDE screen names a step the player has not reached yet."""
     from web.terminal import render
     g = _game()
@@ -673,7 +673,8 @@ def test_the_strip_carries_what_the_corner_card_needs():
     for k in ("key", "n", "of", "brief", "part", "parts", "prev", "look"):
         assert k in s, k
     assert s["n"] == 1 and s["of"] == len(guided.SCRIPT) and s["prev"] == ""
-    assert s["look"].get("style") == "bun", "the portrait is not Elena's"
+    from career.floor import COLLEAGUES
+    assert s["look"] == COLLEAGUES["gatto"].look, "the portrait is not Gatto's"
     g.act(guided.CASE_ID, "screen"); g.view("DES", guided.CASE_ID)
     s2 = guided.strip(g.career)
     assert s2["n"] == 2 and s2["prev"] == guided.SCRIPT[0].done

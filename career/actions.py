@@ -341,7 +341,7 @@ INTRO_PARTS = ("intro", "scene", "tour", "terminal")
 def watch_intro(c: Career, part: str = "intro") -> Result:
     """A part of the first morning has been watched, or skipped. Free, and gates nothing.
 
-    `intro` is the title and Elena's set-up, `scene` the cutscene after it (the offer in
+    `intro` is the title and Gatto's set-up, `scene` the cutscene after it (the offer in
     the committee room, the lift up to 31, the floor revealed), `tour` her walk round the floor, `terminal`
     her tour of the screen the first time you sit down. Each plays once for a campaign;
     `INTRO` replays the first. Watching one again changes nothing on the save.
