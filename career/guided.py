@@ -35,6 +35,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from analysis.steps import READING
 from career.model import Career
 from career.world import Listing, World
 
@@ -179,7 +180,7 @@ class Step:
 SCRIPT: tuple[Step, ...] = (
     Step(
         key="screen", number="", title="Screen the name",
-        gatto="ch. 14, pp. 416-423 (what distressed investing is)",
+        gatto=READING["screen"],
         brief=("Before any of the seven steps, decide whether the name is worth an hour. "
                "Screening is half an hour: the one-page summary, the quotes and the dated "
                "news. You are asking one question, which is whether the price is telling "
@@ -203,7 +204,7 @@ SCRIPT: tuple[Step, ...] = (
     ),
     Step(
         key="s1", number="1", title="Sources and Uses",
-        gatto="ch. 5, pp. 142-154 (the memo's sources and uses section at p. 152)",
+        gatto=READING["s1"],
         brief=("Where did the money come from, and what was it spent on? For a company "
                "whose debt is already trading the question becomes: why does this capital "
                "structure exist, and who is selling it to you today?"),
@@ -228,7 +229,7 @@ SCRIPT: tuple[Step, ...] = (
     ),
     Step(
         key="s2", number="2", title="Qualitative Analysis",
-        gatto="ch. 6, pp. 155-186 (the eight business risks at pp. 157-172; management at p. 178)",
+        gatto=READING["s2"],
         brief=("Before the numbers: is the problem the industry's or the company's? Gatto "
                "scores eight business risks. A credit can survive a bad year in a good "
                "business; it rarely survives a good year in a dying one."),
@@ -251,7 +252,7 @@ SCRIPT: tuple[Step, ...] = (
     ),
     Step(
         key="s3a", number="3(a)", title="Profitability",
-        gatto="ch. 7, pp. 187-223 (misleading expenses at p. 211)",
+        gatto=READING["s3a"],
         brief=("What does this business really earn? Management prints an adjusted EBITDA "
                "with add-backs. Your job is to decide which of them you would defend in a "
                "room, line by line. Every multiple you apply later is applied to this number."),
@@ -274,7 +275,7 @@ SCRIPT: tuple[Step, ...] = (
     ),
     Step(
         key="s3b", number="3(b)", title="Cash Flow and Liquidity",
-        gatto="ch. 8, pp. 224-254 (the last word on liquidity at p. 252)",
+        gatto=READING["s3b"],
         brief=("Can the company pay its bills until the debt matures? Profit is an opinion; "
                "cash is a fact. Liquidity is cash plus what the revolver will still lend you, "
                "measured against what you burn."),
@@ -296,7 +297,7 @@ SCRIPT: tuple[Step, ...] = (
     ),
     Step(
         key="s3c", number="3(c)", title="Capital Structure",
-        gatto="ch. 9, pp. 255-282 (the table at p. 260, ratios at p. 262, off-balance-sheet at p. 266)",
+        gatto=READING["s3c"],
         brief=("Who gets paid first, and how much debt sits ahead of you? Leverage is "
                "cumulative: what matters is the multiple of EBITDA through the instrument "
                "you own, counting everything ranked ahead of it."),
@@ -320,7 +321,7 @@ SCRIPT: tuple[Step, ...] = (
     ),
     Step(
         key="s4", number="4", title="Forecasting",
-        gatto="ch. 10, pp. 283-318 (the downside case at p. 309)",
+        gatto=READING["s4"],
         brief=("Your forecast, not management's. The base case is what you expect; the "
                "downside is the one that matters to a lender, because it is the case in "
                "which you have to be right."),
@@ -341,7 +342,7 @@ SCRIPT: tuple[Step, ...] = (
     ),
     Step(
         key="s5", number="5", title="Corporate Valuation",
-        gatto="ch. 11, pp. 319-336 (comps at p. 321, precedents at p. 324, liquidation at p. 330)",
+        gatto=READING["s5"],
         brief=("What is the whole enterprise worth, and so where does value run out? Value "
                "the business, then pour it down the capital structure. The tranche where it "
                "runs out is the fulcrum: the one that is partly covered and will own the "
@@ -370,8 +371,7 @@ SCRIPT: tuple[Step, ...] = (
     ),
     Step(
         key="s6", number="6", title="Structuring and Documentation",
-        gatto=("ch. 12, pp. 337-365 (collateral at p. 348, covenants at p. 349, amendments at "
-               "p. 358); ch. 18, pp. 498-513 (asset-stripping at p. 499, uptiering at p. 502)"),
+        gatto=READING["s6"],
         brief=("What can the company, or a majority of your fellow lenders, do to you without "
                "asking? Your waterfall says how big the pie is. The credit agreement says "
                "who may take a slice of it before you are paid. This is the step most "
@@ -405,7 +405,7 @@ SCRIPT: tuple[Step, ...] = (
     ),
     Step(
         key="s7", number="7", title="Investment Recommendation and Credit Committee Memo",
-        gatto="ch. 13, pp. 366-414",
+        gatto=READING["s7"],
         brief=("Write it down and defend it. The committee cannot know the answer yet, so it "
                "judges what it can: whether your memo argues with itself, and whether your "
                "conviction is supported by the work you did."),
@@ -429,7 +429,7 @@ SCRIPT: tuple[Step, ...] = (
     ),
     Step(
         key="trade", number="", title="Trade, then commit",
-        gatto="ch. 19, pp. 514-572 (fundamental value plays at p. 529); IRR and MOIC, ch. 3, pp. 109-111",
+        gatto=READING["trade"],
         brief=("Put the view on, at the size the committee gave you, or decide not to. Then "
                "commit: trading in the name closes and the resolution clock starts. This is "
                "the one thing that completes without you, because you already decided it."),
@@ -450,7 +450,7 @@ SCRIPT: tuple[Step, ...] = (
     ),
     Step(
         key="resolve", number="", title="Wait for the answer",
-        gatto="ch. 15, pp. 424-442 (how long these take)",
+        gatto=READING["resolve"],
         brief=("Situations take months. Run the world forward until it resolves. Nothing "
                "else is asked of you."),
         opens=(),
@@ -463,7 +463,7 @@ SCRIPT: tuple[Step, ...] = (
     ),
     Step(
         key="debrief", number="", title="The debrief",
-        gatto="ch. 18, pp. 498-513",
+        gatto=READING["debrief"],
         brief=("Now everything can be said. DBRF shows what happened and what you made or "
                "lost; your calls have been marked against the answer. Below, step by step, "
                "is what each piece of work should have found."),

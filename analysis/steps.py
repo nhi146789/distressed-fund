@@ -26,6 +26,8 @@ class Step:
     deliverable: str
     hints: list[str] = field(default_factory=list)
     record: list[str] = field(default_factory=list)   # what the player writes down
+    reading: str = ""           # Gatto: chapter, pages, and what those pages cover (READING)
+    try_this: tuple[str, ...] = ()   # screen codes and drills that practise it (TRY_THIS)
 
 
 STEPS: list[Step] = [
@@ -270,3 +272,88 @@ STEPS: list[Step] = [
 STEP_BY_KEY = {s.key: s for s in STEPS}
 
 
+
+
+# --------------------------------------------------------------------------- the book
+# Where each step, and each stop of the guided case outside the seven, is in Gatto.
+# Page numbers are the PDF's, as `tools/gatto.py toc` prints them. This is the one copy:
+# `career.guided` reads its `gatto` lines from here. Cite only; the prose stays in the book.
+READING: dict[str, str] = {
+    "screen": "ch. 14, pp. 416-423 (what distressed investing is)",
+    "s1": "ch. 5, pp. 142-154 (the memo's sources and uses section at p. 152)",
+    "s2": "ch. 6, pp. 155-186 (the eight business risks at pp. 157-172; management at p. 178)",
+    "s3a": "ch. 7, pp. 187-223 (misleading expenses at p. 211)",
+    "s3b": "ch. 8, pp. 224-254 (the last word on liquidity at p. 252)",
+    "s3c": "ch. 9, pp. 255-282 (the table at p. 260, ratios at p. 262, off-balance-sheet at p. 266)",
+    "s4": "ch. 10, pp. 283-318 (the downside case at p. 309)",
+    "s5": "ch. 11, pp. 319-336 (comps at p. 321, precedents at p. 324, liquidation at p. 330)",
+    "s6": ("ch. 12, pp. 337-365 (collateral at p. 348, covenants at p. 349, amendments at "
+           "p. 358); ch. 18, pp. 498-513 (asset-stripping at p. 499, uptiering at p. 502)"),
+    "s7": "ch. 13, pp. 366-414 (the two specimen memos, VCC at p. 377 and HCA at p. 399)",
+    "trade": "ch. 19, pp. 514-572 (fundamental value plays at p. 529); IRR and MOIC, ch. 3, pp. 109-111",
+    "resolve": "ch. 15, pp. 424-442 (how long these take)",
+    "debrief": "ch. 18, pp. 498-513",
+}
+
+# The screens and drills that practise each step, in the order to open them. A drill is
+# `XL n`, numbered as the XL screen numbers `drills.ALL`.
+TRY_THIS: dict[str, tuple[str, ...]] = {
+    "s1": ("FIL", "SU"),
+    "s2": ("QA", "MGMT"),
+    "s3a": ("FA", "QTR", "XL 1", "XL 2"),
+    "s3b": ("CF", "XL 3"),
+    "s3c": ("CAP", "MAT"),
+    "s4": ("FCST", "XL 3"),
+    "s5": ("VAL", "WF", "XL 6", "XL 5"),
+    "s6": ("DOCS", "COV", "XL 4"),
+    "s7": ("MEMO",),
+}
+
+for _s in STEPS:
+    _s.reading, _s.try_this = READING[_s.key], TRY_THIS[_s.key]
+
+# The book's chapters the game cites: (chapter, short title, first page, last page).
+CHAPTERS: tuple[tuple[int, str, int, int], ...] = (
+    (3, "A primer on leveraged credit trading terminology", 103, 122),
+    (5, "Step 1: Sources and uses", 142, 154),
+    (6, "Step 2: Qualitative analysis", 155, 186),
+    (7, "Step 3(a): Profitability", 187, 223),
+    (8, "Step 3(b): Cash flow and liquidity", 224, 254),
+    (9, "Step 3(c): Capital structure", 255, 282),
+    (10, "Step 4: Forecasting", 283, 318),
+    (11, "Step 5: Corporate valuation", 319, 336),
+    (12, "Step 6: Structuring and documentation", 337, 365),
+    (13, "Step 7: The investment recommendation and credit committee memo", 366, 414),
+    (14, "Introduction to distressed debt investing", 416, 423),
+    (15, "Bankruptcy 101", 424, 442),
+    (18, "Liability management and creditor-on-creditor violence", 498, 513),
+    (19, "Making money in distressed situations", 514, 572),
+)
+
+_GUIDED_STOPS = {"screen": "Screening a name", "trade": "Trading and committing",
+                 "resolve": "Waiting for resolution", "debrief": "The debrief"}
+
+
+def cited_chapters(reading: str) -> list[int]:
+    """The chapters a reading line cites, in order: 'ch. 12, ...; ch. 18, ...' -> [12, 18]."""
+    import re
+    return [int(n) for n in re.findall(r"ch\. (\d+)", reading)]
+
+
+def book_index() -> list[dict]:
+    """Chapter by chapter, the part of the book the game uses and where it uses it.
+
+    Each row: chapter, title, pages ("142-154"), and `used_by`, a list of
+    {"key", "label", "try_this"} for each step or guided-case stop that cites it.
+    """
+    out = []
+    for ch, title, first, last in CHAPTERS:
+        used = []
+        for key, reading in READING.items():
+            if ch not in cited_chapters(reading):
+                continue
+            st = STEP_BY_KEY.get(key)
+            label = f"Step {st.number}: {st.title}" if st else _GUIDED_STOPS[key]
+            used.append({"key": key, "label": label, "try_this": TRY_THIS.get(key, ())})
+        out.append({"chapter": ch, "title": title, "pages": f"{first}-{last}", "used_by": used})
+    return out
