@@ -1,6 +1,6 @@
 # Design note: the thesis breaks while you hold (roadmap item a)
 
-Draft for Vinh's approval, 8 December 2026. Nothing here is built. The open questions are in §7; the build waits for answers to them.
+Approved by Vinh, 8 December 2026, with the suggested answer to every question in §7. Nothing here is built yet; the build starts with the Cases & market chat (§6).
 
 ## 1. What changes for the player
 
@@ -51,7 +51,7 @@ Neither mark touches a statistic. Standing, Street and Credibility never change 
 
 Rough size: 2–4 usage windows, in the order above.
 
-## 7. Questions for Vinh
+## 7. Decisions (Vinh accepted each suggestion, 8 Dec 2026)
 
 1. **Flip.** Allow long-to-short on the same tranche? It is realistic and teaches the most, but it doubles the cases to mark. *Suggested: yes, but only after a half-day re-underwrite.*
 2. **How many events.** Two or three per case, or more on the authored six? *Suggested: two or three for all, three on the authored six.*
