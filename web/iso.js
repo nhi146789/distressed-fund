@@ -492,18 +492,65 @@ function body(g, x, y, z, n, facing){
   const shirt = n.shirt || '#5a7fd0', skin = n.skin || '#d8a579', hair = n.hair || '#2d2118';
   const side = facing === 'e' || facing === 'w';
   const bw = side ? 0.32 : 0.44, bd = side ? 0.44 : 0.32;
-  box(g, x - bw / 2, y - bd / 2, bw, bd, z, 8, shirt);
-  box(g, x - 0.13, y - 0.13, 0.27, 0.26, z + 8, 5, skin);
-  if(n.bald){                                       // a bare crown, hair only at the sides and back
-    box(g, x - 0.13, y - 0.13, 0.27, 0.26, z + 13, 0.6, skin);
-    box(g, x - 0.15, y - 0.15, 0.04, 0.3, z + 10, 2.4, hair); box(g, x + 0.11, y - 0.15, 0.04, 0.3, z + 10, 2.4, hair);
-  } else box(g, x - 0.15, y - 0.15, 0.31, 0.3, z + 11.6, 1.9, hair);
-  if(facing === 'n') box(g, x - 0.15, y + 0.05, 0.31, 0.1, z + 9, 3, hair);
-  else if(facing === 's'){
-    const [ex, ey] = P(x - 0.05, y + 0.135, z + 10.6);
-    g.fillStyle = '#2a2030'; g.fillRect(ex - 1.4, ey, 0.8, 0.8); g.fillRect(ex + 0.6, ey + 0.5, 0.8, 0.8);
-    if(n.beard) box(g, x - 0.13, y + 0.1, 0.27, 0.04, z + 8, 2.6, n.beard);   // the beard, facing you
-  } else if(facing === 'e'){ box(g, x - 0.15, y - 0.15, 0.1, 0.3, z + 9, 3, hair); }
+  box(g, x - bw / 2, y - bd / 2, bw, bd, z, 8, shirt);                         // the torso, three shades
+  box(g, x - bw / 2 - 0.02, y - bd / 2 - 0.02, bw + 0.04, bd + 0.04, z + 7.2, 0.8, mix(shirt, '#ffffff', 0.12));   // shoulders, catching the light
+  if(facing === 's'){                                                           // the front: a collar, and a tie if they wear one
+    const fy = y + bd / 2 + 0.004;
+    if(n.tie){
+      poly(g, [P(x - 0.09, fy, z + 8), P(x + 0.09, fy, z + 8), P(x, fy, z + 4.6)], '#e9eef5');
+      poly(g, [P(x - 0.025, fy, z + 7.6), P(x + 0.025, fy, z + 7.6), P(x + 0.035, fy, z + 2.6), P(x, fy, z + 2), P(x - 0.035, fy, z + 2.6)], n.tie);
+    } else poly(g, [P(x - 0.08, fy, z + 8), P(x + 0.08, fy, z + 8), P(x, fy, z + 6.4)], mix(shirt, '#ffffff', 0.35));
+  }
+  box(g, x - 0.06, y - 0.06, 0.12, 0.12, z + 7.8, 1.4, mix(skin, SHADE, 0.2));  // the neck
+  head(g, x, y, z + 11.4, n, facing, skin, hair);
+}
+/* A rounded head, lit from the window side and shaded on the other, with the hair as
+   the portrait has it (short, long, bun, crop, bald) and a face when it is turned to you. */
+function head(g, x, y, z, n, facing, skin, hair){
+  const [hx, hy] = P(x, y, z), r = 3.3, ry = r * 1.08;
+  const shape = () => { g.beginPath(); g.ellipse(hx, hy, r, ry, 0, 0, Math.PI * 2); };
+  const st = n.style || (n.bald ? 'bald' : 'short');
+  if(st === 'long' && facing !== 'n'){                                          // long hair, behind the head
+    g.fillStyle = hair; g.beginPath(); g.ellipse(hx, hy + 1.4, r + 0.6, ry + 1.6, 0, 0, Math.PI * 2); g.fill(); }
+  const sk = g.createRadialGradient(hx - 1.2, hy - 1.3, 0.3, hx, hy, r * 1.3);
+  sk.addColorStop(0, mix(skin, '#ffffff', 0.2)); sk.addColorStop(0.55, skin); sk.addColorStop(1, mix(skin, SHADE, 0.35));
+  g.fillStyle = sk; shape(); g.fill();
+  g.save(); shape(); g.clip();
+  const hs = mix(hair, SHADE, 0.3);
+  if(st === 'bald'){                                                            // hair low at the sides and back only
+    g.fillStyle = hair;
+    if(facing !== 'e') g.fillRect(hx - r, hy - 0.2, 1.1, 2.2);
+    if(facing !== 'w') g.fillRect(hx + r - 1.1, hy - 0.2, 1.1, 2.2);
+    if(facing === 'n') g.fillRect(hx - r, hy + 0.4, 2 * r, 1.8);
+  } else {
+    const low = facing === 'n' ? hy + ry * 0.55 : st === 'crop' ? hy - ry * 0.45 : hy - ry * 0.2;
+    const hg = g.createLinearGradient(hx - r, 0, hx + r, 0);
+    hg.addColorStop(0, mix(hair, '#ffffff', 0.12)); hg.addColorStop(1, hs);
+    g.fillStyle = hg; g.fillRect(hx - r - 1, hy - ry - 1, 2 * r + 2, low - (hy - ry - 1));
+    if(facing === 's' && st !== 'crop'){                                        // a parting: the fringe dips at one side
+      g.beginPath(); g.ellipse(hx - 1.2, low, 1.8, 0.9, 0, 0, Math.PI); g.fill(); }
+    if(facing === 'e') g.fillRect(hx - r, hy - ry, 1.6, ry * 1.4);              // hair at the back of the head
+    if(facing === 'w') g.fillRect(hx + r - 1.6, hy - ry, 1.6, ry * 1.4);
+  }
+  if(n.beard && facing !== 'n'){ g.fillStyle = n.beard; g.fillRect(hx - r, hy + ry * 0.35, 2 * r, ry); }
+  g.restore();
+  if(st === 'bun'){ g.fillStyle = hair; g.beginPath(); g.ellipse(hx + 0.4, hy - ry - 0.6, 1.3, 1.1, 0, 0, Math.PI * 2); g.fill(); }
+  g.strokeStyle = mix(skin, SHADE, 0.55); g.lineWidth = 0.25; shape(); g.stroke();   // a fine edge, as the furniture has
+  const eye = '#2a2030';
+  if(facing === 's'){
+    g.fillStyle = eye; g.fillRect(hx - 1.4, hy + 0.2, 0.7, 0.8); g.fillRect(hx + 0.7, hy + 0.2, 0.7, 0.8);
+    if(n.glasses){ g.strokeStyle = n.glasses; g.lineWidth = 0.3; g.strokeRect(hx - 1.8, hy, 1.4, 1.2); g.strokeRect(hx + 0.4, hy, 1.4, 1.2); }
+  } else if(facing === 'e'){ g.fillStyle = eye; g.fillRect(hx + 1.3, hy + 0.2, 0.6, 0.8); }
+  else if(facing === 'w'){ g.fillStyle = eye; g.fillRect(hx - 1.9, hy + 0.2, 0.6, 0.8); }
+}
+/* A person dressed from their portrait (career/floor.py's look), so the face you talk
+   to and the figure at the desk are the same person. */
+function dressed(n){
+  if(!n || !n.key) return n;
+  const L = (S && S.floor && S.floor[n.key] && S.floor[n.key].look) || {};
+  return {...n, shirt: L.shirt || n.shirt, hair: L.hair || n.hair, skin: L.skin || n.skin,
+          tie: L.tie || n.tie, beard: L.beard || n.beard, glasses: L.glasses, style: L.style || n.style,
+          bald: L.style === 'bald' || n.bald};
 }
 /* Scenery people: their colours pulled a shade towards the room's grey, so the
    colleagues you can talk to are the ones that read first. */
@@ -520,10 +567,15 @@ function seated(x, y, facing, n){
     if(n.key) PLATES.push({n, at: [x, y], head: P(x, y, 24)});
   }, {person: n});
 }
-function standingBody(g, x, y, n, facing, bob){
-  const z = bob ? 0.6 : 0, trou = n.trousers || '#3f4256';
-  box(g, x - 0.17, y - 0.09, 0.14, 0.18, 0, 8 + z, trou);
-  box(g, x + 0.03, y - 0.09, 0.14, 0.18, 0, 8 + z, trou);
+function standingBody(g, x, y, n, facing, bob, walk){
+  // `walk`, when given, is a phase: the body rises a little on each step and the legs
+  // take turns. Without it, `bob` is the old two-frame lift (0 or 1).
+  const trou = n.trousers || '#3f4256';
+  const sw = walk === undefined ? null : Math.sin(walk);
+  const z = sw === null ? (bob ? 0.6 : 0) : Math.abs(sw) * 0.8;
+  const la = sw === null ? 0 : Math.max(0, sw) * 0.9, lb = sw === null ? 0 : Math.max(0, -sw) * 0.9;
+  box(g, x - 0.17, y - 0.09, 0.14, 0.18, la, 8 + z - la, trou);
+  box(g, x + 0.03, y - 0.09, 0.14, 0.18, lb, 8 + z - lb, trou);
   body(g, x, y, 8 + z, n, facing);
   return P(x, y, 25 + z);
 }
@@ -1049,7 +1101,7 @@ const TOUR = window.TOUR = {
     return item(x + y, [], g => {
       const [sx, sy] = P(x, y, 0);
       g.save(); g.globalAlpha = 0.25; g.fillStyle = SHADE; g.beginPath(); g.ellipse(sx, sy, 4, 2, 0, 0, Math.PI * 2); g.fill(); g.restore();
-      const head = standingBody(g, x, y, S.boss, this.facing, moving ? Math.floor(t * 8) % 2 : 0);
+      const head = standingBody(g, x, y, dressed(S.boss), this.facing, 0, moving ? t * 8 : undefined);
       PLATES.push({n: S.boss, at: [x, y], head});
     });
   },
@@ -1426,13 +1478,14 @@ function cutLevel(it, hidden){
   CUTS.set(it, v);
   return v;
 }
+let PFACE = 's', PLAST = null;
 let KEY = '', BASE = null, GLOW = null, ITEMS = null, STATIC = null, PLATES = [], YOU = null, SPAWNED = false;
 
 function build(){
   STATIC = scenery();
-  for(const n of S.npcs){ const st = SEAT[n.key]; if(st) STATIC.push(seated(st[0], st[1], st[2], n)); }
-  if(S.boss && !TOUR.on) STATIC.push(seated(SEAT.ferrance[0], SEAT.ferrance[1], 's', S.boss));   // TOUR: up and walking
-  if(S.cohead) STATIC.push(seated(SEAT.kamensky[0], SEAT.kamensky[1], 's', S.cohead));
+  for(const n of S.npcs){ const st = SEAT[n.key]; if(st) STATIC.push(seated(st[0], st[1], st[2], dressed(n))); }
+  if(S.boss && !TOUR.on) STATIC.push(seated(SEAT.ferrance[0], SEAT.ferrance[1], 's', dressed(S.boss)));   // TOUR: up and walking
+  if(S.cohead) STATIC.push(seated(SEAT.kamensky[0], SEAT.kamensky[1], 's', dressed(S.cohead)));
   SOLIDS = [];
   for(const it of STATIC){
     if(it.solid) SOLIDS.push(it.solid);
@@ -1485,6 +1538,11 @@ window.isoDraw = function(){
   SND.weather(weather);                  // the rain you can hear, when the sky says rain
 
   const [pgx, pgy] = G(player.x, player.y);
+  // which way you face: the way you last walked, along whichever axis you moved most
+  if(PLAST){ const mx = pgx - PLAST[0], my = pgy - PLAST[1];
+    if(Math.hypot(mx, my) > 0.004) PFACE = Math.abs(mx) > Math.abs(my) ? (mx > 0 ? 'e' : 'w') : (my > 0 ? 's' : 'n'); }
+  PLAST = [pgx, pgy];
+  const walk = player.moving ? t * 9 : undefined;
   const dyn = [item(pgx + pgy, [], g => {
     const [sx, sy] = P(pgx, pgy, 0);
     // a soft shadow under you, darker at the middle, so you stand on the floor
@@ -1495,8 +1553,8 @@ window.isoDraw = function(){
     const ink = '#1c1626', you = {shirt: '#e0a93b', hair: '#241a12', skin: '#e0b78f', trousers: '#2b3350'};
     const sil = {shirt: ink, hair: ink, skin: ink, trousers: ink};
     for(const [ox, oy] of [[-0.45, 0], [0.45, 0], [0, -0.45], [0, 0.45]]){
-      g.save(); g.translate(ox, oy); standingBody(g, pgx, pgy, sil, 's', player.bob); g.restore(); }
-    const [hx, hy] = standingBody(g, pgx, pgy, you, 's', player.bob);
+      g.save(); g.translate(ox, oy); standingBody(g, pgx, pgy, sil, PFACE, 0, walk); g.restore(); }
+    const [hx, hy] = standingBody(g, pgx, pgy, you, PFACE, 0, walk);
     const hop = Math.sin(t * 4) > 0 ? 0 : 0.8;
     poly(g, [[hx - 2, hy - 4 + hop], [hx + 2, hy - 4 + hop], [hx, hy - 1.2 + hop]], C.gold);
     const [ux, uy] = onScreen([hx, hy]);
@@ -1504,7 +1562,7 @@ window.isoDraw = function(){
   })];
   if(TOUR.on) dyn.push(TOUR.draw());
   if(S.intern){
-    const n = S.intern, [ix, iy] = SEAT.intern;
+    const n = dressed(S.intern), [ix, iy] = SEAT.intern;
     dyn.push(item(ix + iy, [], g => {
       const head = standingBody(g, ix, iy, n, 'e', Math.floor(t * 1.3) % 2);
       box(g, ix + 0.22, iy - 0.05, 0.06, 0.24, 12, 3, '#f6f2ea');
