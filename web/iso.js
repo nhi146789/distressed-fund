@@ -1478,7 +1478,7 @@ function cutLevel(it, hidden){
   CUTS.set(it, v);
   return v;
 }
-let PFACE = 's', PLAST = null;
+let PFACE = 's';
 let KEY = '', BASE = null, GLOW = null, ITEMS = null, STATIC = null, PLATES = [], YOU = null, SPAWNED = false;
 
 function build(){
@@ -1538,10 +1538,18 @@ window.isoDraw = function(){
   SND.weather(weather);                  // the rain you can hear, when the sky says rain
 
   const [pgx, pgy] = G(player.x, player.y);
-  // which way you face: the way you last walked, along whichever axis you moved most
-  if(PLAST){ const mx = pgx - PLAST[0], my = pgy - PLAST[1];
-    if(Math.hypot(mx, my) > 0.004) PFACE = Math.abs(mx) > Math.abs(my) ? (mx > 0 ? 'e' : 'w') : (my > 0 ? 's' : 'n'); }
-  PLAST = [pgx, pgy];
+  // Which way you face: from the keys you hold, not from how far you moved, so it
+  // cannot flicker. One key moves you along both floor axes at once (a tie), and a wall
+  // that stops one axis would swap the winner every frame. On a diagonal you keep the
+  // facing you had if it is one of the two directions held.
+  if(player.moving && typeof keys !== 'undefined'){
+    const k = c => keys[c[0]] || keys[c[1]];
+    const sx = (k(['arrowright', 'd']) ? 1 : 0) - (k(['arrowleft', 'a']) ? 1 : 0);
+    const sy = (k(['arrowdown', 's']) ? 1 : 0) - (k(['arrowup', 'w']) ? 1 : 0);
+    const h = sx > 0 ? 'e' : sx < 0 ? 'w' : null, v = sy > 0 ? 's' : sy < 0 ? 'n' : null;
+    if(h && v){ if(PFACE !== h && PFACE !== v) PFACE = v; }
+    else if(h || v) PFACE = h || v;
+  }
   const walk = player.moving ? t * 9 : undefined;
   const dyn = [item(pgx + pgy, [], g => {
     const [sx, sy] = P(pgx, pgy, 0);
