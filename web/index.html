@@ -298,7 +298,7 @@
   #coach.on{display:block}
   #coach.vis{transform:none;opacity:1}
   #coach .cw{display:flex;gap:.8em;padding:.75em .9em .2em}
-  #coach canvas{width:60px;height:60px;image-rendering:pixelated;flex:0 0 auto;
+  #coach canvas{width:60px;height:60px;image-rendering:auto;flex:0 0 auto;
          border:1px solid #2a2418;cursor:pointer}
   #coach .ch{font:10.5px/1.35 ui-monospace,Menlo,monospace;color:#ff9e2c;letter-spacing:.12em}
   #coach .ch span{color:#7d808c}
@@ -348,7 +348,7 @@
          border-top:2px solid #ff9e2c;padding:.9em 1.2em .8em;display:none;
          box-shadow:0 10px 40px rgba(0,0,0,.5)}
   #lesson.on{display:flex;gap:1em;align-items:flex-start}
-  #lesson canvas{width:54px;height:54px;image-rendering:pixelated;flex:0 0 auto;border:1px solid #2a2418}
+  #lesson canvas{width:54px;height:54px;image-rendering:auto;flex:0 0 auto;border:1px solid #2a2418}
   #lesson .lb{flex:1;min-width:0}
   #lesson .tk{font:11px/1.3 ui-monospace,Menlo,monospace;color:#ff9e2c;letter-spacing:.16em;display:flex;gap:.6em}
   #lesson .tk em{margin-left:auto;color:#4e515c;font-style:normal}
@@ -910,34 +910,69 @@ function drawChatter(){
 function shadeHex(hex, f){ const v=parseInt(hex.slice(1),16);
   return `rgb(${Math.round(((v>>16)&255)*f)},${Math.round(((v>>8)&255)*f)},${Math.round((v&255)*f)})`; }
 function face(x0, y0, s, p, talking, blink, g){
-  // `g`: another canvas's context (COACH's portrait); the office canvas otherwise.
-  const P = g ? (x,y,w,h,c) => { g.fillStyle = c; g.fillRect(x0+x*s, y0+y*s, w*s, h*s); }
-              : (x,y,w,h,c) => px(x0+x*s, y0+y*s, w*s, h*s, c);
-  const h = p.hair, sk = p.skin, d = shadeHex(sk,.8), k = '#1a1410', m = '#7a3a32';
-  P(0,0,20,20,C.panel2); P(0,14,20,6,'#0b1222');
-  P(2,17,16,3,p.shirt); P(3,16,14,1,p.shirt); P(8,16,4,1,C.ink);
-  if(p.tie) P(9,16,2,4,p.tie);
-  P(8,13,4,3,d); P(6,4,8,10,sk); P(5,5,10,8,sk); P(4,8,1,2,sk); P(15,8,1,2,sk);
-  if(p.style==='long'){ P(4,4,2,10,h); P(14,4,2,10,h); }
-  if(p.style==='bald'){ P(5,5,1,3,h); P(14,5,1,3,h); P(8,4,4,1,shadeHex(sk,.93)); }   // sides only, light on the crown
-  else if(p.style!=='crop'){ P(5,3,10,2,h); P(6,2,8,1,h); P(5,5,1,2,h); P(14,5,1,2,h); }
-  else { P(6,3,8,1,h); P(5,4,10,1,h); }
-  if(p.style==='bun'){ P(8,0,4,2,h); if(p.streak) P(11,3,2,1,p.streak); }
-  if(p.style==='swept') P(10,4,4,1,h);
-  if(p.style==='messy'){ P(5,1,2,1,h); P(9,1,1,1,h); P(13,1,2,1,h); P(7,4,2,1,h); }
-  if(p.beard){ P(5,10,1,3,p.beard); P(14,10,1,3,p.beard); P(5,12,10,1,p.beard); P(6,13,8,1,p.beard); P(8,11,4,1,p.beard); }
-  const b = shadeHex(h,.7);
-  if(p.mood==='stern'){ P(7,7,1,1,b); P(8,8,1,1,b); P(12,7,1,1,b); P(11,8,1,1,b); }
-  else if(p.mood==='worried'){ P(7,8,1,1,b); P(8,7,1,1,b); P(11,7,1,1,b); P(12,8,1,1,b); }
-  else { P(7,7,2,1,b); P(11,7,2,1,b); }
-  if(blink){ P(8,10,1,1,k); P(11,10,1,1,k); } else { P(8,9,1,2,k); P(11,9,1,2,k); }
-  if(p.glasses){ const q=p.glasses; P(7,8,3,1,q); P(10,8,3,1,q); P(7,11,3,1,q); P(10,11,3,1,q);
-                 P(7,8,1,4,q); P(12,8,1,4,q); P(9,9,2,1,q); }
-  P(9,11,2,1,d);
-  if(talking){ P(8,12,4,2,'#5a2a2a'); P(9,12,2,1,C.ink); }
-  else if(p.mood==='grin'){ P(8,12,4,1,m); P(7,11,1,1,m); P(12,11,1,1,m); }
-  else if(p.mood==='worried'){ P(8,12,4,1,m); P(7,13,1,1,m); P(12,13,1,1,m); }
-  else P(8,12,4,1, p.mood==='stern' ? '#5a2f2a' : m);
+  // The portrait as the office draws the person: blocks in three shades (front, a lit
+  // top, a shaded side), seen from just right of front so the face reads. The square is
+  // 20 cells; `s` is canvas units per cell. `g`: a canvas of its own (COACH, LESSON),
+  // the office canvas otherwise. Colours, hair, beard, tie and glasses come from the look.
+  g = g || ctx;
+  const SH = '#4b3566', D = 0.42;                                     // depth recedes up and to the right
+  const Q = (x, z, d) => [x0 + (x + d * D) * s, y0 + (20 - z - d * D * 0.8) * s];
+  const fill = (pts, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(...pts[0]);
+    for(const q of pts.slice(1)) g.lineTo(...q); g.closePath(); g.fill(); };
+  // a block: x across, z up, d into the picture; front, top and right side
+  const bx = (xa, xb, za, zb, da, db, col) => {
+    fill([Q(xb, za, da), Q(xb, za, db), Q(xb, zb, db), Q(xb, zb, da)], mix(col, SH, 0.3));
+    fill([Q(xa, zb, da), Q(xb, zb, da), Q(xb, zb, db), Q(xa, zb, db)], mix(col, '#ffffff', 0.1));
+    fill([Q(xa, za, da), Q(xb, za, da), Q(xb, zb, da), Q(xa, zb, da)], col);
+  };
+  const flat = (xa, xb, za, zb, d, col) => fill([Q(xa, za, d), Q(xb, za, d), Q(xb, zb, d), Q(xa, zb, d)], col);
+  const shirt = p.shirt || '#5a7fd0', skin = p.skin || '#d8a579', hair = p.hair || '#2d2118';
+  const st = p.style || 'short', hs = mix(hair, SH, 0.25), ink = '#2a2030';
+  g.fillStyle = C.panel2; g.fillRect(x0, y0, 20 * s, 20 * s);
+  g.fillStyle = '#0b1222'; g.fillRect(x0, y0 + 15 * s, 20 * s, 5 * s);
+  if(st === 'long') bx(4.2, 13.8, 6, 14.5, 3.2, 5.2, hs);                // long hair, behind
+  bx(2.5, 15.5, 0, 6.2, 0.4, 4.4, shirt);                                // shoulders and chest
+  if(p.tie){ flat(7.9, 10.1, 3.8, 6.2, 0.39, '#e9eef5'); flat(8.6, 9.4, 0.4, 5.8, 0.38, p.tie); }
+  else flat(8.1, 9.9, 4.9, 6.2, 0.39, mix(shirt, '#ffffff', 0.3));
+  bx(7.6, 10.4, 6.2, 7.4, 1.4, 3.4, mix(skin, SH, 0.2));                 // the neck
+  bx(5, 13, 7.2, 15.2, 0.6, 4.6, skin);                                  // the head
+  // hair
+  if(st === 'bald'){
+    flat(5, 13, 14.6, 15.2, 0.59, mix(skin, '#ffffff', 0.1));
+    bx(4.6, 5.3, 10.6, 13.4, 1.4, 4.8, hair); bx(12.7, 13.4, 10.6, 13.4, 1.4, 4.8, hair);
+  } else {
+    const top = st === 'crop' ? 15.9 : 16.4;
+    bx(4.6, 13.4, 14.2, top, 0.2, 5, hair);                               // the cap
+    if(st !== 'crop'){
+      bx(4.6, 5.3, 11, 14.2, 0.5, 5, hs); bx(12.7, 13.4, 11, 14.2, 0.5, 5, hs);   // sides past the ears
+      flat(5, 10.2, 13.3, 14.2, 0.58, hair); flat(5, 6.6, 12.5, 13.3, 0.58, hair); // a fringe, longer on one side
+    }
+    if(st === 'bun') bx(7.8, 10.2, top, top + 1.8, 1.6, 3.6, hair);
+    if(p.streak) flat(10.6, 12.2, 14.4, 15.6, 0.19, p.streak);
+  }
+  // the face
+  const brow = mix(hair, '#000000', 0.15), lo = p.mood === 'stern' ? -0.35 : p.mood === 'worried' ? 0.3 : 0;
+  if(blink){ flat(6.6, 7.9, 11, 11.35, 0.58, ink); flat(10.1, 11.4, 11, 11.35, 0.58, ink); }
+  else { flat(6.8, 7.8, 10.6, 11.9, 0.58, ink); flat(10.2, 11.2, 10.6, 11.9, 0.58, ink);
+         flat(7.1, 7.45, 11.4, 11.75, 0.57, 'rgba(255,255,255,.7)'); flat(10.5, 10.85, 11.4, 11.75, 0.57, 'rgba(255,255,255,.7)'); }
+  flat(6.5, 8.1, 12.4 + lo, 12.85 + lo, 0.58, brow); flat(9.9, 11.5, 12.4 + lo, 12.85 + lo, 0.58, brow);
+  flat(8.7, 9.4, 9.6, 10.7, 0.58, mix(skin, SH, 0.22));                  // the nose's shadow
+  flat(5.6, 6.8, 9.4, 10, 0.58, 'rgba(210,110,90,.18)'); flat(11.2, 12.4, 9.4, 10, 0.58, 'rgba(210,110,90,.18)');
+  if(p.beard){
+    flat(5, 13, 7.2, 9.5, 0.57, p.beard); flat(5, 6, 9.5, 11, 0.57, p.beard); flat(12, 13, 9.5, 11, 0.57, p.beard);
+    flat(7.4, 10.6, 9.3, 9.8, 0.565, p.beard);                             // the moustache
+  }
+  const lip = '#7a3a32';
+  if(talking) flat(8.1, 9.9, 8.1, 9.1, 0.56, '#4a1f1f');
+  else if(p.mood === 'grin'){ flat(7.7, 10.3, 8.5, 8.9, 0.56, lip); flat(7.3, 7.7, 8.9, 9.3, 0.56, lip); flat(10.3, 10.7, 8.9, 9.3, 0.56, lip); }
+  else if(p.mood === 'worried'){ flat(8, 10, 8.7, 9.1, 0.56, lip); flat(7.6, 8, 8.3, 8.7, 0.56, lip); flat(10, 10.4, 8.3, 8.7, 0.56, lip); }
+  else flat(8, 10, 8.6, 9, 0.56, p.mood === 'stern' ? '#5a2f2a' : lip);
+  if(p.glasses){
+    const q = p.glasses;
+    for(const [a, b] of [[6.3, 8.3], [9.7, 11.7]]){
+      flat(a, b, 12, 12.3, 0.55, q); flat(a, b, 10.2, 10.5, 0.55, q); flat(a, a + 0.3, 10.2, 12.3, 0.55, q); flat(b - 0.3, b, 10.2, 12.3, 0.55, q); }
+    flat(8.3, 9.7, 11.5, 11.8, 0.55, q);
+  }
 }
 const YOU_LOOK = {skin:'#e0b78f', hair:'#241a12', style:'swept', shirt:C.gold, mood:'calm'};
 
@@ -3831,7 +3866,7 @@ const COACH = {
     if(g.flag && b.kind !== 'done') body += `<p class="gf">${esc(g.flag)}</p>`;
     const more = this.queue.length
       ? `<button data-c="next">NEXT STEP \u203a</button>` : `<button data-c="guide">GUIDE</button>`;
-    el.innerHTML = `<div class="cw"><canvas width="20" height="20" title="Click to put him away or bring him back"></canvas>
+    el.innerHTML = `<div class="cw"><canvas width="120" height="120" title="Click to put him away or bring him back"></canvas>
         <div><div class="ch">${who}</div><div class="ct">${label}</div>
         <div class="ch"><span>${b.kind === 'end' ? '' : esc(g.title || '')}</span></div></div></div>
       <div class="cb">${body}</div>
@@ -3861,7 +3896,7 @@ const COACH = {
     const now = performance.now();
     const talking = now < this.talkUntil && Math.floor(now / 120) % 2 === 0;
     const blink = (now % 3700) < 120;
-    face(0, 0, 1, this.cur.look || {}, talking, blink, this.g);
+    face(0, 0, 6, this.cur.look || {}, talking, blink, this.g);
   },
 };
 COACH.init();
@@ -3919,13 +3954,13 @@ const LESSON = {
     const body = last
       ? `${esc(g.line || '')}${g.next ? ` <b>${esc(g.next)}</b>` : ''}`
       : esc(L.text);
-    this.el.innerHTML = `<canvas width="20" height="20"></canvas><div class="lb">
+    this.el.innerHTML = `<canvas width="120" height="120"></canvas><div class="lb">
       <div class="tk">${kick}<em>${Math.min(this.i + 1, n + 1)} / ${n + 1}</em></div>
       <div class="tw">${who}</div><p>${body}</p>
       <div class="tf"><b>ENTER</b> ${last ? 'START' : 'NEXT'}${last ? '' : ' &nbsp;\u00b7&nbsp; <b>S</b> SHOW IT ALL'}</div></div>`;
     this.el.className = 'on';
     this.cv = this.el.querySelector('canvas');
-    face(0, 0, 1, g.look || {}, false, false, this.cv.getContext('2d'));
+    face(0, 0, 6, g.look || {}, false, false, this.cv.getContext('2d'));
     const key = this.fn + ':' + this.i;              // repaints do not repeat him
     if(key !== this.said){ this.said = key; if(SND.ctx && SND.on) SND.phrase('ferrance', 0, SND.ctx.currentTime + 0.05); }
     $inp.blur();
