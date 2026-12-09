@@ -142,6 +142,23 @@ function box(g, x, y, w, d, z0, h, col){
   poly(g, [P(x, y+d, z0), P(x+w, y+d, z0), P(x+w, y+d, z1), P(x, y+d, z1)], face(col, 0.3));
   poly(g, [P(x+w, y, z0), P(x+w, y+d, z0), P(x+w, y+d, z1), P(x+w, y, z1)], face(col, 0.14));
   poly(g, [P(x, y, z1), P(x+w, y, z1), P(x+w, y+d, z1), P(x, y+d, z1)], col);
+  outline(g, x, y, w, d, z0, z1);
+}
+/* A thin dark line round every block, and a fainter one where its faces meet, so each
+   edge reads crisply against the pastel room. The width is fixed in screen pixels,
+   whatever the zoom, and a block too small to carry a line gets none. */
+const EDGE = 'rgba(38,28,52,', EDGE_PX = 1.1;
+function outline(g, x, y, w, d, z0, z1){
+  const k = g.getTransform().a || 1, lw = EDGE_PX / k;
+  const a = P(x, y + d, z0), b = P(x + w, y + d, z0), c = P(x + w, y, z0), e = P(x + w, y, z1),
+        f = P(x, y, z1), h = P(x, y + d, z1), n = P(x + w, y + d, z1);
+  if(Math.hypot(b[0] - f[0], a[1] - e[1]) * k < 6) return;
+  g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.lineTo(...c); g.lineTo(...e); g.lineTo(...f); g.lineTo(...h); g.closePath();
+  g.strokeStyle = EDGE + '0.62)'; g.lineWidth = lw; g.stroke();
+  g.beginPath(); g.moveTo(...n); g.lineTo(...b); g.moveTo(...n); g.lineTo(...h); g.moveTo(...n); g.lineTo(...e);
+  g.strokeStyle = EDGE + '0.3)'; g.lineWidth = lw * 0.8; g.stroke();
+  g.restore();
 }
 /* A quad on a plane of constant y (faces the viewer's left) or constant x (right). */
 const onY = (g, y, x0, x1, z0, z1, col) => poly(g, [P(x0, y, z0), P(x1, y, z0), P(x1, y, z1), P(x0, y, z1)], col);
