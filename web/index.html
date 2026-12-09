@@ -205,6 +205,16 @@
         padding:.35em .9em;pointer-events:none}
   #hint b{color:#ff9e2c;font-weight:700}
   #hint span{white-space:nowrap}
+  /* The key line is shown for the first working days, then only on ?. A small tab in the
+     corner says how to get it back. */
+  body.keys-off #hint{display:none}
+  #hintq{position:fixed;bottom:8px;right:12px;display:none;color:#c9cedb;
+         font:var(--hs,12px) ui-monospace,Menlo,monospace;letter-spacing:.06em;
+         background:rgba(7,10,20,.92);border:1px solid #262c3d;border-radius:6px;
+         padding:.35em .7em;pointer-events:none}
+  #hintq b{color:#ff9e2c;font-weight:700}
+  body.keys-off #hintq{display:block}
+  body.term #hintq, body.desk #hintq{display:none}
   /* The negotiating table (TABLE): the room, the track, the hand. Drawn by negHtml. */
   .neg{max-width:min(var(--gw,860px), 900px);margin:4px 0 10px;user-select:none}
   .neg-room{position:relative;border:1px solid #23262f;overflow:hidden;background:#b98f8f}
@@ -494,7 +504,8 @@
 <div id="ttour"></div>
 <div id="coach"></div>
 <div id="lesson"></div>
-<div id="hint"><span><b>WASD / ARROWS</b> MOVE</span> &nbsp;·&nbsp; <span><b>E</b> INTERACT</span> &nbsp;·&nbsp; <span><b>1-9</b> CHOOSE</span> &nbsp;·&nbsp; <span><b>TAB</b> THE SCREEN</span> &nbsp;·&nbsp; <span><b>`</b> BACK</span> &nbsp;·&nbsp; <span><b>M</b> MUTE</span> &nbsp;·&nbsp; <span><b>N</b> MUSIC</span> &nbsp;·&nbsp; <span><b>F</b> FULL SCREEN</span></div>
+<div id="hint"><span><b>WASD / ARROWS</b> MOVE</span> &nbsp;·&nbsp; <span><b>E</b> INTERACT</span> &nbsp;·&nbsp; <span><b>1-9</b> CHOOSE</span> &nbsp;·&nbsp; <span><b>TAB</b> THE SCREEN</span> &nbsp;·&nbsp; <span><b>`</b> BACK</span> &nbsp;·&nbsp; <span><b>M</b> MUTE</span> &nbsp;·&nbsp; <span><b>N</b> MUSIC</span> &nbsp;·&nbsp; <span><b>F</b> FULL SCREEN</span> &nbsp;·&nbsp; <span><b>?</b> HIDE KEYS</span></div>
+<div id="hintq"><b>?</b> KEYS</div>
 <script>
 let W = 480;              // ISO: the demo widens this to the window's shape (fit)
 const H = 270;
@@ -875,7 +886,7 @@ function nameplate(n){
   const w = ctx.measureText(lbl).width;
   const x = Math.max(2, Math.min(W-w-pipW-2, n.x - (w+pipW)/2));
   const y = n.y - 34;
-  px(x-3, y-1, w+pipW+6, 10, 'rgba(8,12,24,.85)');
+  px(x-3, y-1, w+pipW+6, 10, C.panel2);           // solid: the floor must not show through
   px(x-3, y-1, w+pipW+6, 1, C.line);
   text(lbl, x, y, (f && f.talked) ? C.dim : C.mute);
   // Rapport, shown on the plate: access you cannot see is a door you cannot find.
@@ -1112,8 +1123,15 @@ function nearest(){
 }
 
 /* ---------------------------------------------------------------- top bar */
+/* The key line: on for the first KEYS_DAYS working days, then off unless ? asks for it.
+   ? flips it either way; the choice lasts for the visit. */
+const KEYS_DAYS = 3;
+let keysWanted = null;                           // null: follow the day; true/false: ? chose
+function keysOn(){ return keysWanted !== null ? keysWanted : !(S && S.desk_day >= KEYS_DAYS); }
+function keyLine(){ document.body.classList.toggle('keys-off', !keysOn()); }
 function drawTopBar(){
   px(0,0,W,28,C.panel2); px(0,27,W,1,C.line);
+  keyLine();
   if(!S) return;
   text('DAY '+S.day, 6, 4, C.gold);
   // After the day however many digits it has: DAY 130 ran into the date.
@@ -1446,6 +1464,7 @@ addEventListener('keydown', async (e) => {
   if(k==='escape' || k==='`'){ if(dialog) SND.close(); dialog = null; return; }
   if(k==='m'){ SND.init(); SND.toggle(); return; }
   if(k==='n'){ SND.init(); SND.toggleMusic(); return; }
+  if(k==='?'){ keysWanted = !keysOn(); keyLine(); return; }
   if(k==='f'){                                   // true full screen, no browser chrome
     if(document.fullscreenElement) document.exitFullscreen();
     else document.documentElement.requestFullscreen().catch(()=>{});

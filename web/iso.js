@@ -1703,7 +1703,8 @@ window.isoDraw = function(){
       const top = (hb.getBoundingClientRect().top - cr.top) * H / cr.height;
       ly = Math.min(ly, Math.floor(top) - 16);
     }
-    px(6, ly, Math.min(W - 12, CW * (l.length + 1) + 6), 12, 'rgba(10,15,30,.75)');
+    px(6, ly, Math.min(W - 12, CW * (l.length + 1) + 6), 12, C.panel2);         // solid, like the plates
+    px(6, ly, Math.min(W - 12, CW * (l.length + 1) + 6), 1, C.line);
     text(l, 9, ly + 2, C.mute);
   }
 };
