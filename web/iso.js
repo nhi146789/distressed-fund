@@ -2,7 +2,7 @@
 
    The whole floor of Howe & Partners, a distressed-debt fund, seen from one fixed
    elevated corner in the style of the reference Vinh chose: a soft low-poly room at
-   three times the game's resolution, an orange hexagon carpet, dusty pink walls, lilac
+   three times the game's resolution, a navy hexagon carpet, dusty pink walls, lilac
    chairs, beige CRTs, yellow lamps, glass partitions, and long sun stripes through a
    wall of windows with violet shade wherever the sun does not reach.
 
@@ -230,7 +230,7 @@ const STAFF = [
 ];
 
 /* --------------------------------------------------------------- the floor
-   Hexagon outlines, orange on orange, worked out pixel by pixel once and kept;
+   Hexagon outlines, tone on tone (navy on the open floor), worked out pixel by pixel once and kept;
    lavender in the private rooms, peach in the lounge, pale stone at reception. */
 function zoneOf(x, y){
   if(inR(ROOM.recep, x, y)) return 'stone';
@@ -238,8 +238,16 @@ function zoneOf(x, y){
   if(inR(ROOM.lounge, x, y)) return 'peach';
   return 'warm';
 }
+/* The open floor's carpet: navy, Vinh's choice of 9 Dec 2026 over the old orange.
+   `?carpet=` previews the others (orange, teal, sand). */
+const CARPETS = {
+  orange: {base: '#e47038', line: '#f4965c', deep: '#d86430'},
+  teal:   {base: '#5f8f8c', line: '#78a6a2', deep: '#567f7c'},
+  navy:   {base: '#4f5b78', line: '#66739a', deep: '#465170'},
+  sand:   {base: '#c9ae8c', line: '#dac3a4', deep: '#bea282'},
+};
 const PAL = {
-  warm:  {base: '#e47038', line: '#f4965c', deep: '#d86430'},
+  warm:  CARPETS[new URLSearchParams(location.search).get('carpet')] || CARPETS.navy,
   peach: {base: '#ee9670', line: '#f8b692', deep: '#e68a64'},
   lav:   {base: '#9676aa', line: '#b092c2', deep: '#8a6a9e'},
 };
