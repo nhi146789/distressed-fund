@@ -1409,6 +1409,16 @@ const SCENE = window.SCENE = {
 };
 
 /* --------------------------------------------------------------- the frame */
+/* Walls down: how far each tall thing in front of you is cut, 0 standing to 1 down.
+   Kept per item, so the cut eases over a few frames; people are never cut. */
+const CUT = 7;                         // the stub left standing, in the same units as WALL
+const CUTS = new WeakMap();
+function cutLevel(it, hidden){
+  const was = CUTS.get(it) || 0, now = was + ((hidden ? 1 : 0) - was) * 0.2;
+  const v = Math.abs(now - (hidden ? 1 : 0)) < 0.01 ? (hidden ? 1 : 0) : now;
+  CUTS.set(it, v);
+  return v;
+}
 let KEY = '', BASE = null, GLOW = null, ITEMS = null, STATIC = null, PLATES = [], YOU = null, SPAWNED = false;
 
 function build(){
@@ -1493,22 +1503,38 @@ window.isoDraw = function(){
   f.setTransform(K * CAM.z, 0, 0, K * CAM.z, -CAM.x * K * CAM.z, -CAM.y * K * CAM.z);
   PLATES = [];
   boardBars(f);
-  // Anything tall between you and the camera goes see-through, so you never lose
-  // yourself behind a pillar or a wall of the lifts.
-  const you0 = P(pgx, pgy, 12), myKey = pgx + pgy;
+  // Walls down, as The Sims does it: anything tall standing between the camera and you
+  // (a pillar, a glass partition, the lifts) is cut down to a stub a little above the
+  // floor, with a faint ghost of the rest, so you never lose yourself behind it. The cut
+  // eases in and out rather than snapping. Only height is cut; nothing is moved.
+  const myKey = pgx + pgy, foot = P(pgx, pgy, 0), head = P(pgx, pgy, 27);
+  const me0 = [foot[0] - 7, head[1] - 3, foot[0] + 7, foot[1] + 4];          // you on screen, with a margin
+  const tall = it => it.boxes.concat(it.solid ? [[it.solid[0], it.solid[1], it.solid[2] - it.solid[0],
+                                                  it.solid[3] - it.solid[1], 0, GLASS]] : [])
+                             .filter(([, , , , z0, h]) => z0 + h >= 18);
   const hides = it => {
-    if(it.key <= myKey) return false;
-    for(const [x, y, w, d, z0, h] of it.boxes.concat(it.solid ? [[it.solid[0], it.solid[1], it.solid[2] - it.solid[0], it.solid[3] - it.solid[1], 0, GLASS]] : [])){
-      if(z0 + h < 18) continue;
+    if(it.key <= myKey || it.person) return false;
+    for(const [x, y, w, d, z0, h] of tall(it)){
       const pts = [[x, y], [x + w, y], [x + w, y + d], [x, y + d]].flatMap(([a, b]) => [P(a, b, z0), P(a, b, z0 + h)]);
       const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
-      if(you0[0] > Math.min(...xs) - 3 && you0[0] < Math.max(...xs) + 3 && you0[1] > Math.min(...ys) && you0[1] < Math.max(...ys) + 4) return true;
+      if(Math.max(...xs) > me0[0] && Math.min(...xs) < me0[2] && Math.max(...ys) > me0[1] && Math.min(...ys) < me0[3]) return true;
     }
     return false;
   };
+  const stub = (g, it) => {                       // the part of each tall box below the cut
+    g.beginPath();
+    for(const [x, y, w, d, z0, h] of tall(it)){
+      if(z0 >= CUT) continue;
+      const base = [[x, y], [x + w, y], [x + w, y + d], [x, y + d]];
+      const q = hull(base.map(([a, b]) => P(a, b, z0)).concat(base.map(([a, b]) => P(a, b, Math.min(z0 + h, CUT)))));
+      g.moveTo(q[0][0], q[0][1]); for(const r of q.slice(1)) g.lineTo(r[0], r[1]); g.closePath();
+    }
+  };
   for(const it of all){
-    if(hides(it)){ f.save(); f.globalAlpha = 0.3; it.draw(f); f.restore(); }
-    else it.draw(f);
+    const lv = it.boxes.length || it.solid ? cutLevel(it, hides(it)) : 0;
+    if(lv < 0.01){ it.draw(f); continue; }
+    f.save(); f.globalAlpha = 1 - 0.85 * lv; it.draw(f); f.restore();          // the ghost of the whole
+    f.save(); stub(f, it); f.clip(); f.globalAlpha = lv; it.draw(f); f.restore();   // the stub, solid
   }
   pendants(f, phase);
   tint(f, phase, weather);

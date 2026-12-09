@@ -1269,7 +1269,7 @@ function loop(now){
     for(const n of crowd) nameplate(n);
     if(S.intern) nameplate({...S.intern, y: S.intern.y + 14});   // standing, so lower
     if(S.boss){
-      nameplate({x: S.boss.x, y: S.boss.y, name: 'M. GATTO'});
+      nameplate({x: S.boss.x, y: S.boss.y, name: S.boss.plate || S.boss.name});
       nameplate({x: S.boss.x, y: S.boss.y + 11, name: 'managing director'});
     }
     for(const s of S.stations) stationLabel(s, near && near.key===s.key);
