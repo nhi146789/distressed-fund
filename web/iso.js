@@ -488,11 +488,31 @@ function glassPieces(w){
 /* ------------------------------------------------------------------ people
    Low-poly, like the furniture: legs, a body in their shirt colour, a head, hair, and
    a face when they are turned towards you. */
-function body(g, x, y, z, n, facing){
+function body(g, x, y, z, n, facing, pose){
   const shirt = n.shirt || '#5a7fd0', skin = n.skin || '#d8a579', hair = n.hair || '#2d2118';
   const side = facing === 'e' || facing === 'w';
-  const bw = side ? 0.32 : 0.44, bd = side ? 0.44 : 0.32;
+  const bw = side ? 0.3 : 0.42, bd = side ? 0.42 : 0.3;
+  // Arms at the sides: swinging against the legs when walking, forward onto the desk
+  // when seated. The arm nearer the viewer is drawn after the torso, the other before.
+  const fd = {s: [0, 1], n: [0, -1], e: [1, 0], w: [-1, 0]}[facing] || [0, 1];
+  const ac = side ? [0, 1] : [1, 0], sleeve = mix(shirt, SHADE, 0.14);
+  const arm = k => {
+    const ox = x + ac[0] * k * (bw / 2 + 0.055), oy = y + ac[1] * k * (bd / 2 + 0.055);
+    if(pose && pose.sit){
+      const ex = ox + fd[0] * 0.3, ey = oy + fd[1] * 0.3;                       // upper arm down, forearm forward
+      box(g, ox - 0.05, oy - 0.05, 0.1, 0.1, z + 4.4, 3.6, sleeve);
+      box(g, Math.min(ox, ex) - 0.05, Math.min(oy, ey) - 0.05, Math.abs(ex - ox) + 0.1, Math.abs(ey - oy) + 0.1, z + 4, 1.2, sleeve);
+      box(g, ex - 0.045, ey - 0.045, 0.09, 0.09, z + 4, 1.1, skin);
+    } else {
+      const sw = (pose && pose.swing || 0) * k, ax = ox + fd[0] * sw, ay = oy + fd[1] * sw;
+      box(g, ax - 0.05, ay - 0.06, 0.1, 0.12, z + 1.6, 6.2, sleeve);
+      box(g, ax - 0.045, ay - 0.05, 0.09, 0.1, z + 0.4, 1.3, skin);             // the hand
+    }
+  };
+  const near = (ac[0] + ac[1]) > 0 ? 1 : -1;
+  arm(-near);
   box(g, x - bw / 2, y - bd / 2, bw, bd, z, 8, shirt);                         // the torso, three shades
+  box(g, x - bw / 2 - 0.005, y - bd / 2 - 0.005, bw + 0.01, bd + 0.01, z, 0.7, mix(n.trousers || '#3f4256', '#000000', 0.25));   // a belt
   box(g, x - bw / 2 - 0.02, y - bd / 2 - 0.02, bw + 0.04, bd + 0.04, z + 7.2, 0.8, mix(shirt, '#ffffff', 0.12));   // shoulders, catching the light
   if(facing === 's'){                                                           // the front: a collar, and a tie if they wear one
     const fy = y + bd / 2 + 0.004;
@@ -501,17 +521,25 @@ function body(g, x, y, z, n, facing){
       poly(g, [P(x - 0.025, fy, z + 7.6), P(x + 0.025, fy, z + 7.6), P(x + 0.035, fy, z + 2.6), P(x, fy, z + 2), P(x - 0.035, fy, z + 2.6)], n.tie);
     } else poly(g, [P(x - 0.08, fy, z + 8), P(x + 0.08, fy, z + 8), P(x, fy, z + 6.4)], mix(shirt, '#ffffff', 0.35));
   }
+  arm(near);
   box(g, x - 0.06, y - 0.06, 0.12, 0.12, z + 7.8, 1.4, mix(skin, SHADE, 0.2));  // the neck
-  head(g, x, y, z + 11.4, n, facing, skin, hair);
+  head(g, x, y, z + 11.2, n, facing, skin, hair);
 }
 /* A rounded head, lit from the window side and shaded on the other, with the hair as
    the portrait has it (short, long, bun, crop, bald) and a face when it is turned to you. */
 function head(g, x, y, z, n, facing, skin, hair){
-  const [hx, hy] = P(x, y, z), r = 3.3, ry = r * 1.08;
+  const [hx, hy] = P(x, y, z), r = 3.0, ry = r * 1.1;
   const shape = () => { g.beginPath(); g.ellipse(hx, hy, r, ry, 0, 0, Math.PI * 2); };
   const st = n.style || (n.bald ? 'bald' : 'short');
   if(st === 'long' && facing !== 'n'){                                          // long hair, behind the head
     g.fillStyle = hair; g.beginPath(); g.ellipse(hx, hy + 1.4, r + 0.6, ry + 1.6, 0, 0, Math.PI * 2); g.fill(); }
+  if(st !== 'bald' && st !== 'crop'){                                           // volume: the hair stands a little proud of the skull
+    g.fillStyle = mix(hair, SHADE, 0.15); g.beginPath(); g.ellipse(hx + 0.1, hy - 0.7, r + 0.35, ry + 0.1, 0, Math.PI, Math.PI * 2); g.fill(); }
+  if(facing === 's'){                                                           // ears
+    g.fillStyle = mix(skin, SHADE, 0.15);
+    g.beginPath(); g.ellipse(hx - r + 0.1, hy + 0.5, 0.55, 0.8, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(hx + r - 0.1, hy + 0.5, 0.55, 0.8, 0, 0, Math.PI * 2); g.fill();
+  }
   const sk = g.createRadialGradient(hx - 1.2, hy - 1.3, 0.3, hx, hy, r * 1.3);
   sk.addColorStop(0, mix(skin, '#ffffff', 0.2)); sk.addColorStop(0.55, skin); sk.addColorStop(1, mix(skin, SHADE, 0.35));
   g.fillStyle = sk; shape(); g.fill();
@@ -538,7 +566,10 @@ function head(g, x, y, z, n, facing, skin, hair){
   g.strokeStyle = mix(skin, SHADE, 0.55); g.lineWidth = 0.25; shape(); g.stroke();   // a fine edge, as the furniture has
   const eye = '#2a2030';
   if(facing === 's'){
-    g.fillStyle = eye; g.fillRect(hx - 1.4, hy + 0.2, 0.7, 0.8); g.fillRect(hx + 0.7, hy + 0.2, 0.7, 0.8);
+    g.fillStyle = eye; g.fillRect(hx - 1.3, hy + 0.1, 0.6, 0.75); g.fillRect(hx + 0.7, hy + 0.1, 0.6, 0.75);
+    g.fillStyle = mix(hair, '#000000', 0.1); g.fillRect(hx - 1.45, hy - 0.5, 0.9, 0.25); g.fillRect(hx + 0.55, hy - 0.5, 0.9, 0.25);   // brows
+    g.fillStyle = 'rgba(210,110,90,.22)'; g.fillRect(hx - 2, hy + 1.1, 0.8, 0.5); g.fillRect(hx + 1.2, hy + 1.1, 0.8, 0.5);    // cheeks
+    if(!n.beard){ g.fillStyle = mix(skin, '#7a3a32', 0.55); g.fillRect(hx - 0.55, hy + 1.75, 1.1, 0.3); }                      // the mouth
     if(n.glasses){ g.strokeStyle = n.glasses; g.lineWidth = 0.3; g.strokeRect(hx - 1.8, hy, 1.4, 1.2); g.strokeRect(hx + 0.4, hy, 1.4, 1.2); }
   } else if(facing === 'e'){ g.fillStyle = eye; g.fillRect(hx + 1.3, hy + 0.2, 0.6, 0.8); }
   else if(facing === 'w'){ g.fillStyle = eye; g.fillRect(hx - 1.9, hy + 0.2, 0.6, 0.8); }
@@ -563,7 +594,7 @@ function seated(x, y, facing, n){
   const dy = facing === 'n' ? -1 : facing === 's' ? 1 : 0, dx = facing === 'e' ? 1 : facing === 'w' ? -1 : 0;
   return item(x + y, [[x - 0.2, y - 0.2, 0.4, 0.4, 9, 14]], g => {
     box(g, x - 0.2 + Math.min(0, dx) * 0.4, y - 0.18 + Math.min(0, dy) * 0.4, 0.4 + Math.abs(dx) * 0.4, 0.36 + Math.abs(dy) * 0.4, 6.5, 2, n.trousers || '#3f4256');
-    body(g, x, y, 8.4, n, facing);
+    body(g, x, y, 8.4, n, facing, {sit: true});
     if(n.key) PLATES.push({n, at: [x, y], head: P(x, y, 24)});
   }, {person: n});
 }
@@ -574,9 +605,12 @@ function standingBody(g, x, y, n, facing, bob, walk){
   const sw = walk === undefined ? null : Math.sin(walk);
   const z = sw === null ? (bob ? 0.6 : 0) : Math.abs(sw) * 0.8;
   const la = sw === null ? 0 : Math.max(0, sw) * 0.9, lb = sw === null ? 0 : Math.max(0, -sw) * 0.9;
-  box(g, x - 0.17, y - 0.09, 0.14, 0.18, la, 8 + z - la, trou);
-  box(g, x + 0.03, y - 0.09, 0.14, 0.18, lb, 8 + z - lb, trou);
-  body(g, x, y, 8 + z, n, facing);
+  const shoe = '#2a2430', fs = {s: [0, 0.05], n: [0, -0.05], e: [0.05, 0], w: [-0.05, 0]}[facing] || [0, 0];
+  box(g, x - 0.17 + fs[0], y - 0.1 + fs[1], 0.14, 0.2, la, 1.2, shoe);        // shoes, a little forward of the legs
+  box(g, x + 0.03 + fs[0], y - 0.1 + fs[1], 0.14, 0.2, lb, 1.2, shoe);
+  box(g, x - 0.16, y - 0.08, 0.12, 0.16, la + 1.2, 8 + z - la - 1.2, trou);
+  box(g, x + 0.04, y - 0.08, 0.12, 0.16, lb + 1.2, 8 + z - lb - 1.2, trou);
+  body(g, x, y, 8 + z, n, facing, {swing: sw === null ? 0 : sw * 0.1});
   return P(x, y, 25 + z);
 }
 
