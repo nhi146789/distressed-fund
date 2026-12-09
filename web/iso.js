@@ -505,6 +505,13 @@ function body(g, x, y, z, n, facing){
     if(n.beard) box(g, x - 0.13, y + 0.1, 0.27, 0.04, z + 8, 2.6, n.beard);   // the beard, facing you
   } else if(facing === 'e'){ box(g, x - 0.15, y - 0.15, 0.1, 0.3, z + 9, 3, hair); }
 }
+/* Scenery people: their colours pulled a shade towards the room's grey, so the
+   colleagues you can talk to are the ones that read first. */
+const EXTRA_GREY = '#a4a1ad';
+function extra(n){
+  return {...n, shirt: mix(n.shirt, EXTRA_GREY, 0.45), hair: mix(n.hair, EXTRA_GREY, 0.25),
+          skin: mix(n.skin, EXTRA_GREY, 0.3), trousers: mix(n.trousers || '#3f4256', EXTRA_GREY, 0.35)};
+}
 function seated(x, y, facing, n){
   const dy = facing === 'n' ? -1 : facing === 's' ? 1 : 0, dx = facing === 'e' ? 1 : facing === 'w' ? -1 : 0;
   return item(x + y, [[x - 0.2, y - 0.2, 0.4, 0.4, 9, 14]], g => {
@@ -768,9 +775,9 @@ function scenery(){
   for(const [x, y] of PILLARS) push(pillar(x, y));
   for(const w of WALLS) push(glassPieces(w));
 
-  // the background staff, scenery only
+  // the background staff, scenery only, a shade greyer than anyone you can talk to
   for(const [x, y, facing, pose, shirt, hair, skin] of STAFF){
-    const n = {shirt, hair, skin};
+    const n = extra({shirt, hair, skin});
     if(pose === 'sit') push(seated(x, y, facing, n));
     else push(item(x + y, [], g => {
       standingBody(g, x, y, n, facing, false);
@@ -786,7 +793,7 @@ function extension(push){
   const hairs = ['#2a1d16', '#3a2a20', '#1d1510', '#b8b0a8', '#5a3a24', '#24180f'];
   const skins = ['#c99470', '#e2b896', '#8a5a3a', '#e8c4a4', '#a8744a', '#7a4e30'];
   let k = 0;
-  const someone = (x, y, f) => { const n = {shirt: shirts[k % 8], hair: hairs[k % 6], skin: skins[(k * 5) % 6]}; k++; push(seated(x, y, f, n)); };
+  const someone = (x, y, f) => { const n = extra({shirt: shirts[k % 8], hair: hairs[k % 6], skin: skins[(k * 5) % 6]}); k++; push(seated(x, y, f, n)); };
   // a bank to the right of reception, and one in front of the lounge and research
   for(const [x0, y0, cols, rows] of [[21.6, 0.6, 3, 2], [1.2, 12.6, 4, 2], [13.0, 12.6, 3, 2]]){
     for(let r = 0; r < rows; r++) for(let c = 0; c < cols; c++){
@@ -1480,8 +1487,16 @@ window.isoDraw = function(){
   const [pgx, pgy] = G(player.x, player.y);
   const dyn = [item(pgx + pgy, [], g => {
     const [sx, sy] = P(pgx, pgy, 0);
-    g.save(); g.globalAlpha = 0.25; g.fillStyle = SHADE; g.beginPath(); g.ellipse(sx, sy, 4, 2, 0, 0, Math.PI * 2); g.fill(); g.restore();
-    const [hx, hy] = standingBody(g, pgx, pgy, {shirt: '#e0a93b', hair: '#241a12', skin: '#e0b78f', trousers: '#2b3350'}, 's', player.bob);
+    // a soft shadow under you, darker at the middle, so you stand on the floor
+    const sh = g.createRadialGradient(sx, sy, 0, sx, sy, 6);
+    sh.addColorStop(0, 'rgba(30,20,40,.45)'); sh.addColorStop(1, 'rgba(30,20,40,0)');
+    g.save(); g.fillStyle = sh; g.beginPath(); g.ellipse(sx, sy, 6, 3, 0, 0, Math.PI * 2); g.fill(); g.restore();
+    // a thin dark outline: the figure in one colour, nudged a hair each way, then you on top
+    const ink = '#1c1626', you = {shirt: '#e0a93b', hair: '#241a12', skin: '#e0b78f', trousers: '#2b3350'};
+    const sil = {shirt: ink, hair: ink, skin: ink, trousers: ink};
+    for(const [ox, oy] of [[-0.45, 0], [0.45, 0], [0, -0.45], [0, 0.45]]){
+      g.save(); g.translate(ox, oy); standingBody(g, pgx, pgy, sil, 's', player.bob); g.restore(); }
+    const [hx, hy] = standingBody(g, pgx, pgy, you, 's', player.bob);
     const hop = Math.sin(t * 4) > 0 ? 0 : 0.8;
     poly(g, [[hx - 2, hy - 4 + hop], [hx + 2, hy - 4 + hop], [hx, hy - 1.2 + hop]], C.gold);
     const [ux, uy] = onScreen([hx, hy]);
@@ -1530,6 +1545,21 @@ window.isoDraw = function(){
       g.moveTo(q[0][0], q[0][1]); for(const r of q.slice(1)) g.lineTo(r[0], r[1]); g.closePath();
     }
   };
+  // What E reaches: a soft gold ring on the floor at it, under everything else
+  const busy = dialog || TOUR.on || SCENE.on;
+  const reach = busy ? null : (() => {
+    const p = nearestPerson(); if(p){ const st = seatOf(p); if(st) return {at: [st[0], st[1]], z: 26}; }
+    const s = nearest(); if(s && SPOT[s.key]) return {at: SPOT[s.key], z: 30};
+    return null;
+  })();
+  if(reach){
+    const [rx, ry] = P(reach.at[0], reach.at[1], 0), pulse = 0.75 + 0.25 * Math.sin(t * 3);
+    const rg = f.createRadialGradient(rx, ry, 0, rx, ry, 9);
+    rg.addColorStop(0, `rgba(240,190,80,${0.38 * pulse})`); rg.addColorStop(1, 'rgba(240,190,80,0)');
+    f.save(); f.fillStyle = rg; f.beginPath(); f.ellipse(rx, ry, 9, 4.5, 0, 0, Math.PI * 2); f.fill();
+    f.strokeStyle = `rgba(240,190,80,${0.7 * pulse})`; f.lineWidth = 0.6;
+    f.beginPath(); f.ellipse(rx, ry, 6, 3, 0, 0, Math.PI * 2); f.stroke(); f.restore();
+  }
   for(const it of all){
     const lv = it.boxes.length || it.solid ? cutLevel(it, hides(it)) : 0;
     if(lv < 0.01){ it.draw(f); continue; }
@@ -1539,6 +1569,12 @@ window.isoDraw = function(){
   pendants(f, phase);
   tint(f, phase, weather);
   ctx.drawImage(ITEMS, 0, 0, W, H);
+  if(reach) world(() => {                        // and a small gold chevron bobbing over it
+    const [mx, my] = P(reach.at[0], reach.at[1], reach.z), bob = Math.sin(t * 4) * 0.9;
+    const cx = mx, cy = my;
+    poly(ctx, [[cx - 2.4, cy - 4 + bob], [cx + 2.4, cy - 4 + bob], [cx, cy - 0.8 + bob]], '#1c1626');
+    poly(ctx, [[cx - 1.8, cy - 3.6 + bob], [cx + 1.8, cy - 3.6 + bob], [cx, cy - 1.2 + bob]], C.gold);
+  });
   world(() => { ctx.globalCompositeOperation = 'screen'; ctx.drawImage(GLOW, WR.x, WR.y, WR.w, WR.h); });
   if(FLASH > 0){ ctx.save(); ctx.globalAlpha = Math.min(0.18, FLASH); ctx.fillStyle = '#e8eeff'; ctx.fillRect(0, 0, W, H); ctx.restore(); }   // the room lights up with it
 
