@@ -541,7 +541,7 @@
 <div id="hintq"><b>?</b> KEYS</div>
 <script>
 let W = 480;              // ISO: the demo widens this to the window's shape (fit)
-const H = 270;
+let H = 270;              // ISO: and makes it taller in a window taller than 16:10 (fit)
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 cv.width = W; cv.height = H;
 
@@ -3831,11 +3831,14 @@ function fit(){
   // border on most monitors; a fractional scale fills the screen and the unevenness is
   // a fraction of a pixel. The hint line sits over the bottom edge rather than below it.
   if(ISO){
-    // ISO demo: the canvas takes the window's shape, so no monitor shows bars beside it
-    // no narrower than 16:10, the narrowest shape the top bar's layout fits
-    const w = clamp(Math.round(H * innerWidth / innerHeight), 432, 1200);
-    if(w !== W || cv.width !== w * ISO_K){
-      W = w; cv.width = W * ISO_K; cv.height = H * ISO_K; ctx.setTransform(ISO_K, 0, 0, ISO_K, 0, 0);
+    // ISO demo: the canvas takes the window's shape, so no monitor shows bars beside it,
+    // no narrower than 16:10, the narrowest shape the top bar's layout fits; a window
+    // taller than that gets a taller canvas showing more of the floor, not dark bands
+    // above and below that shift whenever the window's height changes
+    const w = clamp(Math.round(270 * innerWidth / innerHeight), 432, 1200);
+    const h = clamp(Math.round(w * innerHeight / innerWidth), 270, 640);
+    if(w !== W || h !== H || cv.width !== w * ISO_K){
+      W = w; H = h; cv.width = W * ISO_K; cv.height = H * ISO_K; ctx.setTransform(ISO_K, 0, 0, ISO_K, 0, 0);
     }
   }
   const s = Math.max(1, Math.min(innerWidth / W, innerHeight / H));

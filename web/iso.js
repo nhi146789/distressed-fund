@@ -77,13 +77,16 @@ addEventListener('keydown', e => {
 const onScreen = p => [(p[0] - CAM.x) * CAM.z, (p[1] - CAM.y) * CAM.z];
 function follow(target){
   const first = !CAM.ready;
-  CAM.z = first ? CAM.tz : CAM.z + (CAM.tz - CAM.z) * 0.12;
+  // the overview in a window taller than 16:10 (a taller canvas) comes in just enough
+  // that the floor still fills the frame, rather than showing where the world ends
+  const tz = CAM.tz <= 1.01 ? Math.max(1, H / (WR.h - 20)) : CAM.tz;
+  CAM.z = first ? tz : CAM.z + (tz - CAM.z) * 0.12;
   const vw = W / CAM.z, vh = H / CAM.z, bar = 28 / CAM.z;     // the top bar covers 28px
   let tx, ty;
   if(CAM.tz <= 1.01){
     // the overview: the whole office, as it was framed before
     tx = Math.max(0, Math.min(W - vw, target[0] - vw / 2));
-    ty = Math.max(-bar, Math.min(H - vh, target[1] - vh / 2 - 6));
+    ty = Math.max(-bar, Math.min(Math.max(-bar, WR.y + WR.h - vh), target[1] - vh / 2 - 6));
   } else {
     // close in: anywhere on the floor, which runs on past the frame, but never so high
     // that the view looks over the top of the walls
@@ -1792,7 +1795,7 @@ window.isoDraw = function(){
     }));
   }
   const all = STATIC.concat(dyn).sort((a, b) => a.key - b.key);
-  if(!ITEMS || ITEMS.width !== Math.ceil(W * K)) ITEMS = canvas(W, H);   // W follows the window
+  if(!ITEMS || ITEMS.width !== Math.ceil(W * K) || ITEMS.height !== Math.ceil(H * K)) ITEMS = canvas(W, H);   // W and H follow the window
   const f = ITEMS.getContext('2d');
   f.setTransform(1, 0, 0, 1, 0, 0); f.clearRect(0, 0, ITEMS.width, ITEMS.height);
   f.setTransform(K * CAM.z, 0, 0, K * CAM.z, -CAM.x * K * CAM.z, -CAM.y * K * CAM.z);
