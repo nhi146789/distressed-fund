@@ -111,7 +111,7 @@ def readme(wb: Workbook, drill: Drill, s) -> None:
         ("than a wrong one that was built properly — because in a real test the reviewer", False),
         ("is looking at exactly the same thing.", False),
         ("", False),
-        ("Save as .xlsx in this folder, keep the file name, and type GRADE in the terminal.", False),
+        ("Save as .xlsx in this folder and keep the file name. Each save is checked on the terminal; type XL n SUBMIT there when you are done.", False),
         ("", False),
         (f"Target time: {drill.minutes} minutes.", False),
     ]
