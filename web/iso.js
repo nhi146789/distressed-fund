@@ -1012,7 +1012,9 @@ window.isoBlocked = function(fx, fy){
    - your floor's staff (STAFF) go to named stops: the coffee, a colleague in the bank,
      the aisle, the lounge, the committee room and its window, reception, the lifts;
    - the rest of the firm, past the planters (EXT_SEATS), go to open places near their
-     desks out there, and never come onto your floor.
+     desks out there, and never come onto your floor; the one who gets up is one of the
+     six nearest you and goes somewhere within six tiles of you, so you see it rather than
+     it happening off the edge of the frame.
    They find their own way round the furniture: A* over a quarter-tile grid of where a
    person can stand (`isoBlocked` on your floor, the same solids out there), straightened
    where the line is clear. Calm, not busy: at most three up on your floor and two out
@@ -1126,14 +1128,18 @@ const STROLL = window.STROLL = {
   /* Someone gets up: one or two stops, nobody else's, reachable. */
   send(group){
     const busy = this.out.flatMap(w => w.stops.concat(w.goal ? [w.goal] : []));
-    const who = this.people.filter(p => p.g === group && !this.away.has(p.id));
+    let who = this.people.filter(p => p.g === group && !this.away.has(p.id));
     if(!who.length) return;
+    // out past the planters, the ones you can see get up: the six nearest you
+    if(group === 'ext'){ const me = G(player.x, player.y);
+      who = who.sort((a, b) => tileDist(a.seat, me) - tileDist(b.seat, me)).slice(0, 6); }
     const p = who[Math.floor(Math.random() * who.length)];
     let pool;
     if(group === 'main') pool = this.stops.filter(st => !busy.includes(st));
-    else pool = this.roomy.filter(([x, y]) => { const d = tileDist(p.seat, [x, y]);
-      return d > 2 && d < 8 && !busy.some(b => tileDist(b, [x, y]) < 1.5); })
-      .map(([x, y]) => [x, y, 'nesw'[Math.floor(Math.random() * 4)]]);
+    else { const me = G(player.x, player.y);         // near their desk, and in sight of you
+      pool = this.roomy.filter(([x, y]) => { const d = tileDist(p.seat, [x, y]);
+        return d > 2 && d < 8 && tileDist(me, [x, y]) < 6 && !busy.some(b => tileDist(b, [x, y]) < 1.5); })
+        .map(([x, y]) => [x, y, 'nesw'[Math.floor(Math.random() * 4)]]); }
     pool.sort(() => Math.random() - 0.5);
     const stops = pool.slice(0, Math.random() < 0.35 ? 2 : 1);
     if(!stops.length) return;
@@ -1153,7 +1159,8 @@ const STROLL = window.STROLL = {
 
   step(){
     const dt = Math.min(0.05, Math.max(0, t - this.last)); this.last = t;
-    if(CALM || TOUR.on || SCENE.on || !S || !STATIC){ if(this.out.length){ this.reset(); STATIC = null; } return; }
+    if(CALM || TOUR.on || SCENE.on || !S){ if(this.out.length){ this.reset(); STATIC = null; } return; }
+    if(!STATIC) return;                                   // the room is being rebuilt this frame
     if(!this.grids) this.build();
     if(t > this.next){
       const up = g => this.out.filter(w => w.p.g === g).length;
