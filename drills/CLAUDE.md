@@ -3,7 +3,7 @@
 Go here to add a drill or change how one is built, exported or graded.
 
 Files: `core.py` (stub builder, grader, gates, `MODELS_DIR`, `Drill.applies` / `why_not`),
-`coach.py` (where each input lives, the MD's comments on export, one coaching note per check), `ltm.py`, `three_statement.py`, `debt.py`, `covenant.py`, `waterfall.py`, `valuation.py`.
+`coach.py` (where each input lives, the MD's comments on export, one coaching note per check), `handoff.py` (the figure each tab hands to the next step, read from the player's own workbook only), `ltm.py`, `three_statement.py`, `debt.py`, `covenant.py`, `waterfall.py`, `valuation.py`.
 Full account: `docs/history.md` §1.1b. A new drill is one file following the same shape.
 
 ## Rules

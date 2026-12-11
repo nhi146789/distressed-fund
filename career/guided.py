@@ -576,12 +576,71 @@ def note_call(c: Career, field_: str) -> None:
         called.append(f)
 
 
+# How each step ends, as Gatto's chapters do: the figure on the tab just built, and the step
+# it carries into. (drill, tab name, the CELLS it reads, the sentence with {0}, {1}...)
+HANDOFF: dict[str, tuple[tuple[str, str, tuple[str, ...], str], ...]] = {
+    "s3a": (("fin", "Adjusted", ("ebitda",),
+             "Your Adjusted tab says {0}. That is the EBITDA you carry into 3(c)."),
+            ("ltm", "LTM", ("run_rate",),
+             "Your LTM tab carries the run-rate at {0}; hold it against the headline.")),
+    "s3b": (("fin", "Cash flow", ("fcf",),
+             "Your cash flow tab says free cash flow of {0}. That is what the runway rests "
+             "on, and what the forecast in Step 4 starts from."),),
+    "s3c": (("cov", "Covenants", ("tested", "cushion"),
+             "Your covenant tab tests at {0}, with {1} of EBITDA before a breach. That "
+             "cushion is what the downside in Step 4 has to eat through."),),
+    "s4": (("debt", "Forecast", ("exit_lev",),
+            "Your forecast tab ends at {0} net leverage. That is the debt your valuation "
+            "in Step 5 has to cover."),),
+    "s5": (("val", "Valuation", ("ev_low", "ev_high"),
+            "Your valuation tab says {0} to {1}. That is the pie the documents in Step 6 "
+            "decide how to slice."),
+           ("wf", "Waterfall", ("fulcrum",),
+            "Your waterfall tab names {0} as the fulcrum.")),
+}
+
+
+def handoff_lines(c: Career, step: Step) -> list[str]:
+    """What the player's own graded tabs hand on from this step.
+
+    Read only from a tab the player has submitted, and only what they built in it. With no
+    graded tab he says so and prints nothing: the answer is never shown in its place.
+    """
+    rows = HANDOFF.get(step.key)
+    if not rows:
+        return []
+    from drills import handoff
+    from situations.library import get_case
+    s = get_case(CASE_ID)
+    graded = (getattr(c, "drills", None) or {}).get(CASE_ID, {})
+    out, missing = [], []
+    for key, tab, names, line in rows:
+        if key not in graded:
+            missing.append(f"{tab} (XL {handoff.drill_no(key)})")
+            continue
+        got = [handoff.read(n, s, practice_models_dir()) for n in names]
+        if any(g is None for g in got):
+            out.append(f"Your {tab} tab is graded, but I cannot read the figure it hands "
+                       f"on. Fill the cell and save it in Excel.")
+        else:
+            out.append(line.format(*got))
+    if missing and not out:
+        out.append("There is no graded tab behind this step yet, so I have nothing of yours "
+                   "to point at: " + ", ".join(missing) + ".")
+    return out
+
+
+def done_line(c: Career, step: Step) -> str:
+    """What he says when a step is done: the script's line, then what your tab hands on."""
+    return " ".join([step.done, *handoff_lines(c, step)])
+
+
 def advanced(before: Step | None, c: Career) -> str:
     """What he says when a piece of work moved the guide on, or '' if it did not."""
     after = current(c)
     if before is None or after is before:
         return ""
-    line = f"{MENTOR.split()[-1]}: {before.done}"
+    line = f"{MENTOR.split()[-1]}: {done_line(c, before)}"
     if after is not None:
         label = f"Step {after.number}: {after.title}" if after.number else after.title
         line += f"  Next — {label}. Type GUIDE."
@@ -598,7 +657,7 @@ def strip(c: Career) -> dict:
                         "campaign; PRACTICE RESTART runs Calderon again.",
                 "next": "PRACTICE EXIT", "flag": "", "key": "done",
                 "n": len(SCRIPT), "of": len(SCRIPT), "brief": "", "part": 1, "parts": 1,
-                "prev": SCRIPT[-1].done, "look": mentor_look()}
+                "prev": done_line(c, SCRIPT[-1]), "look": mentor_look()}
     todo = [t for t in st.needs if not met(c, t)]
     i = SCRIPT.index(st)
     return {"who": MENTOR,
@@ -612,7 +671,7 @@ def strip(c: Career) -> dict:
             # step is in here, so nothing ahead can be shown.
             "key": st.key, "n": i + 1, "of": len(SCRIPT), "brief": st.brief,
             "part": len(st.needs) - len(todo) + 1, "parts": len(st.needs),
-            "prev": SCRIPT[i - 1].done if i > 0 else "", "look": mentor_look()}
+            "prev": done_line(c, SCRIPT[i - 1]) if i > 0 else "", "look": mentor_look()}
 
 
 def mentor_look() -> dict:

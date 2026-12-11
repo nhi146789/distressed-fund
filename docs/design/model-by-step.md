@@ -39,7 +39,7 @@ The game breaks that chain on every name, not only in the guided case:
 
 **3. The `model` action and its hours.** "Build the model" stays at 3 hours, but it now opens the Forecast tab in the workbook, as well as the FCST screen. Doing the 3(a)–3(c) tabs in Excel counts as time already spent on `filings`/`capstruct`. No hours are added, so the 18.5-hour coverage figure does not move. A player who skips Excel can still call numbers by hand. Their committee then reads "no model behind this call". That costs Credibility only, and the number itself is never marked wrong for it.
 
-**4. The guided case.** On Calderon, each of the seven steps ends the way Gatto's chapter does: the MD's `done` line points to the tab just built and the number it hands on ("Your 3(a) tab says $X. That is the EBITDA you carry into 3(c)."). The reading line (`analysis.steps.READING`) gains the exhibit pages above.
+**4. The guided case.** On Calderon, each of the seven steps ends the way Gatto's chapter does: the MD's `done` line points to the tab just built and the number it hands on ("Your 3(a) tab says $X. That is the EBITDA you carry into 3(c)."). The reading line (`analysis.steps.READING`) gains the exhibit pages above. Built 11 December 2026: `guided.done_line` reads the player's own submitted tab through `drills/handoff.py` (`HANDOFF` in `career/guided.py` says which tab and cell each step hands on); with no submitted tab he says so and prints no figure. `READING` cites the JCPenney example in chapters 6 to 12. Held by `tests/test_guided_handoff.py`.
 
 **5. The MD coaches the Excel, and says where to look.** Approved 10 December 2026.
 
