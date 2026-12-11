@@ -1131,17 +1131,19 @@ const TOUR = window.TOUR = {
 /* ----------------------------------------------------------------- SCENE
    The opening cutscene, once per campaign, between the title card and TOUR. First a
    short film seen through your eyes (#film in index.html, drawn here on a 256 by 144
-   canvas scaled up square-pixelled, letterboxed, subtitled): Ferrance across the committee
+   unit grid widened to the window's shape, filling the screen, subtitled over the foot of
+   the picture, and drawn in the office's blocks): Ferrance across the committee
    table, backlit by the morning window behind him, talking, then standing and reaching over to shake your
    hand. Then the lift up to 31 (#lift), and the floor seen whole before the camera
    closes in on you at the lifts. You have no control; ENTER moves on a line, S skips the
    lot. He murmurs his lines (SND.phrase), as he does on the floor. Nothing in it carries a price, a name on the
    screen or an answer. */
-const FW = 256, FH = 144, FS = 5;          // drawn in 256 by 144 units, at five pixels each
+const FH = 144;                            // drawn 144 units tall, as wide as the window's shape
+let FS = 5;                                // canvas pixels a unit, set to the screen when it plays
 // The city through the glass: fixed, so every playing shows the same skyline.
 const SKYLINE = (() => { let s = 7, out = [], x = -6;
   const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
-  while(x < FW + 6){ const w = 8 + Math.floor(r() * 16), h = 14 + Math.floor(r() * 46);
+  while(x < 1000){ const w = 8 + Math.floor(r() * 16), h = 14 + Math.floor(r() * 46);
     const lit = []; for(let i = 0; i < w * h / 26; i++) lit.push([2 + Math.floor(r() * (w - 4)), 3 + Math.floor(r() * (h - 4))]);
     out.push({x, w, h, c: r() < 0.5 ? '#3b3552' : '#463e60', lit}); x += w + Math.floor(r() * 3); }
   return out; })();
@@ -1175,7 +1177,13 @@ const SCENE = window.SCENE = {
       this.el = document.getElementById('film');
       this.el.innerHTML = `<canvas></canvas><div class="bar top"></div><div class="bar bot">
           <div class="sub"></div><div class="foot"><b>ENTER</b> CONTINUE &nbsp;·&nbsp; <b>S</b> SKIP</div></div>`;
-      this.cv = this.el.querySelector('canvas'); this.cv.width = FW * FS; this.cv.height = FH * FS;
+      // the whole screen: 144 units tall, as many wide as the window's shape allows,
+      // at the screen's own resolution
+      this.cv = this.el.querySelector('canvas');
+      const vw = innerWidth, vh = innerHeight, dpr = devicePixelRatio || 1;
+      this.fw = Math.max(192, Math.round(FH * vw / vh));
+      FS = Math.min(12, vh * dpr / FH);
+      this.cv.width = Math.round(this.fw * FS); this.cv.height = Math.round(FH * FS);
       this.g = this.cv.getContext('2d');
       this.el.className = 'on';
       requestAnimationFrame(() => this.el.classList.add('vis'));
@@ -1230,172 +1238,129 @@ const SCENE = window.SCENE = {
     requestAnimationFrame(go);
   },
 
-  /* One frame of the film. He sits against the morning window, so he is a soft dark
-     shape with a warm rim of light: no face to stare back at you, as in a real shot. */
+  /* One frame of the film, drawn as the office is drawn: blocks with a lit top, a
+     shaded side and a thin dark edge, in the floor's own colours (pale pink walls,
+     white window frames, a cream table, lilac chairs). He is the same blocky figure as
+     his portrait in the dialogues (`face` in index.html), large, backlit by the morning. */
   paint(){
     const g = this.g, now = performance.now(), T = (now - this.t0) / 1000;
-    const R = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
-    g.setTransform(FS, 0, 0, FS, 0, 0); g.clearRect(0, 0, FW, FH);
+    const W0 = this.fw, cx0 = W0 / 2;
+    const SH = '#4b3566', D = 0.42, ink = 'rgba(38,28,52,.62)';
+    const k = mix;
+    g.setTransform(FS, 0, 0, FS, 0, 0); g.clearRect(0, 0, W0, FH);
     // the camera: a slow push in, a breath of handheld sway, a tilt up as he stands
     const z = 1 + Math.min(T, 40) * 0.0025 + this.stand * 0.04;
     const sx = Math.sin(T * 0.7) * 0.8, sy = Math.sin(T * 0.53) * 0.5 - this.stand * 10;
-    g.setTransform(z * FS, 0, 0, z * FS, (FW / 2 * (1 - z) + sx) * FS, (FH / 2 * (1 - z) - sy) * FS);
-    // the room: back wall, the window and the city, bright with the morning
-    R(-20, -40, FW + 40, FH + 80, '#241d30');
-    const sky = g.createLinearGradient(0, -30, 0, 92);
-    sky.addColorStop(0, '#8aa0d0'); sky.addColorStop(0.55, '#f2c49a'); sky.addColorStop(1, '#fde3b8');
-    g.fillStyle = sky; g.fillRect(14, -30, FW - 28, 122);
-    for(const b of SKYLINE){ const top = 92 - b.h;
-      R(b.x + 14, top, b.w, b.h, b.c === '#3b3552' ? '#8a7f9c' : '#9a8aa6');           // hazy in the light
-      for(const [lx, ly] of b.lit) R(b.x + 14 + lx, top + ly, 1, 1, '#fff0c8'); }
-    for(let x = 14; x <= FW - 14; x += 38) R(x - 1, -30, 3, 122, '#1e1a2a');          // mullions
-    R(14, 90, FW - 28, 3, '#1e1a2a');
+    g.setTransform(z * FS, 0, 0, z * FS, (W0 / 2 * (1 - z) + sx) * FS, (FH / 2 * (1 - z) - sy) * FS);
+    const R = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+    const lw = 0.32;
+    // a block seen from the front: its front, a lit top and a shaded right side receding
+    // up and to the right, as in the portraits, and the office's thin edge round it
+    const blk = (x, y, w, h, d, col, edge = true) => {
+      const dx = d * D, dy = d * D * 0.8;
+      g.fillStyle = k(col, SH, 0.3); g.beginPath();
+      g.moveTo(x + w, y); g.lineTo(x + w + dx, y - dy); g.lineTo(x + w + dx, y + h - dy); g.lineTo(x + w, y + h); g.fill();
+      g.fillStyle = k(col, '#ffffff', 0.12); g.beginPath();
+      g.moveTo(x, y); g.lineTo(x + dx, y - dy); g.lineTo(x + w + dx, y - dy); g.lineTo(x + w, y); g.fill();
+      R(x, y, w, h, col);
+      if(!edge) return;
+      g.strokeStyle = ink; g.lineWidth = lw; g.lineJoin = 'round'; g.beginPath();
+      g.moveTo(x, y + h); g.lineTo(x + w, y + h); g.lineTo(x + w, y + h); g.lineTo(x + w + dx, y + h - dy);
+      g.lineTo(x + w + dx, y - dy); g.lineTo(x + dx, y - dy); g.lineTo(x, y); g.closePath(); g.stroke();
+    };
+    // the wall, pale pink as on the floor
+    R(-60, -60, W0 + 120, FH + 120, '#efd6dc');
+    // the window: tall bays in white frames, the morning sky, the city in blocks
+    const wx0 = -40, wx1 = W0 + 40, wy0 = -30, wy1 = 88;
+    const sky = g.createLinearGradient(0, wy0, 0, wy1);
+    sky.addColorStop(0, PHASES.day[0]); sky.addColorStop(0.55, PHASES.day[2]); sky.addColorStop(1, '#fde3b8');
+    g.fillStyle = sky; g.fillRect(wx0, wy0, wx1 - wx0, wy1 - wy0);
+    for(const b of SKYLINE){ const x = b.x - 40, top = wy1 - b.h;
+      if(x > wx1) break;
+      blk(x, top, b.w, b.h + 2, 3, b.c, false);
+      for(const [lx, ly] of b.lit) R(x + lx, top + ly, 1.2, 1.2, '#fff0c8'); }
+    const glare = g.createLinearGradient(0, wy0, 0, wy1);                         // the morning haze over it
+    glare.addColorStop(0, 'rgba(255,240,220,0)'); glare.addColorStop(1, 'rgba(255,232,200,.45)');
+    g.fillStyle = glare; g.fillRect(wx0, wy0, wx1 - wx0, wy1 - wy0);
+    const bay = 36, frame = '#fbf6f2';
+    for(let x = cx0 - bay * Math.ceil(cx0 / bay + 1); x <= W0 + bay; x += bay) blk(x - 1.6, wy0, 3.2, wy1 - wy0, 1.4, frame);   // the mullions
+    blk(wx0, 24, wx1 - wx0, 2.2, 1.2, frame);                                     // the transom
     // the fund's name, lettered in gold leaf across the glass
     g.textAlign = 'center'; g.textBaseline = 'top';
     g.font = '600 11px Georgia, "Times New Roman", serif';
     if(g.letterSpacing !== undefined) g.letterSpacing = '2.2px';
-    g.fillStyle = 'rgba(255,243,214,.8)'; g.fillText('HOWE & PARTNERS', FW / 2, 5.6);
-    g.fillStyle = '#4e3210'; g.fillText('HOWE & PARTNERS', FW / 2, 6);
+    g.fillStyle = 'rgba(255,243,214,.8)'; g.fillText('HOWE & PARTNERS', cx0, 5.6);
+    g.fillStyle = '#4e3210'; g.fillText('HOWE & PARTNERS', cx0, 6);
     g.font = '600 4.6px ui-monospace, Menlo, monospace';
     if(g.letterSpacing !== undefined) g.letterSpacing = '1.4px';
-    g.fillStyle = '#5e3e16'; g.fillText('CREDIT OPPORTUNITIES', FW / 2, 21);
+    g.fillStyle = '#5e3e16'; g.fillText('CREDIT OPPORTUNITIES', cx0, 17.6);
     if(g.letterSpacing !== undefined) g.letterSpacing = '0px';
-    R(FW / 2 - 34, 19, 68, 0.4, '#5e3e16');
-    R(-20, 93, FW + 40, 60, '#2e2638');                                             // below the sill
-    R(197, 74, 14, 20, '#2a2230');                                                  // a plant, backlit
-    for(const [px, py, rx, ry, c] of [[204, 62, 13, 12, '#2f3a34'], [196, 56, 8, 9, '#35423a'], [211, 54, 8, 10, '#33403a'], [204, 47, 7, 8, '#3a4a40']]){
-      g.fillStyle = c; g.beginPath(); g.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2); g.fill(); }
+    blk(wx0, wy1, wx1 - wx0, 4, 2.4, frame);                                       // the sill
+    R(-60, wy1 + 4, W0 + 120, 2, '#d9bcc6');                                       // the skirting under it
+    // a plant in a blocky pot, to his left, as the floor has them
+    const pxp = cx0 + 74;
+    blk(pxp - 7, 78, 14, 16, 4, '#f3efe6');
+    for(const [ox, oy, w, h, c] of [[-9, 66, 9, 9, '#5f9a6a'], [1, 63, 9, 10, '#6fae78'], [-5, 56, 8, 9, '#7cbc84'], [-1, 49, 6, 8, '#6fae78'], [-12, 58, 6, 7, '#5f9a6a']])
+      blk(pxp + ox, oy, w, h, 3, c);
     // the light behind him
-    const cx = 128 + Math.sin(T * 0.9) * 0.3, rise = this.stand * 30;
-    const by = 34 - rise + Math.sin(T * 1.6) * 0.5;                                  // the top of his head
-    const glow = g.createRadialGradient(cx, by + 30, 4, cx, by + 30, 90);
-    glow.addColorStop(0, 'rgba(255,236,200,.55)'); glow.addColorStop(1, 'rgba(255,236,200,0)');
-    g.fillStyle = glow; g.fillRect(cx - 100, by - 70, 200, 200);
-    // his outline: drawn first in the rim colour, nudged up and out, so the window light edges him
+    const cx = cx0 + Math.sin(T * 0.9) * 0.3, rise = this.stand * 30;
+    const s = 4.3, x0 = cx - 9.4 * s, y0 = 117 - 20 * s - rise + Math.sin(T * 1.6) * 0.5;
+    const glow = g.createRadialGradient(cx, y0 + 55, 6, cx, y0 + 55, 95);
+    glow.addColorStop(0, 'rgba(255,236,200,.5)'); glow.addColorStop(1, 'rgba(255,236,200,0)');
+    g.fillStyle = glow; g.fillRect(cx - 110, y0 - 60, 220, 240);
+    // his chair, lilac like every chair on the floor; it stays when he stands
+    blk(cx - 26, 58, 52, 60, 5, '#6f63ad');
+    blk(cx - 22, 62, 44, 4, 2, k('#6f63ad', '#ffffff', 0.12), false);
+    // him: the portrait's figure, with the rest of his suit carried down under the table
     const L = Object.assign({skin: '#d6a384', hair: '#2a1f19', shirt: '#23242b'},
                             (S.floor && S.floor.ferrance && S.floor.ferrance.look) || {});
-    const rim = '#ffd9a0';
-    const shape = (col, dx, dy) => {
-      g.fillStyle = col; g.beginPath();
-      g.ellipse(cx + dx, by + 20 + dy, 13, 17, 0, 0, Math.PI * 2);                  // head
-      if(L.style === 'bun') g.ellipse(cx + 2 + dx, by + 1 + dy, 6, 5, 0, 0, Math.PI * 2);   // the bun
-      g.fill();
-      g.fillRect(cx - 6 + dx, by + 32 + dy, 12, 12);                                // neck
-      g.beginPath();                                                                // shoulders and suit
-      g.moveTo(cx - 14 + dx, by + 42 + dy);
-      g.lineTo(cx - 30 + dx, by + 47 + dy);
-      g.quadraticCurveTo(cx - 37 + dx, by + 50 + dy, cx - 37 + dx, by + 60 + dy);
-      g.lineTo(cx - 39 + dx, by + 140 + dy); g.lineTo(cx + 39 + dx, by + 140 + dy);
-      g.lineTo(cx + 37 + dx, by + 60 + dy);
-      g.quadraticCurveTo(cx + 37 + dx, by + 50 + dy, cx + 30 + dx, by + 47 + dy);
-      g.closePath(); g.fill();
-    };
-    shape(rim, -1, -1); shape(rim, 1, -1); shape('rgba(255,217,160,.35)', 0, -2);
-    // him, in his own colours (floor.py's look for him), lit softly from the room
-    const ell = (x, y, rx, ry, col, rot = 0) => { g.fillStyle = col; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); g.fill(); };
-    const line = (pts, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round';
-      g.beginPath(); g.moveTo(pts[0], pts[1]); for(let k = 2; k < pts.length; k += 4) g.quadraticCurveTo(pts[k], pts[k + 1], pts[k + 2], pts[k + 3]); g.stroke(); };
-    const suit = L.shirt, hair = L.hair, skin = L.skin;
-    shape(suit, 0, 0);                                                               // suit and the shape of him
-    if(L.style === 'bun') ell(cx + 2, by + 1, 6, 5, hair);
-    if(L.style !== 'bald') ell(cx, by + 19, 13.6, 17.2, hair);                       // the hair behind his face
-    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(cx - 6, by + 32, 12, 12);            // neck in the shade of his jaw
-    g.fillStyle = skin; g.fillRect(cx - 5.5, by + 31, 11, 13);
-    g.fillStyle = '#dfe8f2'; g.beginPath(); g.moveTo(cx - 9, by + 43); g.lineTo(cx, by + 58); g.lineTo(cx + 9, by + 43); g.fill();   // shirt, pale blue
-    if(L.tie){ g.fillStyle = L.tie; g.beginPath(); g.moveTo(cx - 2, by + 44); g.lineTo(cx + 2, by + 44); g.lineTo(cx + 3, by + 60); g.lineTo(cx, by + 64); g.lineTo(cx - 3, by + 60); g.fill();
-               g.fillStyle = 'rgba(255,255,255,.18)'; for(let k = 0; k < 4; k++) g.fillRect(cx - 1.5 + (k % 2), by + 47 + k * 3.5, 1, 1); }   // the tie, a small pattern in it
-    g.fillStyle = 'rgba(0,0,0,.22)';                                                // lapels
-    g.beginPath(); g.moveTo(cx - 9, by + 43); g.lineTo(cx - 2, by + 66); g.lineTo(cx - 15, by + 46); g.fill();
-    g.beginPath(); g.moveTo(cx + 9, by + 43); g.lineTo(cx + 2, by + 66); g.lineTo(cx + 15, by + 46); g.fill();
-    ell(cx - 12.2, by + 22, 2, 3, skin); ell(cx + 12.2, by + 22, 2, 3, skin);       // ears
-    ell(cx, by + 21, 12, 15.4, skin);                                                // face
-    g.save(); g.beginPath(); g.ellipse(cx, by + 21, 12, 15.4, 0, 0, Math.PI * 2); g.clip();
-    g.fillStyle = 'rgba(90,45,30,.14)'; g.fillRect(cx + 3, by + 4, 12, 34);          // the side away from the window light
-    if(L.style === 'bald'){                                                          // a bare crown: hair only low at the sides
-      g.fillStyle = hair; g.fillRect(cx - 13, by + 13, 3.2, 9); g.fillRect(cx + 9.8, by + 13, 3.2, 9);
-      g.fillStyle = 'rgba(255,240,220,.22)'; g.beginPath(); g.ellipse(cx - 2, by + 8, 6, 3, -0.2, 0, Math.PI * 2); g.fill();
-    } else {
-      g.fillStyle = hair; g.beginPath();                                            // short hair, swept back from a side parting
-      g.moveTo(cx - 14, by + 18); g.quadraticCurveTo(cx - 13, by + 3, cx - 2, by + 4);
-      g.quadraticCurveTo(cx + 14, by + 4, cx + 14, by + 18);
-      g.quadraticCurveTo(cx + 11, by + 9, cx + 2, by + 9);
-      g.quadraticCurveTo(cx - 8, by + 9, cx - 14, by + 18); g.fill();
-    }
-    if(L.beard){                                                                     // a full, close beard, grey through the dark
-      g.fillStyle = L.beard; g.beginPath();
-      g.moveTo(cx - 12, by + 20); g.quadraticCurveTo(cx - 13, by + 36, cx, by + 38);
-      g.quadraticCurveTo(cx + 13, by + 36, cx + 12, by + 20);
-      g.quadraticCurveTo(cx + 9, by + 29, cx, by + 28);
-      g.quadraticCurveTo(cx - 9, by + 29, cx - 12, by + 20); g.fill();
-      for(let k = 0; k < 14; k++){ g.fillStyle = k % 2 ? hair : '#a9a5a0'; g.fillRect(cx - 9 + (k * 5.3) % 18, by + 29 + (k * 3.1) % 7, 0.8, 0.8); }
-    }
-    g.restore();
-    if(L.streak) line([cx - 2, by + 4.5, cx + 5, by + 5, cx + 10, by + 10], L.streak, 1.1);   // a grey streak, if the look has one
-    // his face: brows, eyes (behind glasses if the look has them), a nose, and a mouth that moves while he talks
+    const look = Object.assign({}, L, {bare: true}, this.shakeAt ? {mood: 'grin'} : {});
     const blink = (now % 4300) < 140, talking = this.typing && Math.floor(now / 95) % 2 === 0;
-    const pleased = !!this.shakeAt;
-    line([cx - 7.5, by + 17.2, cx - 5.5, by + 16.4, cx - 3, by + 17], hair, 0.9);
-    line([cx + 3, by + 17, cx + 5.5, by + 16.4, cx + 7.5, by + 17.2], hair, 0.9);
-    if(blink){ line([cx - 6.5, by + 21, cx - 5, by + 21.6, cx - 3.5, by + 21], '#2a1d18', 0.7);
-               line([cx + 3.5, by + 21, cx + 5, by + 21.6, cx + 6.5, by + 21], '#2a1d18', 0.7); }
-    else { ell(cx - 5, by + 20.8, 1.25, 1.55, '#2a1d18'); ell(cx + 5, by + 20.8, 1.25, 1.55, '#2a1d18');
-           ell(cx - 4.6, by + 20.3, 0.4, 0.4, 'rgba(255,255,255,.8)'); ell(cx + 5.4, by + 20.3, 0.4, 0.4, 'rgba(255,255,255,.8)'); }
-    if(L.glasses){
-      g.strokeStyle = L.glasses; g.lineWidth = 0.65;
-      g.beginPath(); g.ellipse(cx - 5, by + 21, 3.6, 3, 0, 0, Math.PI * 2); g.stroke();
-      g.beginPath(); g.ellipse(cx + 5, by + 21, 3.6, 3, 0, 0, Math.PI * 2); g.stroke();
-      line([cx - 1.4, by + 20.6, cx, by + 19.9, cx + 1.4, by + 20.6], L.glasses, 0.6);
-    }
-    line([cx + 0.2, by + 23.5, cx + 1.4, by + 27, cx - 0.4, by + 27.6], 'rgba(120,70,50,.5)', 0.6);   // nose
-    ell(cx - 7, by + 27, 2.2, 1.2, 'rgba(210,110,90,.16)'); ell(cx + 7, by + 27, 2.2, 1.2, 'rgba(210,110,90,.16)');
-    if(talking) ell(cx, by + 31, 2.2, 1.3, '#6a2f2a');
-    else if(pleased) line([cx - 3, by + 30.4, cx, by + 32.2, cx + 3, by + 30.4], '#8a4038', 0.75);
-    else if(L.mood === 'grin') line([cx - 3, by + 30.6, cx, by + 32, cx + 3, by + 30.6], '#8a4038', 0.75);   // he smiles easily
-    else line([cx - 2.6, by + 31, cx, by + 31.5, cx + 2.6, by + 31], '#8a4038', 0.75);
-    const glint = 0.5 * Math.max(0, Math.sin(T * 0.6) - 0.6) / 0.4;               // now and then, a lens catches the light
-    if(L.glasses && glint > 0.02) line([cx + 3, by + 19.4, cx + 4, by + 18.6, cx + 5.2, by + 18.6], `rgba(255,240,210,${glint})`, 0.5);
-    // the table, catching the window, with his folder and a glass of water
-    const top = g.createLinearGradient(0, 112, 0, 144);
-    top.addColorStop(0, '#d9c6ae'); top.addColorStop(0.2, '#a8957f'); top.addColorStop(1, '#4a3e3a');
-    g.fillStyle = top; g.fillRect(-20, 112, FW + 40, 50);
-    R(-20, 112, FW + 40, 1, '#fde3b8');
-    R(cx - 30, 113, 60, 3, 'rgba(255,230,190,.25)');                                 // the window's reflection
-    if(this.stand < 0.5){ R(104, 109, 48, 6, '#241e2c'); R(106, 108, 44, 1, '#e8d8c0'); }
-    else R(150, 111, 34, 4, '#241e2c');
-    R(70, 98, 9, 14, 'rgba(230,240,250,.35)'); R(71, 104, 7, 8, 'rgba(250,230,190,.45)'); R(70, 98, 9, 1, '#fff6e0');
-    // the handshake: his arm out of the light, yours out of the foreground; then two pumps
+    const suit = L.shirt;
+    R(x0 + 2.5 * s, y0 + 20 * s - 0.5, 13 * s, 44, suit);
+    g.fillStyle = k(suit, SH, 0.3); g.fillRect(x0 + 15.5 * s, y0 + 20 * s - 4.4 * D * 0.8 * s, 4.4 * D * s, 44);
+    window.face(x0, y0, s, look, talking, blink, g);
+    // the warm rim the window puts round his head and shoulders
+    g.strokeStyle = 'rgba(255,217,160,.55)'; g.lineWidth = 0.7; g.beginPath();
+    g.moveTo(x0 + 5 * s, y0 + (20 - 14.2) * s - 1.2); g.lineTo(x0 + 5 * s, y0 + (20 - 16.6) * s); g.lineTo(x0 + 13.4 * s, y0 + (20 - 16.6) * s);
+    g.moveTo(x0 + 2.5 * s, y0 + (20 - 6.2) * s); g.lineTo(x0 + 7.6 * s, y0 + (20 - 6.2) * s); g.stroke();
+    // the table, cream as the committee room's, with his folder and a glass of water
+    blk(-60, 112, W0 + 120, 40, 6, '#f3efe6');
+    R(-60, 112, W0 + 120, 0.6, '#fffaf0');
+    R(cx - 34, 113.4, 68, 2.6, 'rgba(255,230,190,.35)');                           // the window in the polish
+    if(this.stand < 0.5){ blk(cx - 24, 108, 48, 4, 3, '#2f3a5c'); R(cx - 22, 108.6, 44, 0.8, '#e8d8c0'); }
+    else blk(cx + 22, 109, 34, 3, 3, '#2f3a5c');
+    blk(cx - 58, 98, 9, 14, 2.5, 'rgba(200,225,245,.55)'); R(cx - 57, 104, 7, 8, 'rgba(170,205,235,.5)');
+    // the handshake: his arm out of the light, yours out of the foreground; two pumps
     const sh = this.shakeAt ? Math.max(0, 1 - (now - this.shakeAt) / 900) : 0;
-    const pump = Math.sin((now - this.shakeAt) / 1000 * 14) * 3 * sh;
-    const youSkin = '#a57c5e', youSleeve = '#1e2436', youCuff = '#b08440';         // you, lit from behind too
+    const pump = Math.round(Math.sin((now - this.shakeAt) / 1000 * 14) * 3 * sh);
+    const Y = window.YOU_LOOK || {skin: '#e0b78f', shirt: '#d9a441'};
+    const youSkin = Y.skin, youSleeve = '#2f3a5c', youCuff = '#f3efe6';
     if(this.reach > 0){
-      const r = this.reach, arm = (x0, y0, x1, y1, w, col) => { g.strokeStyle = col; g.lineWidth = w;
-        g.lineCap = 'round'; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
-      const mx = 126, my = 104 + pump;
-      const hx = cx - 36 + (mx - 4 - (cx - 36)) * r, hy = by + 70 + (my - (by + 70)) * r;
-      arm(cx - 30, by + 57, hx - 6, hy, 12, suit); arm(cx - 30, by + 57, hx - 6, hy, 12, 'rgba(0,0,0,.12)');
-      g.fillStyle = rim; g.beginPath(); g.ellipse(hx + 1.5, hy - 0.6, 7, 5, 0.15, 0, Math.PI * 2); g.fill();
-      R(hx - 9, hy - 4, 4, 8, '#f2efe8');                                            // his cuff
-      g.fillStyle = skin; g.beginPath(); g.ellipse(hx + 1.5, hy, 7, 5, 0.15, 0, Math.PI * 2); g.fill();   // his hand
-      const yx = 250 + (mx + 14 - 250) * r, yy = 190 + (my + 4 - 190) * r;
-      arm(262, 200, yx + 12, yy + 4, 20, youSleeve);
-      g.fillStyle = youCuff; g.beginPath(); g.ellipse(yx + 4, yy + 2, 3, 8, -0.3, 0, Math.PI * 2); g.fill();
-      g.fillStyle = youSkin; g.beginPath(); g.ellipse(yx - 4, yy + 1, 9, 7, -0.2, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = 'rgba(255,217,160,.6)'; g.lineWidth = 0.8; g.beginPath(); g.ellipse(yx - 4, yy + 1, 9, 7, -0.2, Math.PI * 1.1, Math.PI * 1.7); g.stroke();   // light along your knuckles
+      const r = this.reach, mx = cx, my = 100 + pump;
+      // his: from his side, the sleeve as a block, a white cuff, his hand
+      const hx = (x0 + 2.5 * s - 6) + (mx - 12 - (x0 + 2.5 * s - 6)) * r, hy = (y0 + 15 * s) + (my - (y0 + 15 * s)) * r;
+      blk(Math.min(x0 + 2.5 * s, hx), hy - 5, Math.abs(x0 + 2.5 * s - hx) + 2, 11, 4, suit);
+      blk(hx - 1, hy - 5, 3, 11, 4, '#f2efe8');
+      blk(hx + 2, hy - 4, 9, 9, 4, L.skin);
+      // yours: from the bottom right, the sleeve, a cuff, your hand meeting his
+      const yx = (W0 + 10) + (mx + 1 - (W0 + 10)) * r, yy = 150 + (my - 150) * r;
+      blk(yx + 13, yy - 7, W0 + 80 - yx, 15, 5, youSleeve);
+      blk(yx + 10, yy - 7, 3, 15, 5, youCuff);
+      blk(yx, yy - 5, 10, 11, 5, youSkin);
     } else {
-      // your hands, resting on the table
-      g.fillStyle = youSkin;
-      g.beginPath(); g.ellipse(62, 136, 12, 6, 0.1, 0, Math.PI * 2); g.ellipse(194, 136, 12, 6, -0.1, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = 'rgba(255,217,160,.5)'; g.lineWidth = 0.8; g.beginPath(); g.ellipse(62, 136, 12, 6, 0.1, Math.PI * 1.15, Math.PI * 1.85); g.stroke();
-      g.beginPath(); g.ellipse(194, 136, 12, 6, -0.1, Math.PI * 1.15, Math.PI * 1.85); g.stroke();
-      R(40, 140, 30, 8, youSleeve); R(186, 140, 30, 8, youSleeve);
+      // your hands, resting on the table, in your own cuffs and sleeves
+      for(const [hx, w] of [[cx - 66, 1], [cx + 52, -1]]){
+        blk(hx, 115, 14, 8, 5, youSkin);
+        blk(w > 0 ? hx - 4 : hx + 14, 114, 4, 10, 5, youCuff);
+        blk(w > 0 ? hx - 44 : hx + 18, 113, 40, 34, 5, youSleeve);
+      }
     }
-    // grain and a vignette
+    // a soft vignette, lighter than a film's: this is the office's own light
     g.setTransform(FS, 0, 0, FS, 0, 0);
-    for(let k = 0; k < 220; k++){ g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.04)' : 'rgba(0,0,0,.06)';
-      g.fillRect(Math.random() * FW, Math.random() * FH, 0.4, 0.4); }
-    const v = g.createRadialGradient(FW / 2, FH / 2, FH * 0.4, FW / 2, FH / 2, FW * 0.62);
-    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.5)');
-    g.fillStyle = v; g.fillRect(0, 0, FW, FH);
+    const v = g.createRadialGradient(W0 / 2, FH / 2, FH * 0.45, W0 / 2, FH / 2, W0 * 0.7);
+    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(20,14,30,.35)');
+    g.fillStyle = v; g.fillRect(0, 0, W0, FH);
   },
 
   /* Every frame of the office: in the reveal, you walk out from the lift. */

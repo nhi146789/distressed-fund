@@ -376,23 +376,24 @@
   @media (prefers-reduced-motion: reduce){ .t-sec.t-new,.t-fk button.pt{animation:none} }
   .tt-hi{outline:2px solid #ff9e2c !important;outline-offset:3px;position:relative;z-index:54;
          box-shadow:0 0 0 9999px rgba(0,0,0,.45)}
-  /* SCENE's film (iso.js): the interview through your eyes, letterboxed and subtitled. */
+  /* SCENE's film (iso.js): the interview through your eyes, filling the screen, subtitled. */
   #film{position:fixed;inset:0;z-index:59;display:none;opacity:0;transition:opacity 1s ease;background:#000}
   #film.on{display:block}
   #film.vis{opacity:1}
-  #film canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
-        width:min(100vw,135.1vh);height:min(56.25vw,76vh);
+  #film canvas{position:absolute;inset:0;width:100vw;height:100vh;image-rendering:auto;
         transition:opacity 1s ease}
   #film.black canvas,#film.black .sub{opacity:0}
-  #film .bar{position:absolute;left:0;right:0;height:12vh;background:#000}
-  #film .bar.top{top:0}
-  #film .bar.bot{bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  #film .bar{position:absolute;left:0;right:0}
+  #film .bar.top{display:none}
+  #film .bar.bot{bottom:0;min-height:16vh;padding:3vh 0 4.5vh;box-sizing:border-box;
+        display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+        background:linear-gradient(rgba(8,10,20,0),rgba(8,10,20,.82) 38%)}
   #film .sub{max-width:min(46em,86vw);text-align:center;font:clamp(14px,1.45vw,19px)/1.5 var(--prose);
         color:#e9e9e4;transition:opacity .6s ease;min-height:3em}
   #film .sub b{display:block;font:600 clamp(10px,.9vw,11px)/1 ui-monospace,Menlo,monospace;color:#ff9e2c;
         letter-spacing:.2em;margin-bottom:.5em}
   #film .foot{position:absolute;right:2.5vw;bottom:1.6vh;font:10px/1 ui-monospace,Menlo,monospace;
-        color:#4e515c;letter-spacing:.16em}
+        color:#8a8f9e;letter-spacing:.16em}
   #film .foot b{color:#ff9e2c;font-weight:600}
   /* SCENE's lift (iso.js): steel doors, the floor counting up to 31. */
   #lift{position:fixed;inset:0;z-index:58;display:none;opacity:0;transition:opacity .9s ease;
@@ -939,8 +940,9 @@ function face(x0, y0, s, p, talking, blink, g){
   const flat = (xa, xb, za, zb, d, col) => fill([Q(xa, za, d), Q(xb, za, d), Q(xb, zb, d), Q(xa, zb, d)], col);
   const shirt = p.shirt || '#5a7fd0', skin = p.skin || '#d8a579', hair = p.hair || '#2d2118';
   const st = p.style || 'short', hs = mix(hair, SH, 0.25), ink = '#2a2030';
-  g.fillStyle = C.panel2; g.fillRect(x0, y0, 20 * s, 20 * s);
-  g.fillStyle = '#0b1222'; g.fillRect(x0, y0 + 15 * s, 20 * s, 5 * s);
+  if(!p.bare){                                                         // bare: no panel behind (the film)
+    g.fillStyle = C.panel2; g.fillRect(x0, y0, 20 * s, 20 * s);
+    g.fillStyle = '#0b1222'; g.fillRect(x0, y0 + 15 * s, 20 * s, 5 * s); }
   if(st === 'long') bx(4.2, 13.8, 6, 14.5, 3.2, 5.2, hs);                // long hair, behind
   bx(2.5, 15.5, 0, 6.2, 0.4, 4.4, shirt);                                // shoulders and chest
   if(p.tie){ flat(7.9, 10.1, 3.8, 6.2, 0.39, '#e9eef5'); flat(8.6, 9.4, 0.4, 5.8, 0.38, p.tie); }
