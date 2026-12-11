@@ -410,14 +410,19 @@ SCRIPT: tuple[Step, ...] = (
                "judges what it can: whether your memo argues with itself, and whether your "
                "conviction is supported by the work you did."),
         opens=("MEMO",),
-        commands=("CALL VIEW long|short|pass <conviction 1-5>", "MEMO",
+        commands=("CALL VIEW long|short|pair|pass <conviction 1-5>",
+                  "CALL LONG <line> <target>, CALL SHORT <line> <target> for the legs",
+                  "MEMO",
                   "ACT, then 'Write the memo'", "ACT, then 'Take it to the investment "
                   "committee'"),
         look_for=("The readout on MEMO. A red card means two of your calls disagree. Fix it "
                   "before the committee sees it.",
                   "Whether your view survives Step 6. A long thesis built on coverage the "
                   "document does not protect is not a thesis.",
-                  "Conviction: the committee caps it by how much of the work you have done."),
+                  "Conviction: the committee caps it by how much of the work you have done.",
+                  "The trade, if you name one: a long, a short, or a pair of the two, each "
+                  "with a target. A target your own value cannot pay is the memo arguing "
+                  "with itself; the committee marks each target when the case resolves."),
         good=("A memo in which the EBITDA, the range, the fulcrum and the liability "
               "management view agree with each other, and the view follows from them. The "
               "committee approves a size; how much tells you how coherent it was."),
@@ -503,7 +508,9 @@ def met(c: Career, token: str) -> bool:
         if arg == "fulcrum":
             return calls.fulcrum is not None
         if arg == "view":
-            return calls.direction is not None and calls.conviction is not None
+            # A pair is a view only once both legs are named.
+            return (calls.direction is not None and calls.conviction is not None
+                    and "trade" not in calls.missing())
         if arg == "lme":
             # `Calls.lme` is an empty list both before the call and after CALL LME NONE,
             # so the save cannot tell them apart. The guide notes that the call was made.
@@ -644,7 +651,9 @@ def _next_line(st: Step, todo: list[str]) -> str:
                 "fulcrum": "Make the call: CALL FULCRUM with the line your value breaks at.",
                 "lme": "Make the call: CALL LME with every structure the document permits, "
                        "or NONE.",
-                "view": "Make the call: CALL VIEW long, short or pass, and a conviction."}[arg]
+                "view": "Make the call: CALL VIEW long, short, pair or pass, and a "
+                        "conviction; for a pair, CALL LONG and CALL SHORT with a target "
+                        "each."}[arg]
     if first == "ic":
         return "Take the memo to the committee: on ACT, 'Take it to the investment committee'."
     if first == "committed":
@@ -703,7 +712,7 @@ def committee_view(c: Career):
 # The call a player types, and the committee finding that reads it. `view` is read by the
 # conviction check: the direction itself is not something a committee can mark yet.
 FINDING_FOR = {"ebitda": "ebitda", "ev": "ev", "fulcrum": "fulcrum", "lme": "lme",
-               "view": "conv"}
+               "view": "conv", "long": "trade", "short": "trade"}
 
 
 def _findings(c: Career):

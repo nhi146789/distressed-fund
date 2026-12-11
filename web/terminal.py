@@ -1371,7 +1371,9 @@ def scr_help(g, s=None):
               "CALL EV 900 1150 80   your range, and how sure you are it holds",
               "EX 1                  throw comparable 1 out of the set, or put it back",
               "CALL LME uptier   which structures are live (or NONE)",
-              "CALL VIEW long 3  direction and conviction, 1 to 5",
+              "CALL VIEW long 3  long, short, pair or pass, and conviction, 1 to 5",
+              "CALL LONG 2 85    the class you buy and where you think it ends",
+              "CALL SHORT 3 20   the class you sell and where you think it ends",
               "ADV 30            run the world forward thirty days",
               "SIGN          on DEC: consent, take the fee, go restricted",
               "DECLINE       on DEC: stay out and stay free to trade",
@@ -1968,7 +1970,7 @@ def _memo_readout(g, s, calls):
 
 def scr_memo(g, s):
     """The five calls, and what a committee can see before the answer is known."""
-    from career.judgement import Calls, CONFIDENCES, LME_KEYS, review
+    from career.judgement import Calls, CONFIDENCES, LME_KEYS, _tranche_name, review
     st = _step("s7")
     c = g.career
     calls = Calls.from_dict(c.calls.get(s.id))
@@ -1995,8 +1997,22 @@ def scr_memo(g, s):
          [f"CALL LME {' '.join(LME_KEYS[:2])} \u2026 | NONE", "m"]],
         [["VIEW", "k"], [f"{calls.direction} \u00b7 conviction {calls.conviction}/5"
                          if calls.direction else "\u2014",
-                         "w" if calls.direction else "m"], ["CALL VIEW long 3", "m"]],
+                         "w" if calls.direction else "m"], ["CALL VIEW long|short|pair 3", "m"]],
     ]
+    # The trade, as a pitch writes it: each leg's entry is the mark when it was called,
+    # beside the mark now and the target (Gatto ch. 13, Relative Value Analysis).
+    for side in ("long", "short"):
+        tid = getattr(calls, f"{side}_leg")
+        if tid is None:
+            said, tone = "\u2014", "m"
+        else:
+            e, x = getattr(calls, f"{side}_entry"), getattr(calls, f"{side}_target")
+            said = (f"{_tranche_name(s, tid)} \u00b7 in {e:.1f} \u00b7 now "
+                    f"{_pxmid(g, s, tid):.1f} \u00b7 target {x:.1f}") if e is not None else \
+                f"{_tranche_name(s, tid)} \u00b7 target {x:.1f}"
+            tone = "w"
+        rows.append([[side.upper(), "k"], [said, tone],
+                     [f"CALL {side.upper()} <line> <target> | NONE", "m"]])
     missing = calls.missing()
     blocks = _step_head(st) + [
         head("YOUR CALLS"),
@@ -2009,6 +2025,7 @@ def scr_memo(g, s):
             # agreement, so what lights it is the reading.
             ("documents", c.knowledge.has(s.id, "docs")),
             ("view", "view" not in missing),
+            ("trade", bool(calls.legs()) and "trade" not in missing),
             ("conviction", "conviction" not in missing))]),
         table([col("", "l", 10), col("WHAT YOU SAID", "l", 46),
                col("HOW TO SET IT", "l", 40)], rows),

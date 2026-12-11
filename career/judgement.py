@@ -24,7 +24,16 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-DIRECTIONS = ("long", "short", "pass")
+DIRECTIONS = ("long", "short", "pair", "pass")
+SIDES = ("long", "short")
+
+# How far a target may sit from what your own valuation pays that class before the memo
+# argues with itself. A long target above what your high value pays leaves room for a few
+# points of trading noise and no more: nothing pays a class more than the value under it.
+# A short target below what your low value pays gets more room, because a class can trade
+# under its waterfall recovery when the market fears a fight; but not unlimited room.
+LONG_ROOM = 5.0
+SHORT_ROOM = 10.0
 LME_KEYS = ("uptier", "dropdown", "double_dip", "exchange")
 
 # The confidences a range may be stated at. Anything below a half is not a forecast, and
@@ -42,8 +51,17 @@ class Calls:
     ev_high: float | None = None
     ev_conf: int = DEFAULT_CONFIDENCE    # how sure you say you are that the range holds
     lme: list[str] = field(default_factory=list)
-    direction: str | None = None
+    direction: str | None = None          # long, short, pair or pass
     conviction: int | None = None         # 1 to 5
+    # The trade itself, as a pitch writes it (Gatto ch. 13, Relative Value Analysis,
+    # p. 386): which class you buy and which you sell, where each was marked when you
+    # wrote it down, and where you think each ends. Either leg may stand alone.
+    long_leg: str | None = None           # a tranche id
+    long_entry: float | None = None       # the mark mid when the leg was called
+    long_target: float | None = None
+    short_leg: str | None = None
+    short_entry: float | None = None
+    short_target: float | None = None
     day: int = 0
 
     @property
@@ -64,7 +82,50 @@ class Calls:
             out.append("view")
         if self.conviction is None:
             out.append("conviction")
+        if self.direction == "pair" and (self.long_leg is None or self.short_leg is None):
+            out.append("trade")
         return out
+
+    def legs(self) -> list[tuple[str, str, float, float]]:
+        """The legs named, as (side, tranche id, entry mark, target)."""
+        out = []
+        for side in SIDES:
+            tid = getattr(self, f"{side}_leg")
+            if tid is not None:
+                out.append((side, tid, getattr(self, f"{side}_entry"),
+                            getattr(self, f"{side}_target")))
+        return out
+
+    def set_leg(self, side: str, tranche_id: str | None, entry: float | None = None,
+                target: float | None = None) -> str:
+        """Name one leg of the trade, or clear it with None. Returns '' or a refusal.
+
+        `entry` is the mark the caller read off the book when the leg was called: the
+        pitch prints its entry prices with the date they were taken, and so does this.
+        """
+        if side not in SIDES:
+            return "LONG or SHORT."
+        if tranche_id is None:
+            for k in ("leg", "entry", "target"):
+                setattr(self, f"{side}_{k}", None)
+            return ""
+        other = getattr(self, f"{'short' if side == 'long' else 'long'}_leg")
+        if other == tranche_id:
+            return "That line is already the other leg. A pair is two different classes."
+        if target is None or not 0 < target <= 150:
+            return "A target price between 0 and 150."
+        setattr(self, f"{side}_leg", tranche_id)
+        setattr(self, f"{side}_entry", None if entry is None else round(float(entry), 2))
+        setattr(self, f"{side}_target", round(float(target), 2))
+        return ""
+
+    def points(self, finals: dict[str, float]) -> float | None:
+        """The trade's P&L in points per 100 face of each leg, entry to `finals`."""
+        legs = self.legs()
+        if not legs or any(e is None for _s, _t, e, _x in legs):
+            return None
+        return sum((finals[tid] - e) if side == "long" else (e - finals[tid])
+                   for side, tid, e, _x in legs)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -173,7 +234,10 @@ def review(s, calls: Calls, knowledge_has) -> tuple[list[Finding], float]:
                            ", ".join(calls.lme) if calls.lme else "you say nothing is "
                            "available, and you have read the document", 3))
 
-    # 5. Conviction the work supports.
+    # 5. A trade that follows from the view and from your own value.
+    out.append(_trade_finding(s, calls))
+
+    # 6. Conviction the work supports.
     done = sum(1 for k in ("filings", "capstruct", "industry", "model", "comps", "docs")
                if knowledge_has(s.id, k))
     if calls.conviction is None:
@@ -190,6 +254,69 @@ def review(s, calls: Calls, knowledge_has) -> tuple[list[Finding], float]:
     weight = sum(f.weight for f in scored)
     quality = sum(f.weight for f in scored if f.ok) / weight if weight else 0.0
     return out, quality
+
+
+def _paid_at(s, ev: float) -> dict[str, float]:
+    """What a waterfall at this value pays each tranche, in cents on the dollar."""
+    from analysis.metrics import recovery_at
+    wf = recovery_at(s, ev).set_index("claim")
+    return {t.id: float(wf.loc[t.name, "recovery_pct"]) if t.name in wf.index else 0.0
+            for t in s.tranches}
+
+
+def _trade_finding(s, calls: Calls) -> Finding:
+    """Does the trade say what the view says, and can your own value pay its targets?
+
+    Everything read here is the player's: the legs, the marks recorded when they were
+    called, and a waterfall at the player's own range. Nothing knows the outcome.
+    """
+    label = "The trade follows from your view and your value"
+    legs = calls.legs()
+    d = calls.direction
+    if not legs:
+        if d == "pair":
+            return Finding("trade", label, False,
+                           "a pair needs a long leg and a short leg: CALL LONG and CALL SHORT", 3)
+        return Finding("trade", label, None, "no trade named", 3)
+    sides = {side for side, *_ in legs}
+    if d == "pass":
+        return Finding("trade", label, False, "you said pass and named a trade", 3)
+    problems, parts = [], []
+    if d == "pair" and sides != {"long", "short"}:
+        problems.append("a pair needs a long leg and a short leg; you have named one")
+    if d in SIDES and d not in sides:
+        problems.append(f"you said {d}, but the only leg you named is a "
+                        f"{next(iter(sides))}")
+
+    hi = _paid_at(s, calls.ev_high) if calls.ev_high is not None else None
+    lo = _paid_at(s, calls.ev_low) if calls.ev_low is not None else None
+    for side, tid, entry, target in legs:
+        name = _tranche_name(s, tid)
+        parts.append(f"{side} {name} {entry:.1f} to {target:.1f}" if entry is not None
+                     else f"{side} {name} to {target:.1f}")
+        if entry is not None and side == "long" and target <= entry:
+            problems.append(f"the long target on {name}, {target:.1f}, is not above its "
+                            f"mark of {entry:.1f}: that long expects to lose")
+        if entry is not None and side == "short" and target >= entry:
+            problems.append(f"the short target on {name}, {target:.1f}, is not below its "
+                            f"mark of {entry:.1f}: that short expects to lose")
+        if side == "long" and hi is not None and target > hi[tid] + LONG_ROOM:
+            problems.append(f"your own high value of {calls.ev_high:,.0f} pays {name} "
+                            f"{hi[tid]:.1f}; a target of {target:.1f} needs value you "
+                            f"say is not there")
+        if (side == "short" and lo is not None and not calls.lme
+                and target < lo[tid] - SHORT_ROOM):
+            problems.append(f"your own low value of {calls.ev_low:,.0f} pays {name} "
+                            f"{lo[tid]:.1f}; a target of {target:.1f} needs it to get less "
+                            f"than the waterfall gives it, and you have called no "
+                            f"liability management that would take it")
+    if problems:
+        return Finding("trade", label, False, "; ".join(problems), 3)
+    pts = calls.points({tid: x for _s, tid, _e, x in legs})
+    return Finding("trade", label, True,
+                   "; ".join(parts) + ("" if pts is None else
+                                       f": {pts:+.1f} points per 100 of each leg at target"),
+                   3)
 
 
 def _fulcrum_at(s, ev: float) -> str:
@@ -210,8 +337,24 @@ def _tranche_name(s, tid: str | None) -> str:
 
 
 # ---------------------------------------------------------------- correctness
-def mark(s, calls: Calls, pnl: float) -> tuple[list[Finding], int]:
-    """Now the answer is known. Were you right? Returns findings and 0–100."""
+def leg_finals(s, rec: dict | None = None) -> dict[str, float]:
+    """Where each tranche ended. A leg the book held closes at the price the book got
+    for it (the group's terms, a late joiner's ratio); anything else at the case's own
+    final price. Only ever called once the case has resolved."""
+    h = s.hidden
+    out = {t.id: float(h.final_prices.get(t.id, 0.0)) for t in s.tranches}
+    for leg in (rec or {}).get("legs", []):
+        tid = next((t.id for t in s.tranches if t.name == leg["tranche"]), None)
+        if tid is not None and leg.get("face"):
+            out[tid] = float(leg["final"])
+    return out
+
+
+def mark(s, calls: Calls, pnl: float, closed: dict | None = None) -> tuple[list[Finding], int]:
+    """Now the answer is known. Were you right? Returns findings and 0–100.
+
+    `closed` is the book's resolution record, when there is one: a leg the book held is
+    marked at the price the book actually got for it."""
     from analysis.scorecard import ebitda_band, fulcrum_truth, lme_truth
 
     out: list[Finding] = []
@@ -271,7 +414,23 @@ def mark(s, calls: Calls, pnl: float) -> tuple[list[Finding], int]:
             detail = "; ".join(bits)
         out.append(Finding("lme", "Liability management", ok, detail, 20))
 
-    if calls.direction is None:
+    legs = calls.legs()
+    if legs:
+        # The trade, marked as the pitch would be: the pair's points from the marks you
+        # wrote down to where each leg ended, and whether each target was reached.
+        finals = leg_finals(s, closed)
+        pts = calls.points(finals)
+        ok = (pts > 0) if pts is not None else (pnl > 0)
+        out.append(Finding("dir", "Your trade", ok,
+                           ("" if pts is None else f"{pts:+.1f} points per 100 of each leg; ")
+                           + f"the book made {'+' if pnl >= 0 else ''}{pnl:,.1f}M", 15))
+        for side, tid, _entry, target in legs:
+            f = finals[tid]
+            hit = f >= target if side == "long" else f <= target
+            out.append(Finding(
+                f"target_{side}", f"Your {side} target", hit,
+                f"{_tranche_name(s, tid)} to {target:.1f}; it ended at {f:.1f}", 5))
+    elif calls.direction is None:
         out.append(Finding("dir", "Your view", None, "you never stated one", 15))
     else:
         ok = (pnl > 0) if calls.direction in ("long", "short") else (abs(pnl) < 0.01)

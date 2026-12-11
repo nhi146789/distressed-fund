@@ -89,12 +89,17 @@ def _walk_game(g, probe=None):
     call("ev", 650, 850, 80)
     call("fulcrum", _line_of(s, _fulcrum_at(s, 750.0)))
     act("docs"); view("DOCS"); call("lme", "dropdown", "exchange")
-    call("view", "short", 3)
+    # The trade as a pitch writes it: long the loan, short the notes, a target on each.
+    # The leak probe reads every word the committee says about it before the commit.
+    call("view", "pair", 3)
+    call("long", 1, 95)
+    call("short", 2, 20)
     act("memo"); act("ic")
     view("TRAD")
-    r = g.trade(cid, s.tranches[0].id, "sell", 5.0)
-    assert r["ok"], r
-    note("pre")
+    for tid, side in ((s.tranches[0].id, "buy"), (s.tranches[1].id, "sell")):
+        r = g.trade(cid, tid, side, 2.0)
+        assert r["ok"], r
+        note("pre")
     r = g.commit(cid)
     assert r["ok"], r
     note("post")

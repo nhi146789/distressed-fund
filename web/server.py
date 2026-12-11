@@ -31,7 +31,7 @@ try:                                                             # noqa: E402
     from situations.library import register
     from drills import ALL as DRILLS
     from drills.core import export as xl_export, grade as xl_grade, path_for
-    from career.judgement import CONFIDENCES, Calls, LME_KEYS, mark, review
+    from career.judgement import CONFIDENCES, DIRECTIONS, SIDES, Calls, LME_KEYS, mark, review
     from web import terminal as TERM
     from career import guided
 except ImportError as e:
@@ -672,6 +672,10 @@ class Game:
         c = self.career
         calls = Calls.from_dict(c.calls.get(case_id))
         f = (field or "").lower()
+        if c.book.committed.get(case_id) or case_id in c.book.closed:
+            # The memo is what was written before the outcome; once you have committed
+            # it is closed, or a call could be rewritten while the answer comes in.
+            return {"ok": False, "msg": "You have committed on this name. The memo is closed."}
         try:
             if f == "fulcrum":
                 a = (args[0] or "").upper()
@@ -710,13 +714,30 @@ class Game:
                     calls.lme = sorted(set(picks))
             elif f == "view":
                 d = args[0].lower()
-                if d not in ("long", "short", "pass"):
-                    return {"ok": False, "msg": "long, short or pass."}
+                if d not in DIRECTIONS:
+                    return {"ok": False, "msg": "long, short, pair or pass."}
                 calls.direction = d
                 if len(args) > 1:
                     calls.conviction = max(1, min(5, int(args[1])))
+            elif f in SIDES:
+                # One leg of the trade: CALL LONG <line> <target>, or CALL LONG NONE.
+                # The entry is the mark as the book quotes it now, recorded with the leg.
+                a = (args[0] or "").upper()
+                if a in ("NONE", "-"):
+                    calls.set_leg(f, None)
+                else:
+                    i = int(a)
+                    if not 1 <= i <= len(s.tranches):
+                        return {"ok": False, "msg": f"Line 1 to {len(s.tranches)}, or NONE."}
+                    if len(args) < 2:
+                        return {"ok": False, "msg": f"CALL {f.upper()} <line> <target price>."}
+                    tid = s.tranches[i - 1].id
+                    bid, ask = c.book.quote(s, tid)
+                    refused = calls.set_leg(f, tid, (bid + ask) / 2, float(args[1]))
+                    if refused:
+                        return {"ok": False, "msg": refused}
             else:
-                return {"ok": False, "msg": "FULCRUM, EBITDA, EV, LME or VIEW."}
+                return {"ok": False, "msg": "FULCRUM, EBITDA, EV, LME, VIEW, LONG or SHORT."}
         except (ValueError, IndexError):
             return {"ok": False, "msg": "Could not read that. See MEMO for the form."}
         before = self._guide_before()

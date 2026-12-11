@@ -282,7 +282,7 @@ class World:
             verdict_line = ""
             calls = Calls.from_dict(c.calls.get(cid))
             if not calls.missing():
-                findings, score = mark(s, calls, rec["pnl"])
+                findings, score = mark(s, calls, rec["pnl"], rec)
                 c.verdicts[cid] = {
                     "score": score, "day": c.clock.world_day,
                     "findings": [{"key": f.key, "label": f.label, "ok": f.ok,
