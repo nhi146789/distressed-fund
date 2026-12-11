@@ -41,6 +41,29 @@ The game breaks that chain on every name, not only in the guided case:
 
 **4. The guided case.** On Calderon, each of the seven steps ends the way Gatto's chapter does: the MD's `done` line points to the tab just built and the number it hands on ("Your 3(a) tab says $X. That is the EBITDA you carry into 3(c)."). The reading line (`analysis.steps.READING`) gains the exhibit pages above.
 
+**5. The MD coaches the Excel, and says where to look.** Approved 10 December 2026.
+
+Every input cell on a tab gets a *source*. A source names three things: the document, the section in it, and the terminal screen that shows the same figure. Each source comes from the section titles the filings already use (`situations/filing.py`), so a pointer is always to a section that exists:
+
+| Input | 10-K / 10-Q section | Screen |
+|---|---|---|
+| Revenue, gross profit, SG&A | Item 8 (statement of operations); 10-Q Item 2 for the quarters | FIL, QTR |
+| Add-backs | Reconciliation of net income to adjusted EBITDA; Item 7 for why each is "one-off" | FIL, FA |
+| Segment revenue and margin | Note 2. Segment information | SEG |
+| Cash, capex, working capital | Item 8 statements of cash flows; Liquidity and capital resources | CF |
+| Tranches, rates, maturities | Note 4. Long-term debt | CAP, MAT |
+| Lease liability, rent | Note 5. Leases (debt-like, ch. 9, p. 266) | CAP |
+| Covenant definitions, baskets | The credit agreement | DOCS, COV |
+| Events after year-end | Note 9. Subsequent events; the dated tape | FIL, NEWS |
+| Prices | Never a filing: the mark | DES, CAP |
+
+The coaching comes in three layers:
+- **In the workbook (guided case, and any name with coaching on):** an Excel comment on each input cell, in the MD's voice, naming the section and screen ("Note 4. The coupon is there, not in the MD&A."). She points to where the number is and never gives the number.
+- **When a tab is graded:** she takes the heaviest failed check first, using the `teaches` line the grader already has, and names the cell and its source. Her help gets more specific each time: first a nudge, then where to look, then the method. She never gives the value.
+- **`XL <n> CHECK`:** grades a half-built file without recording a score, so she can coach before you finish.
+
+The coaching only speeds up getting to the right page. Using it does not change a grade, and it cannot unlock anything that would carry the resolution.
+
 ## Rules it must keep
 
 - Access, never correctness: a model's grade can unlock a default or a check, never a price, recovery, waterfall or fulcrum. `test_career.py`'s source check covers the new code.
@@ -56,6 +79,8 @@ The game breaks that chain on every name, not only in the guided case:
 4. Writing tab n leaves tabs 1…n−1 byte-identical, and an old per-drill file still grades.
 5. A call that differs from the player's model is flagged at committee, and the statistic check stays clean.
 6. No `hidden` in the model code, and every printed price is the mark: the existing sweeps, extended to the new tabs.
+
+7. Every input cell's source names a section that the generated 10-K or 10-Q actually contains, on an authored and a generated name, and a screen in `SCREENS`. No coaching string contains a figure from the filing.
 
 Each test is confirmed by reintroducing its bug in a throwaway copy.
 
