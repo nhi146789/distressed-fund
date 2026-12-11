@@ -38,6 +38,37 @@ If `gatto/` is missing — a fresh checkout, or the PDF replaced — rebuild it:
 It splits on the PDF's own bookmarks (264 of them), so every chapter and all 217
 sections land where the book puts them. `[p. N]` in the text is the PDF page.
 
+## Vinh's source library
+
+The Drive folder **Restructuring Resources** holds the material Vinh chose to explain what
+the game is for. Read it before designing a case, a mechanic or a calibration: it is the
+best statement of the idea and the goal. Kept here locally and gitignored, because the
+GitHub repository is public and these are other people's copyrighted works (decided by
+Vinh, 10 December 2026).
+
+- `sources/` holds the PDFs as downloaded; `text/` holds one text file per PDF, page-marked
+  `[p. N]`, so a session can `grep` them instead of opening a PDF.
+- To add one: put the PDF in `sources/`, then extract it with pypdf the way
+  `tools/gatto.py extract` does, into `text/<short-name>.txt`.
+
+| Source | Good for | Here |
+|---|---|---|
+| Gatto, *The Credit Investor's Handbook* | the seven-step process; Part Three, distressed | yes (`gatto/`) |
+| Moyer, *Distressed Debt Analysis* | valuation, recovery, the plan, trading distressed paper | not yet |
+| *A Toolkit for Corporate Workouts* | out-of-court workouts | not yet |
+| *Full Book of PP-CRVI-2014* | (to be read) | not yet |
+| `P090522.pdf` | (to be read) | not yet |
+| Distressed Debt 101 (UBS) | primer: how distressed paper trades by seniority | not yet |
+| Buying and Selling the Troubled Company (Houlihan Lokey) | 363 sales, distressed M&A | not yet |
+| A Guide to LME Blockers in the US Loan Market (*Banking Law Journal*) | the document terms that permit or block an LME | not yet |
+| One Identity, Five Tranches: The Quest Software LME | a real LME, class by class | yes |
+| Xerox: From Tech Obsolescence to LME Engineering | a real LME | not yet |
+| Red Lobster Restructuring Deep Dive | a real Chapter 11 | not yet |
+| MF Global Holdings (Houlihan Lokey) | a real liquidation | not yet |
+| Pari Passu: Thrasio, Empire Today, Cyxtera, Bird Global, Anastasia Beverly Hills | short real-case write-ups | not yet |
+| Restructuring Resources – Master Link List | links to further reading | not yet |
+| `Six Flags Pitch.pdf` | a credit pitch, as a model of the memo | yes (root) |
+
 ## How it is used
 
 Read, searched and cited — never copied. CLAUDE.md, Working conventions: every case, number and
