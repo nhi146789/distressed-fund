@@ -859,6 +859,7 @@ function scenery(){
   });
   return items;
 }
+const EXT_SEATS = [];
 /* The rest of the floor, past where you can walk: more desks and the people at them,
    a second lounge, more plants. Scenery, so the room never ends at the frame. */
 function extension(push){
@@ -866,7 +867,13 @@ function extension(push){
   const hairs = ['#2a1d16', '#3a2a20', '#1d1510', '#b8b0a8', '#5a3a24', '#24180f'];
   const skins = ['#c99470', '#e2b896', '#8a5a3a', '#e8c4a4', '#a8744a', '#7a4e30'];
   let k = 0;
-  const someone = (x, y, f) => { const n = extra({shirt: shirts[k % 8], hair: hairs[k % 6], skin: skins[(k * 5) % 6]}); k++; push(seated(x, y, f, n)); };
+  // each one is listed in EXT_SEATS, so STROLL can get them up (and leave the chair empty)
+  const someone = (x, y, f) => {
+    const look = {shirt: shirts[k % 8], hair: hairs[k % 6], skin: skins[(k * 5) % 6]};
+    if(!EXT_SEATS[k]) EXT_SEATS[k] = {x, y, f, look};
+    if(!STROLL.away.has('x' + k)) push(seated(x, y, f, extra(look)));
+    k++;
+  };
   // a bank to the right of reception, and one in front of the lounge and research
   for(const [x0, y0, cols, rows] of [[21.6, 0.6, 3, 2], [1.2, 12.6, 4, 2], [13.0, 12.6, 3, 2]]){
     for(let r = 0; r < rows; r++) for(let c = 0; c < cols; c++){
@@ -999,21 +1006,27 @@ window.isoBlocked = function(fx, fy){
 };
 
 /* ---------------------------------------------------------------- STROLL
-   The background staff move about the floor. Now and then one gets up, goes to one or
-   two ordinary places (the coffee, a colleague in the bank, the window, reception, the
-   lounge), stands a while at each, and walks back to the same seat, which is empty
-   while they are up. They find their own way round the furniture: a path over a
-   quarter-tile grid of where `isoBlocked` lets you stand, straightened where the line
-   is clear. Calm, not busy: at most three up at once, 12 to 35 seconds between one
-   getting up and the next, an unhurried pace, a pause of 6 to 14 seconds at each stop.
-   Scenery only: nobody walking can be talked to or carries a name or a plate; they are
-   not solid, and stop for a moment when you stand in front of them before stepping past; no stop is within 1.2
-   tiles of a station, and two of them never head for the same stop. The receptionist
-   stays at the desk. Nobody gets up during the intro, the tour or for reduced motion. */
+   The background staff move about. Now and then one gets up, goes to one or two
+   ordinary places, stands a while at each, and walks back to the same seat, which is
+   empty while they are up. Two groups, each kept to its own side of the planters:
+   - your floor's staff (STAFF) go to named stops: the coffee, a colleague in the bank,
+     the aisle, the lounge, the committee room and its window, reception, the lifts;
+   - the rest of the firm, past the planters (EXT_SEATS), go to open places near their
+     desks out there, and never come onto your floor.
+   They find their own way round the furniture: A* over a quarter-tile grid of where a
+   person can stand (`isoBlocked` on your floor, the same solids out there), straightened
+   where the line is clear. Calm, not busy: at most three up on your floor and two out
+   there, 10 to 30 seconds between one getting up and the next, an unhurried pace, a
+   pause of 6 to 14 seconds at each stop. Scenery only: nobody walking can be talked to
+   or carries a name or a plate; they are not solid, and stop for a moment when you
+   stand in front of them before stepping past; no stop is within 1.2 tiles of a
+   station, and two of them never head for the same stop. The receptionist stays at the
+   desk. Nobody gets up during the intro, the tour or for reduced motion. */
 const STROLL = window.STROLL = {
-  away: new Set(), out: [], next: 15, last: 0, grid: null,
+  away: new Set(), out: [], next: 12, last: 0, grids: null,
   STAY: [8, 9],                                  // the receptionist, the other PM: never up
-  // where people go: [x, y, the way they face there, a coffee to carry back]
+  CAP: {main: 3, ext: 2},
+  // where your floor's staff go: [x, y, the way they face there, a coffee to carry back]
   STOPS: [
     [1.35, 6.2, 'w', true], [1.35, 7.3, 'w', true],                        // the coffee
     [7.6, 2.55, 'n'], [9.5, 2.55, 'n'], [5.95, 2.55, 'n'],                 // a word in the bank
@@ -1023,24 +1036,48 @@ const STROLL = window.STROLL = {
     [17.2, 10.35, 'n'], [15.4, 7.2, 'e'], [15.1, 10.2, 'w'],               // reception, the lifts
     [7.6, 10.6, 's'], [9.9, 10.5, 'e'],                                    // past the research table
   ],
-  reset(){ this.away.clear(); this.out = []; this.next = t + 15; },
+  reset(){ this.away.clear(); this.out = []; this.next = t + 12; },
 
-  /* The floor as a grid of quarter tiles, free or not; built once. */
-  build(){
-    const n = 4, W = GX * n + 1, H = GY * n + 1, free = new Uint8Array(W * H);
-    for(let j = 0; j < H; j++) for(let i = 0; i < W; i++) free[j * W + i] = isoBlocked(...F(i / n, j / n)) ? 0 : 1;
-    this.grid = {n, W, H, free};
-    const near = (x, y) => Object.values(SPOT).some(sp => tileDist(sp, [x, y]) < 1.2);
-    this.stops = this.STOPS.filter(([x, y]) => this.clear([x, y]) && !near(x, y));
+  /* Where a person can stand. Your floor: isoBlocked. Out there: inside the world,
+     off your floor, clear of every solid by a fifth of a tile. */
+  solidAt(x, y){
+    const r = 0.2;
+    for(const [x0, y0, x1, y1] of SOLIDS) if(x > x0 - r && x < x1 + r && y > y0 - r && y < y1 + r) return true;
+    return false;
   },
-  clear(p){ return !isoBlocked(...F(p[0], p[1])); },
-  sight(a, b){                                      // nothing in the way on the straight line
+  grid(w, h, blocked){
+    const n = 4, W = w * n + 1, H = h * n + 1, free = new Uint8Array(W * H);
+    for(let j = 0; j < H; j++) for(let i = 0; i < W; i++) free[j * W + i] = blocked(i / n, j / n) ? 0 : 1;
+    return {n, W, H, free, blocked};
+  },
+  build(){
+    const main = this.grid(GX, GY, (x, y) => isoBlocked(...F(x, y)));
+    const XW = GX + EX, YH = GY + EY;
+    const ext = this.grid(XW, YH, (x, y) => x < 0.3 || y < 0.3 || x > XW - 0.5 || y > YH - 0.8 ||
+                                          (x < GX + 0.9 && y < GY + 0.9) || this.solidAt(x, y));
+    this.grids = {main, ext};
+    const near = (x, y) => Object.values(SPOT).some(sp => tileDist(sp, [x, y]) < 1.2);
+    this.stops = this.STOPS.filter(([x, y]) => !main.blocked(x, y) && !near(x, y));
+    // out there: open places with room around them (a free cell, its neighbours free)
+    const roomy = [], {n, W, H, free} = ext;
+    for(let j = 2; j < H - 2; j += 2) for(let i = 2; i < W - 2; i += 2){
+      let ok = true;
+      for(let dj = -2; dj <= 2 && ok; dj++) for(let di = -2; di <= 2 && ok; di++) if(!free[(j + dj) * W + i + di]) ok = false;
+      if(ok) roomy.push([i / n, j / n]);
+    }
+    this.roomy = roomy;
+    // who can get up
+    this.people = STAFF.map(([x, y, f, , shirt, hair, skin], i) => ({id: i, seat: [x, y], f, look: {shirt, hair, skin}, g: 'main'}))
+      .filter(p => !this.STAY.includes(p.id))
+      .concat(EXT_SEATS.map((e, k) => ({id: 'x' + k, seat: [e.x, e.y], f: e.f, look: e.look, g: 'ext'})));
+  },
+  sight(gr, a, b){                                  // nothing in the way on the straight line
     const d = tileDist(a, b), k = Math.ceil(d / 0.05);
-    for(let i = 1; i <= k; i++) if(!this.clear([a[0] + (b[0] - a[0]) * i / k, a[1] + (b[1] - a[1]) * i / k])) return false;
+    for(let i = 1; i <= k; i++) if(gr.blocked(a[0] + (b[0] - a[0]) * i / k, a[1] + (b[1] - a[1]) * i / k)) return false;
     return true;
   },
-  cell(p){                                          // the nearest free cell to a point
-    const {n, W, H, free} = this.grid, ci = Math.round(p[0] * n), cj = Math.round(p[1] * n);
+  cell(gr, p){                                      // the nearest free cell to a point
+    const {n, W, H, free} = gr, ci = Math.round(p[0] * n), cj = Math.round(p[1] * n);
     let best = -1, bd = 1e9;
     for(let j = Math.max(0, cj - 6); j <= Math.min(H - 1, cj + 6); j++)
       for(let i = Math.max(0, ci - 6); i <= Math.min(W - 1, ci + 6); i++){
@@ -1049,16 +1086,24 @@ const STROLL = window.STROLL = {
       }
     return best;
   },
-  /* A* over the grid, eight ways, no corner cutting; then straightened. */
-  route(a, b){
-    const {n, W, free} = this.grid, s = this.cell(a), e = this.cell(b);
+  /* A* over a grid, eight ways, no corner cutting, a binary heap; then straightened. */
+  route(gr, a, b){
+    const {n, W, free} = gr, s = this.cell(gr, a), e = this.cell(gr, b);
     if(s < 0 || e < 0) return null;
     const ex = e % W, ey = (e / W) | 0, h = c => Math.hypot(c % W - ex, ((c / W) | 0) - ey);
-    const g = new Float32Array(free.length).fill(1e9), from = new Int32Array(free.length).fill(-1), open = [s];
-    const done = new Uint8Array(free.length); g[s] = 0;
-    while(open.length){
-      let bi = 0; for(let k = 1; k < open.length; k++) if(g[open[k]] + h(open[k]) < g[open[bi]] + h(open[bi])) bi = k;
-      const c = open.splice(bi, 1)[0];
+    const g = new Float32Array(free.length).fill(1e9), from = new Int32Array(free.length).fill(-1);
+    const done = new Uint8Array(free.length), heap = [];
+    const push = (c, f) => { heap.push([f, c]); let i = heap.length - 1;
+      while(i > 0){ const p = (i - 1) >> 1; if(heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop();
+      if(heap.length){ heap[0] = last; let i = 0;
+        for(;;){ const l = 2 * i + 1, r = l + 1; let m = i;
+          if(l < heap.length && heap[l][0] < heap[m][0]) m = l; if(r < heap.length && heap[r][0] < heap[m][0]) m = r;
+          if(m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } }
+      return top[1]; };
+    g[s] = 0; push(s, h(s));
+    while(heap.length){
+      const c = pop();
       if(c === e) break;
       if(done[c]) continue; done[c] = 1;
       const cx = c % W, cy = (c / W) | 0;
@@ -1067,53 +1112,63 @@ const STROLL = window.STROLL = {
         if(x < 0 || x >= W || y < 0 || q >= free.length || !free[q]) continue;
         if(dx && dy && (!free[cy * W + x] || !free[y * W + cx])) continue;
         const ng = g[c] + (dx && dy ? 1.414 : 1);
-        if(ng < g[q]){ g[q] = ng; from[q] = c; open.push(q); }
+        if(ng < g[q]){ g[q] = ng; from[q] = c; push(q, ng + h(q)); }
       }
     }
     if(from[e] < 0 && e !== s) return null;
     const cells = []; for(let c = e; c >= 0; c = from[c]) cells.unshift([(c % W) / n, ((c / W) | 0) / n]);
     const out = [cells[0]];
     for(let k = 1; k < cells.length; k++)
-      if(k === cells.length - 1 || !this.sight(out[out.length - 1], cells[k + 1])) out.push(cells[k]);
+      if(k === cells.length - 1 || !this.sight(gr, out[out.length - 1], cells[k + 1])) out.push(cells[k]);
     return out;
   },
 
   /* Someone gets up: one or two stops, nobody else's, reachable. */
-  send(){
-    const busy = new Set(this.out.flatMap(w => w.stops.concat(w.at ? [w.goal] : [])));
-    const who = STAFF.map((_, i) => i).filter(i => !this.STAY.includes(i) && !this.away.has(i));
+  send(group){
+    const busy = this.out.flatMap(w => w.stops.concat(w.goal ? [w.goal] : []));
+    const who = this.people.filter(p => p.g === group && !this.away.has(p.id));
     if(!who.length) return;
-    const i = who[Math.floor(Math.random() * who.length)], seat = [STAFF[i][0], STAFF[i][1]];
-    const pool = this.stops.filter(st => !busy.has(st)).sort(() => Math.random() - 0.5);
+    const p = who[Math.floor(Math.random() * who.length)];
+    let pool;
+    if(group === 'main') pool = this.stops.filter(st => !busy.includes(st));
+    else pool = this.roomy.filter(([x, y]) => { const d = tileDist(p.seat, [x, y]);
+      return d > 2 && d < 8 && !busy.some(b => tileDist(b, [x, y]) < 1.5); })
+      .map(([x, y]) => [x, y, 'nesw'[Math.floor(Math.random() * 4)]]);
+    pool.sort(() => Math.random() - 0.5);
     const stops = pool.slice(0, Math.random() < 0.35 ? 2 : 1);
     if(!stops.length) return;
-    const w = {i, seat, at: seat.slice(), stops, goal: null, path: [], facing: STAFF[i][2], wait: 0, cup: false, moving: false};
+    const w = {p, gr: this.grids[group], at: p.seat.slice(), stops, goal: null, path: [], facing: p.f, wait: 0, cup: false, moving: false};
     if(!this.head(w)) return;
-    this.away.add(i); STATIC = null; this.out.push(w);
+    this.away.add(p.id); STATIC = null; this.out.push(w);
   },
   head(w){                                          // the path to the next stop, or home
     const st = w.stops.shift();
     w.goal = st || null;
-    const to = st ? [st[0], st[1]] : w.seat;
-    const p = this.route(w.at, to);
-    if(!p) return false;
-    w.path = p.concat([to]);
+    const to = st ? [st[0], st[1]] : w.p.seat;
+    const path = this.route(w.gr, w.at, to);
+    if(!path) return false;
+    w.path = path.concat([to]);
     return true;
   },
 
   step(){
     const dt = Math.min(0.05, Math.max(0, t - this.last)); this.last = t;
     if(CALM || TOUR.on || SCENE.on || !S || !STATIC){ if(this.out.length){ this.reset(); STATIC = null; } return; }
-    if(!this.grid) this.build();
-    if(t > this.next){ if(this.out.length < 3) this.send(); this.next = t + 12 + Math.random() * 23; }
+    if(!this.grids) this.build();
+    if(t > this.next){
+      const up = g => this.out.filter(w => w.p.g === g).length;
+      const open = ['main', 'ext'].filter(g => up(g) < this.CAP[g]);
+      if(open.length) this.send(open[Math.floor(Math.random() * open.length)]);
+      this.next = t + 10 + Math.random() * 20;
+    }
     const me = G(player.x, player.y), sp = 1.4 * dt;
     for(const w of this.out.slice()){
       if(w.wait > t){ w.moving = false; continue; }
       if(!w.path.length){                                  // arrived
-        if(!w.goal){ this.away.delete(w.i); this.out.splice(this.out.indexOf(w), 1); STATIC = null; continue; }
+        if(!w.goal){ this.away.delete(w.p.id); this.out.splice(this.out.indexOf(w), 1); STATIC = null; continue; }
         if(w.goal[3]) w.cup = true;
         w.facing = w.goal[2]; w.wait = t + 6 + Math.random() * 8;
-        if(!this.head(w)){ w.path = [w.seat]; w.goal = null; }
+        if(!this.head(w)){ w.path = [w.p.seat]; w.goal = null; }
         w.moving = false; continue;
       }
       const [tx, ty] = w.path[0], dx = tx - w.at[0], dy = ty - w.at[1], d = Math.hypot(dx, dy);
@@ -1130,8 +1185,7 @@ const STROLL = window.STROLL = {
 
   draw(){
     return this.out.map(w => {
-      const [x, y] = w.at, [, , , , shirt, hair, skin] = STAFF[w.i], n = extra({shirt, hair, skin});
-      const walking = w.moving;
+      const [x, y] = w.at, n = extra(w.p.look), walking = w.moving;
       return item(x + y, [], g => {
         const [sx, sy] = P(x, y, 0);
         g.save(); g.globalAlpha = 0.22; g.fillStyle = SHADE; g.beginPath(); g.ellipse(sx, sy, 3.6, 1.8, 0, 0, Math.PI * 2); g.fill(); g.restore();
