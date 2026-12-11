@@ -462,7 +462,7 @@
   /* MENU: the start screen, every launch, and the office's EXIT back to it. */
   #menu{position:fixed;inset:0;z-index:65;background:#05070b;display:none}
   #menu.on{display:block}
-  #menu .card{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);width:min(40em,84vw)}
+  #menu .card{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);width:min(52em,92vw)}
   #menu .mark{font:700 clamp(30px,6.2vw,74px)/1 var(--mono,ui-monospace,Menlo,monospace);
          color:#ff9e2c;letter-spacing:.34em;text-align:center;margin-right:-.34em}
   #menu .sub{font:clamp(11px,1.15vw,14px)/1 ui-monospace,Menlo,monospace;color:#7d808c;
@@ -483,7 +483,7 @@
      pulsing. Amber only, so green and red keep their meaning. Still for reduced motion. */
   #menu canvas.bg{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:auto}
   #menu .fg{position:absolute;inset:0}
-  #menu .mark{position:relative;overflow:hidden;padding:.12em 0;text-shadow:0 0 .5em rgba(255,158,44,.28);
+  #menu .mark{position:relative;white-space:nowrap;padding:.12em 0;text-shadow:0 0 .5em rgba(255,158,44,.28);
          animation:mglow 3.2s ease-in-out infinite}
   /* the light runs through the letters themselves, one after another */
   #menu .mark span{display:inline-block;color:transparent;-webkit-background-clip:text;background-clip:text;
