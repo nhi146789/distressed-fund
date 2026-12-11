@@ -47,7 +47,9 @@ GitHub repository is public and these are other people's copyrighted works (deci
 Vinh, 10 December 2026).
 
 - `sources/` holds the PDFs as downloaded; `text/` holds one text file per PDF, page-marked
-  `[p. N]`, so a session can `grep` them instead of opening a PDF.
+  `[p. N]`, so a session can `grep` them instead of opening a PDF. Files marked OCR were saved as
+  page screenshots; their text was read by macOS Vision and has recognition errors in small
+  print, so check a figure against the PDF before citing it.
 - To add one: put the PDF in `sources/`, then extract it with pypdf the way
   `tools/gatto.py extract` does, into `text/<short-name>.txt`.
 
@@ -64,10 +66,10 @@ Vinh, 10 December 2026).
 | Pari Passu: Thrasio, Empire Today, Cyxtera, Bird Global, Anastasia Beverly Hills | short real-case write-ups | `pari-passu-<name>` |
 | Restructuring Resources – Master Link List | links to further reading | `master-link-list` |
 | `Six Flags Pitch.pdf` | a credit pitch, as a model of the memo | root of `reference/` |
-| Distressed Debt 101 (UBS) | primer: how distressed paper trades by seniority | not here: a Drive shortcut, not in the zip |
-| Buying and Selling the Troubled Company (Houlihan Lokey) | 363 sales, distressed M&A | not here: a Drive shortcut |
-| A Guide to LME Blockers in the US Loan Market (*Banking Law Journal*) | the document terms that permit or block an LME | not here: a Drive shortcut |
-| MF Global Holdings (Houlihan Lokey) | a real liquidation | not here: a Drive shortcut |
+| UBS CIO, *Distressed Debt* primer (Nov 2024) | strategy basics, manager value-add, performance | `ubs-distressed-debt-101` (OCR) |
+| Buying and Selling the Troubled Company (Houlihan Lokey) | 363 sales, distressed M&A | `houlihan-buying-selling-troubled-company` (OCR) |
+| A Guide to LME Blockers in the US Loan Market (*Banking Law Journal*, March 2026) | the document terms that permit or block an LME | `lme-blockers-banking-law-journal` (OCR, may be partial) |
+| MF Global Holdings (Houlihan Lokey) | a real liquidation | `mf-global-houlihan-lokey` (OCR) |
 
 ## How it is used
 
