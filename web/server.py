@@ -47,6 +47,19 @@ except ImportError as e:
     raise SystemExit(1)
 
 N_PROCEDURAL = 48
+MD_NAME = "Ferrance"
+
+
+def _open_in_excel(p: Path) -> None:
+    """Bring the workbook up in Excel (or whatever opens .xlsx). Never under the tests."""
+    if sys.platform != "darwin" or "PYTEST_CURRENT_TEST" in os.environ \
+            or os.environ.get("DISTRESSED_NO_OPEN"):
+        return
+    import subprocess
+    try:
+        subprocess.Popen(["open", str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
 
 # Where in the office each verb happens. The room is the action list, laid out in space:
 # walking to the filing cabinet to read a credit agreement is the same decision as clicking
@@ -125,6 +138,7 @@ class Game:
         register(self.world.case(l.case_id) for l in self.world.schedule())
         self.caught_up: list[str] = []
         self.last_marks: dict[str, list] = {}
+        self.coach_tries: dict[tuple[str, str], dict[str, int]] = {}
         # One game per save. Taken before anything is read, so a second server stops here
         # with a message naming the first instead of booting and writing over it.
         from career import model as _model
@@ -588,15 +602,33 @@ class Game:
             return {"ok": False, "msg": f"No drill {key!r}."}
         if d.why_not(s):
             return {"ok": False, "msg": d.why_not(s)}
+        path = path_for(s, d, self.models_dir)
+        if action == "stat":
+            # Polled by the page while a workbook is open, so a save can be checked.
+            return {"ok": True, "mtime": path.stat().st_mtime if path.exists() else 0.0}
         if action == "export":
-            p = xl_export(d, s, self.models_dir)
+            # Never over your work: an existing workbook is opened, not rewritten.
+            fresh = not path.exists()
+            p = xl_export(d, s, self.models_dir) if fresh else path
+            _open_in_excel(p)
             where = "data/practice-models" if self.practice else "models"
-            return {"ok": True, "msg": f"Written to {where}/{s.id}/{p.name}. Build it in "
-                                       f"Excel, save it there, then GRADE {key}."}
+            return {"ok": True, "mtime": p.stat().st_mtime,
+                    "msg": (f"{'Written to' if fresh else 'Opened'} {where}/{s.id}/{p.name}. "
+                            f"Every save is checked; SUBMIT when you are done.")}
+        if action == "check":
+            # Coaching only: nothing recorded, no hours, no unlock.
+            r = xl_grade(d, s, path)
+            if r.error:
+                return {"ok": False, "msg": r.error}
+            line = self._coach(case_id, key, r)
+            return {"ok": True, "pct": r.pct, "msg": (f"Check, not recorded: {r.pct}%. "
+                    + (f"{MD_NAME}: {line}" if line else f"{MD_NAME}: nothing I would stop "
+                       f"you on. SUBMIT when you are ready."))}
         before = self._guide_before()
-        r = xl_grade(d, s, path_for(s, d, self.models_dir))
+        r = xl_grade(d, s, path)
         if r.error:
             return {"ok": False, "msg": r.error}
+        line = self._coach(case_id, key, r)
         c = self.career
         prev = c.drills.get(case_id, {}).get(key, {})
         c.drills.setdefault(case_id, {})[key] = {
@@ -622,7 +654,17 @@ class Game:
                 "marks": [{"label": m.label, "ok": m.ok, "weight": m.weight,
                            "detail": m.detail, "teaches": m.teaches, "gate": m.gate}
                           for m in r.marks],
-                "msg": (f"{r.pct}% \u2014 passed" if r.passed else f"{r.pct}% \u2014 not yet")}
+                "msg": (f"{r.pct}% \u2014 passed" if r.passed else f"{r.pct}% \u2014 not yet")
+                       + (f"  {MD_NAME}: {line}" if line else "")}
+
+    def _coach(self, case_id: str, key: str, r) -> str:
+        """Her one note on this result, more specific each time the same check fails."""
+        from drills.coach import coach
+        tries = self.coach_tries.setdefault((case_id, key), {})
+        line, ck, _tier = coach(key, r, tries)
+        if ck:
+            tries[ck] = tries.get(ck, 0) + 1
+        return line
 
     def call(self, case_id: str, field: str, args: list[str]) -> dict:
         """Record one of the five calls. Nothing here is marked yet."""

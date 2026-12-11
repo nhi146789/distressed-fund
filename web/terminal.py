@@ -964,7 +964,7 @@ def _act_drills(g, s):
     return [rule(), head("OR BUILD IT IN EXCEL INSTEAD"),
             table([col("", "l", 6), col("DRILL", "l", 39), col("EST", "r", 6),
                    col("UNLOCKS", "l", 23), col("", "l", 30)], rows),
-            note("`XL n` exports the stub, `GRADE n` marks it. A pass unlocks the same "
+            note("`XL n` opens the workbook, `XL n SUBMIT` grades it. A pass unlocks the same "
                  "research the hours above would have bought and costs none of the day "
                  "\u2014 you did the work in the tool the job actually uses. Three of the "
                  "six hand over an empty sheet.")]
@@ -1375,8 +1375,9 @@ def scr_help(g, s=None):
               "ADV 30            run the world forward thirty days",
               "SIGN          on DEC: consent, take the fee, go restricted",
               "DECLINE       on DEC: stay out and stay free to trade",
-              "XL 1          export modelling drill 1 to the models folder",
-              "GRADE 1       mark the workbook you built",
+              "XL 1          open modelling drill 1 in Excel; every save is checked",
+              "XL 1 CHECK    have it checked now, nothing recorded",
+              "XL 1 SUBMIT   grade the workbook you built (GRADE 1 also works)",
               "CALD          load that name and stay on this screen",
               "CALD CAP      load that name and go to its capital structure",
               "CAP           this function for the name already loaded",
@@ -3031,8 +3032,10 @@ def scr_xl(g, s):
         table([col("#", "l", 4), col("MODEL", "l", 45), col("TARGET", "r", 8),
                col("UNLOCKS", "l", 11), col("LAST RESULT", "l", 26)], rows),
     ] + skipped + [
-        note("XL 1 writes the stub to the models folder beside the game. Build it in "
-             "Excel, save it there under the same name, then GRADE 1."),
+        note("XL 1 writes the stub to the models folder and opens it in Excel; after "
+             "that it opens your workbook and never rewrites it. Each save is checked "
+             "and the MD says what to look at; the comments on each row say where in the "
+             "filings it lives. XL 1 SUBMIT records the grade."),
         rule(), head("HOW IT IS MARKED"),
         text(["The grader reads your workbook twice: once for the numbers Excel cached, "
               "and once for the formulas behind them. So it marks two separate things \u2014 "

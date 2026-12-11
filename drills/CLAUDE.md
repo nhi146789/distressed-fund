@@ -3,7 +3,7 @@
 Go here to add a drill or change how one is built, exported or graded.
 
 Files: `core.py` (stub builder, grader, gates, `MODELS_DIR`, `Drill.applies` / `why_not`),
-`ltm.py`, `three_statement.py`, `debt.py`, `covenant.py`, `waterfall.py`, `valuation.py`.
+`coach.py` (where each input lives, the MD's comments on export, one coaching note per check), `ltm.py`, `three_statement.py`, `debt.py`, `covenant.py`, `waterfall.py`, `valuation.py`.
 Full account: `docs/history.md` §1.1b. A new drill is one file following the same shape.
 
 ## Rules
@@ -18,9 +18,11 @@ Full account: `docs/history.md` §1.1b. A new drill is one file following the sa
 - Workbooks live in `models/<TICKER>/<TICKER>_<drill>.xlsx`; practice workbooks in `data/practice-models/`, never `models/`.
 - The grader needs Excel's cached values; workbooks saved by LibreOffice or Numbers are untested.
 
+- `XL n` writes the stub once and then only opens it; it never rewrites a workbook that exists. Each save is a `check` (nothing recorded); `XL n SUBMIT` / `GRADE n` records. Coaching never reads `Mark.detail`, which prints the expected value.
+
 ## Tests that hold it
 
-`test_drills.py`, `test_extraction_drills.py`, `test_val_drill.py` (`xlsx_fixture.py` builds models).
+`test_drills.py`, `test_extraction_drills.py`, `test_val_drill.py`, `test_coach.py` (`xlsx_fixture.py` builds models).
 
 - Each grader is tested against a correct model, then broken one way at a time.
 - Anchor the expected answer to the engine (`y.cfo`, `run_rate`, `schedule`, `credit.waterfall`, `football_field`), not to a model this repo also wrote: the correct model's operating cash flow equals the company's own cash flow statement on all six authored names.

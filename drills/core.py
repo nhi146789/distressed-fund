@@ -286,6 +286,8 @@ def archived_model_sets() -> list[Path]:
 def export(drill: Drill, s, base: Path | None = None) -> Path:
     wb = drill.build(s)
     readme(wb, drill, s)
+    from drills.coach import annotate
+    annotate(drill, wb)
     p = path_for(s, drill, base)
     wb.save(p)
     return p

@@ -91,7 +91,7 @@ the bottom for the common screens, and a command line that takes a ticker, a fun
 | 1–9 on `ACT` | do that piece of work |
 | `ADV 30` | run the world forward thirty days |
 | `LATE` | work a late night: four more hours, two a week |
-| `XL 1` / `GRADE 1` | export a modelling drill, and mark it |
+| `XL 1` / `XL 1 CHECK` / `XL 1 SUBMIT` | open a modelling drill in Excel (each save is checked), check it now, or submit it for the grade |
 | `EX 1` | on `VAL`: throw comparable 1 out of the set, or put it back |
 | `SIGN` / `DECLINE` | on `DEC`: answer the decision waiting on you |
 | `B 1 5` / `S 1 5` | on `TRAD`: buy or sell $5M of line 1 |

@@ -64,6 +64,12 @@ The coaching comes in three layers:
 
 The coaching only speeds up getting to the right page. Using it does not change a grade, and it cannot unlock anything that would carry the resolution.
 
+**6. Moving between Excel and the game.** Approved 10 December 2026.
+- **`XL <n>` opens the workbook in Excel** (macOS `open`). If the file is already open, Excel just comes to the front.
+- **Every save is a check.** The game watches the file's modified time. When you save, it runs `XL <n> CHECK`, which records nothing and costs no hours, and her note appears on the terminal. The game only reads the file and never writes to it while you work, so your save never overwrites anything.
+- **`XL <n> SUBMIT` is the grade.** It records the score, and the tab then feeds the calls. `GRADE` stays as another name for it.
+- **Links in the sheet.** A "Back to the desk" link at the top of the sheet, and each source pointer is a link to its screen (`localhost:8777/#<id>/<SCREEN>`). The screens need addresses of their own for this.
+
 ## Rules it must keep
 
 - Access, never correctness: a model's grade can unlock a default or a check, never a price, recovery, waterfall or fulcrum. `test_career.py`'s source check covers the new code.
