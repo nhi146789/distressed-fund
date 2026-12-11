@@ -320,6 +320,39 @@ def test_a_new_game_from_the_guided_case_resets_the_real_campaign(monkeypatch, t
     assert g.career.character.name == "New analyst"
 
 
+def test_a_new_game_starts_the_guided_case_from_the_top(monkeypatch, tmp_path):
+    """NEW GAME then the guided case resumed the old practice run where it stopped."""
+    import career.model as model
+    import web.server as server
+    from career import guided
+
+    path = tmp_path / "career.json"
+    monkeypatch.setattr(model, "SAVE_PATH", path)
+    monkeypatch.setattr(model.Career.save, "__defaults__", (path,))
+    monkeypatch.setattr(model.Career.load.__func__, "__defaults__", (path,))
+    monkeypatch.setattr(model.Career.archive.__func__, "__defaults__", (path, ""))
+    monkeypatch.setattr(model.Career.archives.__func__, "__defaults__", (path,))
+    pm = tmp_path / "practice-models"
+
+    g = server.Game()
+    g.career.save(path)
+    g.enter_practice()
+    g.career.covered.append("MARK")
+    g.career.save()
+    (pm / "CALD").mkdir(parents=True)
+    (pm / "CALD" / "x.xlsx").write_text("x")
+    g.exit_practice()
+
+    assert g.new_game()["ok"]
+    assert not (tmp_path / "practice.json").exists()
+    kept = list(tmp_path.glob("practice-*.json"))
+    assert len(kept) == 1, "the old run is set aside, not deleted"
+    assert not (pm / "CALD" / "x.xlsx").exists(), "its workbooks go with it"
+    r = g.login("Vinh", "guided")
+    assert g.practice and "MARK" not in g.career.covered
+    assert r is not None
+
+
 def test_two_resets_in_one_second_keep_both_archives(tmp_path):
     """The stamp has one-second resolution and `Path.rename` replaces what is at the
     destination, so a second reset in the same second lost the first archive."""

@@ -207,10 +207,30 @@ class Game:
                 "deleted": [p.name for p in gone], "msg": msg, "state": self.state()}
 
     def new_game(self) -> dict:
-        """The start screen's NEW GAME: out of the guided case if in it, then a reset."""
+        """The start screen's NEW GAME: out of the guided case if in it, then a reset.
+
+        A new game is new everywhere, the guided case included. Left in place, the
+        practice save would resume where the old game's analyst stopped (Vinh, 11 December
+        2026). It is set aside like the campaign, its workbooks with it, last three kept.
+        """
         if self.practice:
             self.exit_practice()
-        return self.reset(True)
+        out = self.reset(True)
+        if out.get("ok"):
+            self._set_practice_aside()
+        return out
+
+    def _set_practice_aside(self) -> None:
+        from datetime import datetime
+        from drills.core import archive_models, drop_model_archive
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        dest = Career.archive(guided.practice_path(), stamp)
+        if not dest:
+            return
+        stamp = dest.stem[len("practice-"):]
+        archive_models(stamp, base=guided.practice_models_dir())
+        for p in Career.prune(guided.practice_path()):
+            drop_model_archive(p.stem[len("practice-"):], base=guided.practice_models_dir())
 
     # ---- the guided case
     def enter_practice(self) -> dict:

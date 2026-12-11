@@ -4483,7 +4483,8 @@ const MENU = {
     const it = this.items();
     const ask = this.ask ? `<p class="ask">Start a new game? This campaign is set aside, not
         lost, and your Excel workbooks go with it, so the new game starts with none. The
-        last three games are kept; starting a fourth deletes the oldest, workbooks and all.</p>` : '';
+        last three games are kept; starting a fourth deletes the oldest, workbooks and all.
+        The guided case starts again from the top too.</p>` : '';
     const mark = [...'DISTRESSED'].map((c, i) => `<span style="--i:${i}">${c}</span>`).join('');
     this.fg.innerHTML = `<div class="card"><div class="mark">${mark}</div>
         <div class="sub">FIND THE FULCRUM &nbsp;·&nbsp; MAKE THE CALL</div><div class="rule"></div>
