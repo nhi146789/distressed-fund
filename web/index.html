@@ -327,6 +327,7 @@
   #coach .cf{display:flex;gap:.5em;align-items:center;padding:.3em .9em .7em;
          font:10.5px/1 ui-monospace,Menlo,monospace;color:#4e515c;letter-spacing:.12em}
   #coach .cf .sp{flex:1}
+  #coach button.sure{background:#3a2606;color:#ffc46b;border-color:#ff9e2c}
   #coach button{background:#1d1708;border:1px solid #4a3410;color:#ff9e2c;cursor:pointer;
          font:10.5px/1 ui-monospace,Menlo,monospace;letter-spacing:.1em;padding:.45em .8em}
   #coach button:hover{background:#2a2110;color:#ffc24d}
@@ -3962,7 +3963,7 @@ addEventListener('resize', fit);
    step. The card adds no behaviour: it reads S.guide and the strip blocks, nothing else. */
 const COACH = {
   el: null, cv: null, g: null, cur: null, sig: '', queue: [], beat: null,
-  talkUntil: 0, timer: null, min: false, news: false,
+  talkUntil: 0, timer: null, min: false, news: false, sure: false, sureT: null,
 
   init(){
     this.el = document.getElementById('coach');
@@ -4051,11 +4052,14 @@ const COACH = {
     if(g.flag && b.kind !== 'done') body += `<p class="gf">${esc(g.flag)}</p>`;
     const more = this.queue.length
       ? `<button data-c="next">NEXT STEP \u203a</button>` : `<button data-c="guide">GUIDE</button>`;
+    // RESTART: Calderon again from the top (PRACTICE RESTART), asked once in place.
+    const again = this.sure ? `<button data-c="again" class="sure">START OVER? YES</button>`
+                            : `<button data-c="again" title="Calderon again from the top">RESTART</button>`;
     el.innerHTML = `<div class="cw"><canvas width="120" height="120" title="Click to put him away or bring him back"></canvas>
         <div><div class="ch">${who}</div><div class="ct">${label}</div>
         <div class="ch"><span>${b.kind === 'end' ? '' : esc(g.title || '')}</span></div></div></div>
       <div class="cb">${body}</div>
-      <div class="cf"><span class="pips">${pips}</span><span class="sp"></span>${more}
+      <div class="cf"><span class="pips">${pips}</span><span class="sp"></span>${again}${more}
         <button data-c="min">\u2013</button></div>`;
     this.cv = el.querySelector('canvas'); this.g = this.cv.getContext('2d');
     this.cv.onclick = () => this.toggle();
@@ -4063,11 +4067,27 @@ const COACH = {
       e.stopPropagation();
       const c = bt.dataset.c;
       if(c === 'next') this.next(true);
+      else if(c === 'again') this.again();
       else if(c === 'min') this.toggle();
       else if(c === 'guide' && TE.open) termGo('GUIDE');
       else if(c === 'guide') termOpen('GUIDE');
     });
     el.className = 'on vis' + (this.min ? ' min' : '') + (this.news ? ' news' : '');
+  },
+
+  /* The first click asks, the second within a few seconds restarts; left alone it lapses. */
+  async again(){
+    clearTimeout(this.sureT);
+    if(!this.sure){
+      this.sure = true; this.render(); SND.tick && SND.tick();
+      this.sureT = setTimeout(() => { this.sure = false; if(this.beat) this.render(); }, 4000);
+      return;
+    }
+    this.sure = false;
+    this.cur = null; this.sig = ''; this.queue = []; this.beat = null;   // he starts afresh too
+    if(!TE.open) termOpen('GUIDE');
+    for(let i = 0; i < 60 && TE.phase !== 'on'; i++) await new Promise(r => setTimeout(r, 100));
+    if(TE.phase === 'on') await termCommand('PRACTICE RESTART');
   },
 
   toggle(){
