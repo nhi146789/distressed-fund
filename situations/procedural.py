@@ -152,6 +152,7 @@ ENDING_STREAM = 0xE7D5     # a name's consequences: DIP, group share, the gap
 PATH_STREAM = 0x9A7E      # which permitted resolution a name takes
 BLOCKER_STREAM = 0xB10C     # which named LME blockers a document carries, and their carve-outs
 CREDIT_BID_STREAM = 0xCB1D  # whether the document lets the agent credit bid; drawn apart so no other term moves
+SHARING_STREAM = 0x5EA2     # whether pro rata sharing binds by class (the extend-and-exchange); drawn apart likewise
 SOFR = 0.0435
 
 PATH_LABEL = {
@@ -410,6 +411,28 @@ def _credit_bid_term(d: DocTerms, seed: int, index: int) -> DocTerms:
             "Obligations only with the consent of each Lender. In a sale, the secured class cannot "
             "bid its claim for the business unless every holder agrees.")
     return replace(d, credit_bid_authority=authority, notes=list(d.notes) + [note])
+
+
+# The extend-and-exchange (`credit.lme._extend_exchange`) works where pro rata sharing binds
+# only lenders of the same class, which the source calls the usual drafting
+# (`reference/text/quest-software-lme.txt` [p. 10]) but gives no frequency for: the share is
+# this universe's assumption. Drawn on a stream of its own, and the route it opens is only
+# open where a Serta-style uptier already is, so no other term, price or path moves; what
+# changes is the route the sponsor takes, its litigation read and the ending's clause.
+SHARING_BY_CLASS_SHARE = 0.7
+
+
+def _sharing_term(d: DocTerms, seed: int, index: int) -> DocTerms:
+    srng = np.random.default_rng(np.random.SeedSequence([int(seed), int(index), SHARING_STREAM]))
+    by_class = bool(srng.random() < SHARING_BY_CLASS_SHARE)
+    note = ("Section 2.18 applies pro rata sharing among the Lenders of each Class, and loans whose "
+            "maturity a Lender agrees to extend become a separate Class. Since 2025 that is enough for "
+            "an extend-and-exchange: the lenders who extend can be exchanged among themselves into "
+            "priming debt without amending the sharing provision." if by_class else
+            "Section 2.18 applies pro rata sharing to every Term Lender, whatever the maturity or "
+            "tranche of its loans. Extending some loans does not take them out of the sharing, so an "
+            "extend-and-exchange does not work here.")
+    return replace(d, sharing_by_class=by_class, notes=list(d.notes) + [note])
 
 
 def credit_bid_fits(tranches, final: dict) -> bool:
@@ -708,8 +731,9 @@ def generate(seed: int, index: int, cid: str | None = None) -> Situation:
     true_ev = round(mid_cycle * mult, 0)
     market_ev = round(true_ev * float(rng.uniform(0.70, 1.30)), 0)
 
-    docs = _credit_bid_term(_blocker_terms(_docs(rng, arch.doc_weakness, sector), seed, index,
-                                           arch), seed, index)
+    docs = _credit_bid_term(_sharing_term(_blocker_terms(_docs(rng, arch.doc_weakness, sector),
+                                                         seed, index, arch), seed, index),
+                            seed, index)
 
     # ---- prices today, from the market's enterprise value
     def claims_for(debt_mix, abl, trade) -> list[Claim]:

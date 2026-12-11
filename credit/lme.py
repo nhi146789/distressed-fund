@@ -97,6 +97,43 @@ def _named(d: DocTerms, kind: str) -> Blocker | None:
     return next((b for b in d.lme_blockers if b.kind == kind), None)
 
 
+def _extend_exchange(d: DocTerms) -> Route:
+    """The two-step uptier that took over from the Serta form after the Fifth Circuit's ruling
+    of 31 December 2024 (`reference/text/quest-software-lme.txt` [p. 10], [p. 11]).
+
+    Step one: lenders who accept a maturity extension become a class of their own; those who
+    decline stay in the original one. Step two: the extended class is exchanged, pro rata
+    within that class, into new super-priority debt. Sharing applies only within a class, so
+    no amendment to the sharing provision and no repurchase exception is needed [p. 11].
+    What the document must say: sharing binds by class (`DocTerms.sharing_by_class`), there is
+    capacity for the new priming debt, and subordinating the lenders left behind is not a
+    sacred right; and every blocker that reaches the route (the Serta uptier blocker, which
+    catches anything with the same effect, and the omni-blocker) must let it through. It is
+    listed first among the uptier's routes because a sponsor that can use it does: it is the
+    form 2025's uptiers took.
+    """
+    key = "uptier.extend_exchange"
+    if not d.sharing_by_class:
+        return Route(key, False,
+                     "the pro rata sharing provision binds every lender under the facility whatever "
+                     "its maturity, so lenders who extend do not leave the class they must share with")
+    if d.subordination_sacred and _named(d, "serta_uptier") is None:
+        return Route(key, False,
+                     "lenders who extend would form a class of their own, but exchanging it into "
+                     "super-priority debt still subordinates the lenders who did not, and that is a "
+                     "sacred right needing each of them")
+    return _past_blockers(
+        d, key,
+        f"pro rata sharing binds only lenders of the same class, so the lenders who accept a "
+        f"maturity extension become a class of their own and can be exchanged, pro rata within "
+        f"it, into super-priority debt from ${d.incremental_capacity:.0f}M of incremental "
+        f"capacity, with no amendment to the sharing provision, as Better Health and Oregon Tool "
+        f"did in early 2025"
+        + ("" if d.subordination_sacred else
+           f"; priming the lenders left behind needs only the Required Lenders "
+           f"({d.required_lenders:.1%})"))
+
+
 def routes(d: DocTerms, key: str) -> list[Route]:
     """Every route to structure `key`, open or closed, in the order a sponsor would try them."""
     out: list[Route] = []
@@ -104,6 +141,7 @@ def routes(d: DocTerms, key: str) -> list[Route]:
         if d.incremental_capacity <= 0:
             return [Route("uptier.subordination", False,
                           "there is no incremental debt capacity that can be designated senior")]
+        out.append(_extend_exchange(d))
         if d.subordination_sacred and _named(d, "serta_uptier") is None:
             out.append(Route("uptier.subordination", False,
                              "subordination of the liens or the obligations is a sacred right "
@@ -235,7 +273,25 @@ def _vote_defence(d: DocTerms, base: str) -> str:
 def _uptier(d: DocTerms) -> Structure:
     r, why = _why(d, "uptier")
     avail = r is not None
-    if d.repurchase_language == "open_market":
+    participant = "Exchange into first-out and second-out super-priority paper, usually near par."
+    name = "Non-pro-rata uptier (priming exchange)"
+    if r is not None and r.route == "uptier.extend_exchange":
+        # quest-software-lme.txt [p. 11]: it does what a Serta uptier did, without the amendment
+        # to pro rata sharing or the repurchase exception that the Serta excluded lenders sued on.
+        name = "Extend-and-exchange uptier (priming exchange)"
+        participant = ("Extend maturity, then exchange the extended class, pro rata within it, into "
+                       "new super-priority debt, at par or a discount.")
+        lit, note = "low", (
+            "Low, for now. Nothing is bought under the repurchase exception and the pro rata sharing "
+            "provision is never amended: it applies only within a class, and the extended loans are a "
+            "class of their own, so the argument the excluded lenders won in Serta (Fifth Circuit, "
+            "2024) has nothing to bite on. That is why the structure has proved more "
+            "litigation-resistant than the Serta form (quest-software-lme.txt, p. 11); the source "
+            "itself puts it as 'for now', so it is a read of the cases so far, not a settled rule.")
+        if d.repurchase_language == "open_market":
+            note += (" This document's 'open market purchase' words would have made a Serta-style "
+                     "exchange a high risk; extending first is how a sponsor holding them avoids that.")
+    elif d.repurchase_language == "open_market":
         lit, note = "high", (
             "High. The repurchase exception says 'open market purchases'. The Fifth Circuit held in Serta "
             "(2024) that those words mean a purchase on the secondary market, not a privately negotiated "
@@ -253,8 +309,7 @@ def _uptier(d: DocTerms) -> Structure:
         lit, note = "low", "Not applicable. Repurchases are limited to pro rata tenders and Dutch auctions."
     lit, note = _through(r, lit, note)
     return Structure(
-        "uptier", "Non-pro-rata uptier (priming exchange)", avail, why, True, d.required_lenders,
-        "Exchange into first-out and second-out super-priority paper, usually near par.",
+        "uptier", name, avail, why, True, d.required_lenders, participant,
         "Left in the legacy tranche behind the new money, with covenants stripped.",
         lit, note,
         _vote_defence(d, "A cooperation agreement works here: an uptier needs a majority vote, so a "
@@ -333,6 +388,9 @@ def permitting_clause(path: str, d: DocTerms) -> str:
     r = best_route(d, key)
     base = {"uptier.subordination": "subordination that a majority could amend",
             "uptier.waterfall": "a payment waterfall that a majority could rewrite",
+            "uptier.extend_exchange": "a pro rata sharing provision that bound only lenders of the "
+                                      "same class, so an extended class could be exchanged alone "
+                                      "into priming debt",
             "dropdown.unrestricted": "the trapdoor and the unrestricted basket",
             "dropdown.nonguarantor": "uncapped investments in a non-guarantor subsidiary",
             "dropdown.release": "a guarantor release on ceasing to be wholly owned",

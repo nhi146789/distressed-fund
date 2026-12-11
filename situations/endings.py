@@ -232,6 +232,31 @@ def _transaction(path, name, short, docs, weeks, res_ev, dip, group, tranches, p
             f"its own loans first, and left the rest behind them. The lenders left out sued in "
             f"{forum}.",
         ])
+    elif path == "uptier" and _route(path, docs) == "uptier.extend_exchange":
+        # quest-software-lme.txt [p. 10], [p. 11]: extend first, so the participants are a class
+        # of their own, then exchange that class pro rata into priming debt.
+        quote = docs.sacred_rights_quote.strip().rstrip(".")
+        body = _pick(prng, [
+            f"The sponsor did not amend the sharing provision; it did not have to. It offered the "
+            f"{gt.name} lenders a longer maturity, and the {group.share:.0%} who took it became a "
+            f"class of their own. That class was then exchanged, pro rata within itself, into new "
+            f"super-priority debt. Sharing bound only lenders of the same class, so the "
+            f"{1 - group.share:.0%} who had not extended had no share in the exchange and were left "
+            f"behind it. The sacred rights read \"{quote}\", and that was all the priming had to clear. "
+            f"The lenders left behind sued in {forum}, without the Serta argument to make.",
+            f"It was an extend-and-exchange, the form uptiers took after the Fifth Circuit's Serta "
+            f"ruling. Step one: {group.share:.0%} of the {gt.name} agreed to extend their maturity, "
+            f"which split them from the rest. Step two: the extended loans were swapped for priority "
+            f"debt, offered pro rata to every extended holder. The sacred rights read \"{quote}\"; "
+            f"the priority was tested against those words and nothing else. Nothing was bought in the open market "
+            f"and no sharing clause was rewritten, which is what made it hard to challenge in "
+            f"{forum}.",
+            f"Two steps, each permitted on its own words. A group holding {group.share:.0%} of the "
+            f"{gt.name} accepted a maturity extension and so stood in a new class; that class "
+            f"exchanged into super-priority paper on equal terms among its members. The "
+            f"{1 - group.share:.0%} outside it kept the original loan, now behind the new debt, under "
+            f"sacred rights that read \"{quote}\". They took the fight to {forum}.",
+        ])
     elif path == "uptier":
         quote = docs.sacred_rights_quote.strip().rstrip(".")
         body = _pick(prng, [

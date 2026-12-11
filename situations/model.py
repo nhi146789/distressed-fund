@@ -189,6 +189,12 @@ class DocTerms:
     # `credit.lme` reads these, never the display lines: each one's line is put into
     # `blockers` here, so the page cannot show a blocker the engine does not apply.
     lme_blockers: list[Blocker] = field(default_factory=list)
+    # Does the pro rata sharing provision bind only lenders of the same class, so that loans
+    # whose maturity has been extended are a class of their own? That is what an
+    # extend-and-exchange needs (`reference/text/quest-software-lme.txt` [p. 10], [p. 11]):
+    # the source calls it the usual drafting; False here means sharing reaches every lender
+    # of the facility whatever its maturity, which shuts the route.
+    sharing_by_class: bool = False
 
     def __post_init__(self):
         kinds = [b.kind for b in self.lme_blockers]

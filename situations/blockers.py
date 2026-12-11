@@ -17,6 +17,8 @@ structure (`credit.lme.Structure`) is available if any of its routes is open:
     dropdown.release        a guarantor released by selling a minority stake (Chewy)
     uptier.subordination    priming debt under a separate agreement, existing debt subordinated (Serta)
     uptier.waterfall        priming inside the same agreement, by rewriting its waterfall (NYDJ)
+    uptier.extend_exchange  an extended class exchanged, pro rata within it, into priming debt
+                            (Better Health, Oregon Tool, Quest, 2025; quest-software-lme.txt pp. 10-11)
     exchange                a non-pro-rata buyback or exchange (Serta)
     double_dip              one advance, two claims (At Home)
     vote                    debt issued to the majority to carry a vote (Incora)
@@ -32,7 +34,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 ROUTES = ("dropdown.unrestricted", "dropdown.nonguarantor", "dropdown.release",
-          "uptier.subordination", "uptier.waterfall", "exchange", "double_dip", "vote")
+          "uptier.subordination", "uptier.waterfall", "uptier.extend_exchange", "exchange",
+          "double_dip", "vote")
 
 ROUTE_LABEL = {
     "dropdown.unrestricted": "a drop-down to an unrestricted subsidiary",
@@ -40,6 +43,7 @@ ROUTE_LABEL = {
     "dropdown.release": "a guarantor release by selling a minority stake",
     "uptier.subordination": "priming debt under a separate agreement",
     "uptier.waterfall": "priming inside the agreement by rewriting its waterfall",
+    "uptier.extend_exchange": "an extend-and-exchange into priming debt",
     "exchange": "a non-pro-rata exchange",
     "double_dip": "a double dip or pari-plus financing",
     "vote": "debt issued to the majority to carry a vote",
@@ -157,24 +161,24 @@ KINDS: dict[str, BlockerKind] = {k.key: k for k in [
         "serta_uptier", "Serta uptier blocker", 2020, "uptier",
         "subordinating the liens or the payment obligations, or an adverse change to pro rata "
         "sharing or the waterfall, or anything with the same effect, needs every lender",
-        ("uptier.subordination", "uptier.waterfall"), 124, _c(
+        ("uptier.subordination", "uptier.waterfall", "uptier.extend_exchange"), 124, _c(
             CarveOut("affected_only", "only the affected lenders must consent", (),
                      "Narrower, but a lender being primed is affected, so the holdouts still have "
                      "a veto.", "low"),
             CarveOut("borrowed_money_only", "it applies only to debt for borrowed money", (),
                      "Priming debt is debt for borrowed money, so an uptier is still caught.", "low"),
-            CarveOut("new_money_only", "it applies only to new money", ("uptier.subordination",),
+            CarveOut("new_money_only", "it applies only to new money", ("uptier.subordination", "uptier.extend_exchange"),
                      "A roll-up that exchanges existing loans into priming debt raises no new money, "
                      "so the majority can prime the holdouts with their own exchanged paper.", "high"),
             CarveOut("substantially_all", "it applies only to subordination of all or substantially "
-                     "all of the collateral", ("uptier.subordination",),
+                     "all of the collateral", ("uptier.subordination", "uptier.extend_exchange"),
                      "Priming on part of the collateral, the most valuable part, needs only a majority.",
                      "medium"),
             CarveOut("dip_excluded", "DIP financings and use of cash collateral in a bankruptcy are "
                      "excluded", (),
                      "Matters only inside Chapter 11; an out-of-court uptier is still caught.", "low"),
             CarveOut("otherwise_permitted", "debt otherwise permitted by the agreement or the "
-                     "intercreditor agreement is excluded", ("uptier.subordination",),
+                     "intercreditor agreement is excluded", ("uptier.subordination", "uptier.extend_exchange"),
                      "The incremental capacity is debt the agreement already permits, so it can be "
                      "designated senior without asking the holdouts.", "medium"),
             CarveOut("pro_rata_offer", "subordination is allowed if every affected lender was "

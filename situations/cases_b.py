@@ -174,6 +174,10 @@ def halcyon() -> Situation:
                 "secondary market, not a privately negotiated exchange with a hand-picked majority.",
                 "Subordination is not a sacred right, so a bare majority can approve priming debt.",
                 "$400M of incremental capacity can be designated senior to the existing loan.",
+                "Section 2.18 shares payments pro rata among all Term Lenders, whatever the maturity of "
+                "their loans, so lenders who agree to extend stay in the class they must share with. The "
+                "extend-and-exchange that replaced the Serta form in 2025 is shut here, which leaves the "
+                "sponsor the open market purchase route and its litigation risk.",
                 "Credit agreement is governed by New York law but the company is headquartered in Texas, "
                 "so a bankruptcy case would most likely be filed in the Southern District of Texas and "
                 "appeals would run to the Fifth Circuit.",

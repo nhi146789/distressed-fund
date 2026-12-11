@@ -22,6 +22,7 @@ from situations.model import DocTerms
 
 ROOT = Path(__file__).resolve().parents[1]
 STRUCTURE = {"uptier.subordination": "uptier", "uptier.waterfall": "uptier",
+             "uptier.extend_exchange": "uptier",
              "dropdown.unrestricted": "dropdown", "dropdown.nonguarantor": "dropdown",
              "dropdown.release": "dropdown", "exchange": "exchange", "double_dip": "double_dip",
              "vote": "vote"}
@@ -42,6 +43,9 @@ def opened(route: str) -> dict:
                  lme_blockers=[Blocker("nydj")])
     elif route == "uptier.waterfall":
         k.update(incremental_capacity=100.0)
+    elif route == "uptier.extend_exchange":
+        k.update(subordination_sacred=False, incremental_capacity=100.0, sharing_by_class=True,
+                 lme_blockers=[Blocker("nydj")])
     elif route == "dropdown.unrestricted":
         k.update(trapdoor=True, lme_blockers=[Blocker("pluralsight")])
     elif route == "dropdown.nonguarantor":
@@ -237,7 +241,8 @@ def test_the_generated_universe_carries_every_blocker_and_deals_through_carve_ou
     through = [s for s in u for x in available_structures(s.docs) if x.available and x.carve_out]
     assert len({s.id for s in through}) >= 8
     used = {x.route for s in u for x in available_structures(s.docs) if x.available}
-    assert {"dropdown.nonguarantor", "dropdown.release", "uptier.waterfall"} <= used
+    assert {"dropdown.nonguarantor", "dropdown.release", "uptier.waterfall",
+            "uptier.extend_exchange"} <= used
     assert any(not b.sacred for s in u for b in s.docs.lme_blockers)
 
 
