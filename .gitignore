@@ -22,4 +22,5 @@ data/*.tmp
 
 # the guided case's separate save
 data/practice.json
+data/practice-*.json
 data/practice.lock
