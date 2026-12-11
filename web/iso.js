@@ -1342,19 +1342,37 @@ const SCENE = window.SCENE = {
       blk(hx - 0.5, hy + 6, w + 1, 3, 2, youCuff);
       blk(hx, hy, w, 7, 3, col);
     };
+    // an arm on a slant: a long block from shoulder to wrist, lit along its upper edge,
+    // with the office's dark edge; then a cuff and the hand at the end of it
+    const limb = (ax, ay, bx, by, w, col, cuff, skin) => {
+      const L0 = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / L0, uy = (by - ay) / L0;
+      const nx = -uy * w / 2, ny = ux * w / 2;
+      const quad = (p, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(...p[0]);
+        for(const q of p.slice(1)) g.lineTo(...q); g.closePath(); g.fill();
+        g.strokeStyle = ink; g.lineWidth = lw; g.stroke(); };
+      const seg = (t0, t1, ww, c) => { const x0_ = ax + (bx - ax) * t0, y0_ = ay + (by - ay) * t0,
+        x1_ = ax + (bx - ax) * t1, y1_ = ay + (by - ay) * t1, kx = nx * ww, ky = ny * ww;
+        quad([[x0_ + kx, y0_ + ky], [x1_ + kx, y1_ + ky], [x1_ - kx, y1_ - ky], [x0_ - kx, y0_ - ky]], c); };
+      seg(0, 0.86, 1, col);
+      g.fillStyle = k(col, '#ffffff', 0.16); const up = ny > 0 ? -1 : 1;           // the lit edge
+      g.beginPath(); g.moveTo(ax + nx * up, ay + ny * up); g.lineTo(ax + (bx - ax) * 0.86 + nx * up, ay + (by - ay) * 0.86 + ny * up);
+      g.lineTo(ax + (bx - ax) * 0.86 + nx * up * 0.6, ay + (by - ay) * 0.86 + ny * up * 0.6); g.lineTo(ax + nx * up * 0.6, ay + ny * up * 0.6); g.fill();
+      seg(0.84, 0.9, 1.04, cuff);
+      seg(0.9, 1.0 + 6 / L0, 0.9, skin);
+    };
     const r = this.reach;
-    arm(cx - 47, 112, 15, youSkin);                                                // your left, resting
     if(r > 0){
-      const mx = cx, my = 99 + pump;
-      // his hand comes forward out of the light: the sleeve down from his chest, a cuff, the hand
-      const sx0 = x0 + 4 * s, sy0 = y0 + 15 * s;
-      const hx = sx0 + (mx - 13 - sx0) * r, hy = sy0 + (my - sy0) * r;
-      blk(hx - 1, y0 + 13 * s, 14, Math.max(2, hy - (y0 + 13 * s)), 3, suit);
-      blk(hx - 0.5, hy - 2, 13, 3, 2, '#f2efe8');
-      blk(hx, hy, 12, 8, 3, L.skin);
-      // and yours goes up to meet it
-      arm(cx + 31 + (mx - 1 - (cx + 31)) * r, 112 + (my - 112) * r, 15, youSkin);
-    } else arm(cx + 31, 112, 15, youSkin);                                          // your right, resting
+      const mx = cx, my = 100 + pump;
+      // his, from his right shoulder at the side of him, down and across to the middle
+      const sx0 = x0 + 3 * s, sy0 = y0 + 13.6 * s;
+      const hx = sx0 - 4 + (mx - 7 - (sx0 - 4)) * r, hy = sy0 + 26 + (my - (sy0 + 26)) * r;
+      limb(sx0, sy0, hx, hy, 10, suit, '#f2efe8', L.skin);
+      arm(cx - 47, 112, 15, youSkin);                                              // your left stays put
+      // yours, from the lower right, up and across to meet it
+      const ax = cx + 78, ay = FH + 26;
+      const yx = cx + 38 + (mx + 7 - (cx + 38)) * r, yy = 118 + (my - 118) * r;
+      limb(ax, ay, yx, yy, 15, youSleeve, youCuff, youSkin);
+    } else { arm(cx - 47, 112, 15, youSkin); arm(cx + 31, 112, 15, youSkin); }     // both hands resting
     // a soft vignette, lighter than a film's: this is the office's own light
     g.setTransform(FS, 0, 0, FS, 0, 0);
     const v = g.createRadialGradient(W0 / 2, FH / 2, FH * 0.45, W0 / 2, FH / 2, W0 * 0.7);
