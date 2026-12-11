@@ -51,23 +51,23 @@ Vinh, 10 December 2026).
 - To add one: put the PDF in `sources/`, then extract it with pypdf the way
   `tools/gatto.py extract` does, into `text/<short-name>.txt`.
 
-| Source | Good for | Here |
+| Source | Good for | File (`sources/` .pdf, `text/` .txt) |
 |---|---|---|
-| Gatto, *The Credit Investor's Handbook* | the seven-step process; Part Three, distressed | yes (`gatto/`) |
-| Moyer, *Distressed Debt Analysis* | valuation, recovery, the plan, trading distressed paper | not yet |
-| *A Toolkit for Corporate Workouts* | out-of-court workouts | not yet |
-| *Full Book of PP-CRVI-2014* | (to be read) | not yet |
-| `P090522.pdf` | (to be read) | not yet |
-| Distressed Debt 101 (UBS) | primer: how distressed paper trades by seniority | not yet |
-| Buying and Selling the Troubled Company (Houlihan Lokey) | 363 sales, distressed M&A | not yet |
-| A Guide to LME Blockers in the US Loan Market (*Banking Law Journal*) | the document terms that permit or block an LME | not yet |
-| One Identity, Five Tranches: The Quest Software LME | a real LME, class by class | yes |
-| Xerox: From Tech Obsolescence to LME Engineering | a real LME | not yet |
-| Red Lobster Restructuring Deep Dive | a real Chapter 11 | not yet |
-| MF Global Holdings (Houlihan Lokey) | a real liquidation | not yet |
-| Pari Passu: Thrasio, Empire Today, Cyxtera, Bird Global, Anastasia Beverly Hills | short real-case write-ups | not yet |
-| Restructuring Resources – Master Link List | links to further reading | not yet |
-| `Six Flags Pitch.pdf` | a credit pitch, as a model of the memo | yes (root) |
+| Gatto, *The Credit Investor's Handbook* | the seven-step process; Part Three, distressed | `credit-investors-handbook.pdf`, `gatto/` |
+| Moyer, *Distressed Debt Analysis* (453 pp) | valuation, recovery, the plan, trading distressed paper | `moyer-distressed-debt-analysis` |
+| *A Toolkit for Corporate Workouts* (128 pp) | out-of-court workouts | `toolkit-corporate-workouts` |
+| FSB, *Thematic Review on Out-of-Court Corporate Debt Workouts* (May 2022) | how workouts run across jurisdictions | `p090522` |
+| ICSI, *Corporate Restructuring, Valuations and Insolvency* (2014 study text, India) | restructuring and valuation methods; non-US law | `pp-crvi-2014` |
+| One Identity, Five Tranches: The Quest Software LME | a real LME, class by class | `quest-software-lme` |
+| Xerox: From Tech Obsolescence to LME Engineering | a real LME | `xerox-lme` |
+| Red Lobster Restructuring Deep Dive | a real Chapter 11 | `red-lobster` |
+| Pari Passu: Thrasio, Empire Today, Cyxtera, Bird Global, Anastasia Beverly Hills | short real-case write-ups | `pari-passu-<name>` |
+| Restructuring Resources – Master Link List | links to further reading | `master-link-list` |
+| `Six Flags Pitch.pdf` | a credit pitch, as a model of the memo | root of `reference/` |
+| Distressed Debt 101 (UBS) | primer: how distressed paper trades by seniority | not here: a Drive shortcut, not in the zip |
+| Buying and Selling the Troubled Company (Houlihan Lokey) | 363 sales, distressed M&A | not here: a Drive shortcut |
+| A Guide to LME Blockers in the US Loan Market (*Banking Law Journal*) | the document terms that permit or block an LME | not here: a Drive shortcut |
+| MF Global Holdings (Houlihan Lokey) | a real liquidation | not here: a Drive shortcut |
 
 ## How it is used
 
