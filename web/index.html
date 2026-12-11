@@ -928,7 +928,8 @@ function face(x0, y0, s, p, talking, blink, g){
   // the office canvas otherwise. Colours, hair, beard, tie and glasses come from the look.
   g = g || ctx;
   const SH = '#4b3566', D = 0.42;                                     // depth recedes up and to the right
-  const Q = (x, z, d) => [x0 + (x + d * D) * s, y0 + (20 - z - d * D * 0.8) * s];
+  const DX = p.front ? 0 : D;                                         // front: square on, as in the film
+  const Q = (x, z, d) => [x0 + (x + d * DX) * s, y0 + (20 - z - d * D * 0.8) * s];
   const fill = (pts, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(...pts[0]);
     for(const q of pts.slice(1)) g.lineTo(...q); g.closePath(); g.fill(); };
   // a block: x across, z up, d into the picture; front, top and right side
@@ -2799,6 +2800,36 @@ async function termGo(fn, id){
   if(TE.data && TE.data.guide_msg) SND.fill(); else SND.screen();
 }
 
+// The Excel link (docs/design/model-by-step.md, section 6). XL n opens the workbook; while
+// it is open the page asks the server for its modified time every two seconds, and each
+// save runs a CHECK, which records nothing. SUBMIT is the only thing that grades.
+function xlAction(parts){
+  if(parts[0]==='GRADE') return 'grade';
+  const v = (parts[2] || '').toUpperCase();
+  return v==='CHECK' ? 'check' : (v==='SUBMIT' || v==='GRADE') ? 'grade' : 'export';
+}
+let XLW = null;
+function xlWatch(id, key, mtime){
+  if(XLW) clearInterval(XLW.timer);
+  XLW = {id, key, mtime: mtime || 0, busy: false};
+  XLW.timer = setInterval(async () => {
+    if(!XLW || XLW.busy || document.hidden) return;
+    XLW.busy = true;
+    try{
+      const st = await (await jfetch('/api/drill', {method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({id: XLW.id, key: XLW.key, action: 'stat'})})).json();
+      if(st.ok && st.mtime && st.mtime !== XLW.mtime){
+        XLW.mtime = st.mtime;
+        const r = await (await jfetch('/api/drill', {method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({id: XLW.id, key: XLW.key, action: 'check'})})).json();
+        TE.msg = 'Saved. ' + r.msg; termPaint();
+      }
+    } finally { if(XLW) XLW.busy = false; }
+  }, 2000);
+}
+
 async function termCommand(raw){
   const parts = String(raw).toUpperCase().trim().split(/\s+/).filter(w => w && w !== 'GO');
   if(!parts.length) return;
@@ -2824,7 +2855,8 @@ async function termCommand(raw){
     TE.msg = r.msg; await termGo('TRAD'); TE.msg = r.msg; termPaint(); return;
   }
 
-  // XL 1 exports a drill stub, GRADE 1 marks what you built.
+  // XL 1 opens the workbook (writing the stub the first time) and checks every save;
+  // XL 1 CHECK checks now, recording nothing; XL 1 SUBMIT (or GRADE 1) is the grade.
   if((parts[0]==='XL' || parts[0]==='GRADE') && parts.length >= 2){
     const keys = (TE.data && TE.data.drill_keys) || [];
     const n = parseInt(parts[1], 10);
@@ -2833,10 +2865,10 @@ async function termCommand(raw){
       TE.msg = `Drill 1 to ${keys.length}.`; termPaint(); return; }
     const r = await (await jfetch('/api/drill', {method:'POST',
         headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({id: TE.data.current, key: keys[n-1],
-                              action: parts[0]==='XL' ? 'export' : 'grade'})})).json();
-    S = r.state;
+        body: JSON.stringify({id: TE.data.current, key: keys[n-1], action: xlAction(parts)})})).json();
+    if(r.state) S = r.state;
     const extra = (r.notes && r.notes.length) ? '   [' + r.notes.join('  ') + ']' : '';
+    if(xlAction(parts)==='export' && r.ok) xlWatch(TE.data.current, keys[n-1], r.mtime);
     await termGo('XL'); TE.msg = r.msg + extra; termPaint(); return;
   }
 

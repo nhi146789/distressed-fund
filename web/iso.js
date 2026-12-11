@@ -1257,7 +1257,7 @@ const SCENE = window.SCENE = {
     // a block seen from the front: its front, a lit top and a shaded right side receding
     // up and to the right, as in the portraits, and the office's thin edge round it
     const blk = (x, y, w, h, d, col, edge = true) => {
-      const dx = d * D, dy = d * D * 0.8;
+      const dx = 0, dy = d * 0.45;                                               // straight on: tops, no sides
       g.fillStyle = k(col, SH, 0.3); g.beginPath();
       g.moveTo(x + w, y); g.lineTo(x + w + dx, y - dy); g.lineTo(x + w + dx, y + h - dy); g.lineTo(x + w, y + h); g.fill();
       g.fillStyle = k(col, '#ffffff', 0.12); g.beginPath();
@@ -1304,7 +1304,7 @@ const SCENE = window.SCENE = {
       blk(pxp + ox, oy, w, h, 3, c);
     // the light behind him
     const cx = cx0 + Math.sin(T * 0.9) * 0.3, rise = this.stand * 30;
-    const s = 4.3, x0 = cx - 9.4 * s, y0 = 117 - 20 * s - rise + Math.sin(T * 1.6) * 0.5;
+    const s = 4.3, x0 = cx - 9 * s, y0 = 117 - 20 * s - rise + Math.sin(T * 1.6) * 0.5;
     const glow = g.createRadialGradient(cx, y0 + 55, 6, cx, y0 + 55, 95);
     glow.addColorStop(0, 'rgba(255,236,200,.5)'); glow.addColorStop(1, 'rgba(255,236,200,0)');
     g.fillStyle = glow; g.fillRect(cx - 110, y0 - 60, 220, 240);
@@ -1314,11 +1314,10 @@ const SCENE = window.SCENE = {
     // him: the portrait's figure, with the rest of his suit carried down under the table
     const L = Object.assign({skin: '#d6a384', hair: '#2a1f19', shirt: '#23242b'},
                             (S.floor && S.floor.ferrance && S.floor.ferrance.look) || {});
-    const look = Object.assign({}, L, {bare: true}, this.shakeAt ? {mood: 'grin'} : {});
+    const look = Object.assign({}, L, {bare: true, front: true}, this.shakeAt ? {mood: 'grin'} : {});
     const blink = (now % 4300) < 140, talking = this.typing && Math.floor(now / 95) % 2 === 0;
     const suit = L.shirt;
     R(x0 + 2.5 * s, y0 + 20 * s - 0.5, 13 * s, 44, suit);
-    g.fillStyle = k(suit, SH, 0.3); g.fillRect(x0 + 15.5 * s, y0 + 20 * s - 4.4 * D * 0.8 * s, 4.4 * D * s, 44);
     window.face(x0, y0, s, look, talking, blink, g);
     // the warm rim the window puts round his head and shoulders
     g.strokeStyle = 'rgba(255,217,160,.55)'; g.lineWidth = 0.7; g.beginPath();
@@ -1336,26 +1335,26 @@ const SCENE = window.SCENE = {
     const pump = Math.round(Math.sin((now - this.shakeAt) / 1000 * 14) * 3 * sh);
     const Y = window.YOU_LOOK || {skin: '#e0b78f', shirt: '#d9a441'};
     const youSkin = Y.skin, youSleeve = '#2f3a5c', youCuff = '#f3efe6';
-    if(this.reach > 0){
-      const r = this.reach, mx = cx, my = 100 + pump;
-      // his: from his side, the sleeve as a block, a white cuff, his hand
-      const hx = (x0 + 2.5 * s - 6) + (mx - 12 - (x0 + 2.5 * s - 6)) * r, hy = (y0 + 15 * s) + (my - (y0 + 15 * s)) * r;
-      blk(Math.min(x0 + 2.5 * s, hx), hy - 5, Math.abs(x0 + 2.5 * s - hx) + 2, 11, 4, suit);
-      blk(hx - 1, hy - 5, 3, 11, 4, '#f2efe8');
-      blk(hx + 2, hy - 4, 9, 9, 4, L.skin);
-      // yours: from the bottom right, the sleeve, a cuff, your hand meeting his
-      const yx = (W0 + 10) + (mx + 1 - (W0 + 10)) * r, yy = 150 + (my - 150) * r;
-      blk(yx + 13, yy - 7, W0 + 80 - yx, 15, 5, youSleeve);
-      blk(yx + 10, yy - 7, 3, 15, 5, youCuff);
-      blk(yx, yy - 5, 10, 11, 5, youSkin);
-    } else {
-      // your hands, resting on the table, in your own cuffs and sleeves
-      for(const [hx, w] of [[cx - 66, 1], [cx + 52, -1]]){
-        blk(hx, 115, 14, 8, 5, youSkin);
-        blk(w > 0 ? hx - 4 : hx + 14, 114, 4, 10, 5, youCuff);
-        blk(w > 0 ? hx - 44 : hx + 18, 113, 40, 34, 5, youSleeve);
-      }
-    }
+    // your forearms, seen as you see your own: rising from the foot of the picture onto
+    // the table, sleeve, white cuff, hand
+    const arm = (hx, hy, w, col) => {
+      blk(hx - 1, hy + 8, w + 2, FH + 20 - hy, 3, youSleeve);
+      blk(hx - 0.5, hy + 6, w + 1, 3, 2, youCuff);
+      blk(hx, hy, w, 7, 3, col);
+    };
+    const r = this.reach;
+    arm(cx - 47, 112, 15, youSkin);                                                // your left, resting
+    if(r > 0){
+      const mx = cx, my = 99 + pump;
+      // his hand comes forward out of the light: the sleeve down from his chest, a cuff, the hand
+      const sx0 = x0 + 4 * s, sy0 = y0 + 15 * s;
+      const hx = sx0 + (mx - 13 - sx0) * r, hy = sy0 + (my - sy0) * r;
+      blk(hx - 1, y0 + 13 * s, 14, Math.max(2, hy - (y0 + 13 * s)), 3, suit);
+      blk(hx - 0.5, hy - 2, 13, 3, 2, '#f2efe8');
+      blk(hx, hy, 12, 8, 3, L.skin);
+      // and yours goes up to meet it
+      arm(cx + 31 + (mx - 1 - (cx + 31)) * r, 112 + (my - 112) * r, 15, youSkin);
+    } else arm(cx + 31, 112, 15, youSkin);                                          // your right, resting
     // a soft vignette, lighter than a film's: this is the office's own light
     g.setTransform(FS, 0, 0, FS, 0, 0);
     const v = g.createRadialGradient(W0 / 2, FH / 2, FH * 0.45, W0 / 2, FH / 2, W0 * 0.7);
