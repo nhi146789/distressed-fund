@@ -10,7 +10,7 @@ Written 10 Dec 2026 when the chat passed 300k tokens. Next message: read this an
 - 975cb89, f72af1e, c1142a1: start screen (`MENU`) with energy: canvas behind (`MENU.paint`: grid, amber price lines, tape rows, scan), letters drop in, light runs through the letters, buttons rise, choice pulses and ticks; subtitle FIND THE FULCRUM · MAKE THE CALL; title `nowrap`, card `min(52em,92vw)`.
 
 ## Not done
-- Asked for, not started: people sometimes walking around the floor, never crowded. Plan: one or two scenery people at a time stroll short routes (coffee, printer, a colleague's desk), pause, go back to their seat, long quiet gaps; routes checked against `isoBlocked`; never block you or a station; scenery only, no price, name or answer.
+- Done 10 Dec 2026 (side session): people sometimes walking around the floor (`STROLL` in iso.js, see web/CLAUDE.md).
 - Logon wordmark checked by computed style only (hidden until you sit at the desk); film checked at 4:3 and 16:9, not on a very tall window.
 - Offered alternatives for the subtitle: BUY THE BROKEN · KNOW WHO GETS PAID; READ THE DOCUMENT · BEAT THE PRICE.
 

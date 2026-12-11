@@ -848,14 +848,15 @@ function scenery(){
   for(const w of WALLS) push(glassPieces(w));
 
   // the background staff, scenery only, a shade greyer than anyone you can talk to
-  for(const [x, y, facing, pose, shirt, hair, skin] of STAFF){
+  STAFF.forEach(([x, y, facing, pose, shirt, hair, skin], i) => {
+    if(STROLL.away.has(i)) return;                       // up and walking: the seat is empty
     const n = extra({shirt, hair, skin});
     if(pose === 'sit') push(seated(x, y, facing, n));
     else push(item(x + y, [], g => {
       standingBody(g, x, y, n, facing, false);
       box(g, x + 0.25, y - 0.05, 0.12, 0.12, 13, 1.6, '#fbf7ee');              // a coffee
     }));
-  }
+  });
   return items;
 }
 /* The rest of the floor, past where you can walk: more desks and the people at them,
@@ -995,6 +996,150 @@ window.isoBlocked = function(fx, fy){
   if(x < r || y < r || x > GX - r || y > GY - r) return true;
   for(const [x0, y0, x1, y1] of SOLIDS) if(x > x0 - r && x < x1 + r && y > y0 - r && y < y1 + r) return true;
   return false;
+};
+
+/* ---------------------------------------------------------------- STROLL
+   The background staff move about the floor. Now and then one gets up, goes to one or
+   two ordinary places (the coffee, a colleague in the bank, the window, reception, the
+   lounge), stands a while at each, and walks back to the same seat, which is empty
+   while they are up. They find their own way round the furniture: a path over a
+   quarter-tile grid of where `isoBlocked` lets you stand, straightened where the line
+   is clear. Calm, not busy: at most three up at once, 12 to 35 seconds between one
+   getting up and the next, an unhurried pace, a pause of 6 to 14 seconds at each stop.
+   Scenery only: nobody walking can be talked to or carries a name or a plate; they are
+   not solid, and stop for a moment when you stand in front of them before stepping past; no stop is within 1.2
+   tiles of a station, and two of them never head for the same stop. The receptionist
+   stays at the desk. Nobody gets up during the intro, the tour or for reduced motion. */
+const STROLL = window.STROLL = {
+  away: new Set(), out: [], next: 15, last: 0, grid: null,
+  STAY: [8, 9],                                  // the receptionist, the other PM: never up
+  // where people go: [x, y, the way they face there, a coffee to carry back]
+  STOPS: [
+    [1.35, 6.2, 'w', true], [1.35, 7.3, 'w', true],                        // the coffee
+    [7.6, 2.55, 'n'], [9.5, 2.55, 'n'], [5.95, 2.55, 'n'],                 // a word in the bank
+    [10.6, 5.4, 's'], [12.7, 5.4, 's'], [8.0, 5.5, 'e'],                   // the aisle, the pillars
+    [4.6, 8.1, 'w'], [4.7, 9.6, 'w'], [2.9, 10.5, 'n'],                    // the lounge
+    [4.4, 2.2, 'w'], [0.6, 3.4, 'w'],                                      // the committee room, its window
+    [17.2, 10.35, 'n'], [15.4, 7.2, 'e'], [15.1, 10.2, 'w'],               // reception, the lifts
+    [7.6, 10.6, 's'], [9.9, 10.5, 'e'],                                    // past the research table
+  ],
+  reset(){ this.away.clear(); this.out = []; this.next = t + 15; },
+
+  /* The floor as a grid of quarter tiles, free or not; built once. */
+  build(){
+    const n = 4, W = GX * n + 1, H = GY * n + 1, free = new Uint8Array(W * H);
+    for(let j = 0; j < H; j++) for(let i = 0; i < W; i++) free[j * W + i] = isoBlocked(...F(i / n, j / n)) ? 0 : 1;
+    this.grid = {n, W, H, free};
+    const near = (x, y) => Object.values(SPOT).some(sp => tileDist(sp, [x, y]) < 1.2);
+    this.stops = this.STOPS.filter(([x, y]) => this.clear([x, y]) && !near(x, y));
+  },
+  clear(p){ return !isoBlocked(...F(p[0], p[1])); },
+  sight(a, b){                                      // nothing in the way on the straight line
+    const d = tileDist(a, b), k = Math.ceil(d / 0.05);
+    for(let i = 1; i <= k; i++) if(!this.clear([a[0] + (b[0] - a[0]) * i / k, a[1] + (b[1] - a[1]) * i / k])) return false;
+    return true;
+  },
+  cell(p){                                          // the nearest free cell to a point
+    const {n, W, H, free} = this.grid, ci = Math.round(p[0] * n), cj = Math.round(p[1] * n);
+    let best = -1, bd = 1e9;
+    for(let j = Math.max(0, cj - 6); j <= Math.min(H - 1, cj + 6); j++)
+      for(let i = Math.max(0, ci - 6); i <= Math.min(W - 1, ci + 6); i++){
+        const d = (i - ci) ** 2 + (j - cj) ** 2;
+        if(free[j * W + i] && d < bd){ bd = d; best = j * W + i; }
+      }
+    return best;
+  },
+  /* A* over the grid, eight ways, no corner cutting; then straightened. */
+  route(a, b){
+    const {n, W, free} = this.grid, s = this.cell(a), e = this.cell(b);
+    if(s < 0 || e < 0) return null;
+    const ex = e % W, ey = (e / W) | 0, h = c => Math.hypot(c % W - ex, ((c / W) | 0) - ey);
+    const g = new Float32Array(free.length).fill(1e9), from = new Int32Array(free.length).fill(-1), open = [s];
+    const done = new Uint8Array(free.length); g[s] = 0;
+    while(open.length){
+      let bi = 0; for(let k = 1; k < open.length; k++) if(g[open[k]] + h(open[k]) < g[open[bi]] + h(open[bi])) bi = k;
+      const c = open.splice(bi, 1)[0];
+      if(c === e) break;
+      if(done[c]) continue; done[c] = 1;
+      const cx = c % W, cy = (c / W) | 0;
+      for(const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
+        const x = cx + dx, y = cy + dy, q = y * W + x;
+        if(x < 0 || x >= W || y < 0 || q >= free.length || !free[q]) continue;
+        if(dx && dy && (!free[cy * W + x] || !free[y * W + cx])) continue;
+        const ng = g[c] + (dx && dy ? 1.414 : 1);
+        if(ng < g[q]){ g[q] = ng; from[q] = c; open.push(q); }
+      }
+    }
+    if(from[e] < 0 && e !== s) return null;
+    const cells = []; for(let c = e; c >= 0; c = from[c]) cells.unshift([(c % W) / n, ((c / W) | 0) / n]);
+    const out = [cells[0]];
+    for(let k = 1; k < cells.length; k++)
+      if(k === cells.length - 1 || !this.sight(out[out.length - 1], cells[k + 1])) out.push(cells[k]);
+    return out;
+  },
+
+  /* Someone gets up: one or two stops, nobody else's, reachable. */
+  send(){
+    const busy = new Set(this.out.flatMap(w => w.stops.concat(w.at ? [w.goal] : [])));
+    const who = STAFF.map((_, i) => i).filter(i => !this.STAY.includes(i) && !this.away.has(i));
+    if(!who.length) return;
+    const i = who[Math.floor(Math.random() * who.length)], seat = [STAFF[i][0], STAFF[i][1]];
+    const pool = this.stops.filter(st => !busy.has(st)).sort(() => Math.random() - 0.5);
+    const stops = pool.slice(0, Math.random() < 0.35 ? 2 : 1);
+    if(!stops.length) return;
+    const w = {i, seat, at: seat.slice(), stops, goal: null, path: [], facing: STAFF[i][2], wait: 0, cup: false, moving: false};
+    if(!this.head(w)) return;
+    this.away.add(i); STATIC = null; this.out.push(w);
+  },
+  head(w){                                          // the path to the next stop, or home
+    const st = w.stops.shift();
+    w.goal = st || null;
+    const to = st ? [st[0], st[1]] : w.seat;
+    const p = this.route(w.at, to);
+    if(!p) return false;
+    w.path = p.concat([to]);
+    return true;
+  },
+
+  step(){
+    const dt = Math.min(0.05, Math.max(0, t - this.last)); this.last = t;
+    if(CALM || TOUR.on || SCENE.on || !S || !STATIC){ if(this.out.length){ this.reset(); STATIC = null; } return; }
+    if(!this.grid) this.build();
+    if(t > this.next){ if(this.out.length < 3) this.send(); this.next = t + 12 + Math.random() * 23; }
+    const me = G(player.x, player.y), sp = 1.4 * dt;
+    for(const w of this.out.slice()){
+      if(w.wait > t){ w.moving = false; continue; }
+      if(!w.path.length){                                  // arrived
+        if(!w.goal){ this.away.delete(w.i); this.out.splice(this.out.indexOf(w), 1); STATIC = null; continue; }
+        if(w.goal[3]) w.cup = true;
+        w.facing = w.goal[2]; w.wait = t + 6 + Math.random() * 8;
+        if(!this.head(w)){ w.path = [w.seat]; w.goal = null; }
+        w.moving = false; continue;
+      }
+      const [tx, ty] = w.path[0], dx = tx - w.at[0], dy = ty - w.at[1], d = Math.hypot(dx, dy);
+      const ahead = [w.at[0] + dx / (d || 1) * 0.4, w.at[1] + dy / (d || 1) * 0.4];
+      // you are in the way: they wait a moment, then step past you (they are not solid)
+      if(tileDist(me, ahead) < 0.7 && tileDist(me, w.at) > 0.3 && (w.held = (w.held || 0) + dt) < 2.5){ w.moving = false; continue; }
+      if(tileDist(me, ahead) >= 0.7) w.held = 0;
+      w.moving = true;
+      if(d <= sp){ w.at = [tx, ty]; w.path.shift(); }
+      else w.at = [w.at[0] + dx / d * sp, w.at[1] + dy / d * sp];
+      if(d > 0.01) w.facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'e' : 'w') : (dy > 0 ? 's' : 'n');
+    }
+  },
+
+  draw(){
+    return this.out.map(w => {
+      const [x, y] = w.at, [, , , , shirt, hair, skin] = STAFF[w.i], n = extra({shirt, hair, skin});
+      const walking = w.moving;
+      return item(x + y, [], g => {
+        const [sx, sy] = P(x, y, 0);
+        g.save(); g.globalAlpha = 0.22; g.fillStyle = SHADE; g.beginPath(); g.ellipse(sx, sy, 3.6, 1.8, 0, 0, Math.PI * 2); g.fill(); g.restore();
+        standingBody(g, x, y, n, w.facing, 0, walking ? t * 7 : undefined);
+        if(w.cup) box(g, x + 0.25, y - 0.05, 0.12, 0.12, 13, 1.6, '#fbf7ee');   // the coffee
+      });
+    });
+  },
 };
 
 /* ------------------------------------------------------------------ TOUR
@@ -1532,7 +1677,7 @@ function rebuild(h, phase, weather){
 window.isoDraw = function(){
   if(!S) return;
   const h = skyHour(), phase = skyPhase(h), weather = skyWeather();
-  TOUR.step(); SCENE.step();            // first: either may clear STATIC when it ends
+  TOUR.step(); SCENE.step(); STROLL.step();     // first: any may clear STATIC
   if(!STATIC) build();
   isoPlace();
   if(!SPAWNED){ [player.x, player.y] = F(15.0, 5.6); SPAWNED = true; }     // off the lift
@@ -1576,6 +1721,7 @@ window.isoDraw = function(){
     YOU = {x: ux, top: uy, at: [pgx, pgy]};
   })];
   if(TOUR.on) dyn.push(TOUR.draw());
+  dyn.push(...STROLL.draw());
   if(S.intern){
     const n = dressed(S.intern), [ix, iy] = SEAT.intern;
     dyn.push(item(ix + iy, [], g => {
