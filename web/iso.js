@@ -1,6 +1,6 @@
 /* Isometric office: demo of step 2 (docs/roadmap.md, "Isometric office").
 
-   The whole floor of Howe Capital, a distressed-debt fund, seen from one fixed
+   The whole floor of Stern Capital, a distressed-debt fund, seen from one fixed
    elevated corner in the style of the reference Vinh chose: a soft low-poly room at
    three times the game's resolution, a navy hexagon carpet, dusty pink walls, lilac
    chairs, beige CRTs, yellow lamps, glass partitions, and long sun stripes through a
@@ -634,7 +634,7 @@ function walls(g, phase, weather){
 
   // the committee room's screen, showing the firm's name and nothing else
   onY(g, 0.02, 1.6, 3.6, 15, 29, '#2b2f3e');
-  textOnY(g, 'HC', 2.25, 0.03, 20, 4, '#f3c9b8');
+  textOnY(g, 'SC', 2.25, 0.03, 20, 4, '#f3c9b8');
   // the board: the screen by the bank, the same one the live office's board shows
   onY(g, 0.02, 11.45, 13.05, 12, 34, '#3b3f52');
   onY(g, 0.03, 11.55, 12.95, 13.5, 32.5, '#1c2433');
@@ -811,8 +811,8 @@ function scenery(){
     box(g, x0, y0, x1 - x0, y1 - y0, 0, 46, '#efd6dc');
     onY(g, y1 + 0.005, x0, x1, 0, 2, '#d9bcc6');
     onY(g, y1 + 0.01, x0 + 0.2, x0 + 2.1, 17, 33, '#3d3550');                // the name
-    textOnY(g, 'HC', x0 + 0.5, y1 + 0.02, 27.5, 5, '#f4cc4a');
-    textOnY(g, 'HOWE CAPITAL', x0 + 0.32, y1 + 0.02, 21.5, 2.6, '#fbe6dc');
+    textOnY(g, 'SC', x0 + 0.5, y1 + 0.02, 27.5, 5, '#f4cc4a');
+    textOnY(g, 'STERN CAPITAL', x0 + 0.32, y1 + 0.02, 21.5, 2.6, '#fbe6dc');
     for(const lx of [x0 + 2.35, x0 + 3.05]){                                  // the lifts
       onY(g, y1 + 0.01, lx, lx + 0.6, 0, 22, '#c9c4cc');
       line(g, P(lx + 0.3, y1 + 0.02, 0), P(lx + 0.3, y1 + 0.02, 22), '#a8a2ae', 0.4);
@@ -822,7 +822,7 @@ function scenery(){
   push(item(17.4 + 9.4, [[16.4, 9.0, 2.0, 0.75, 0, 15]], g => {
     box(g, 16.4, 9.0, 2.0, 0.75, 0, 13.5, CORAL);
     box(g, 16.35, 8.95, 2.1, 0.85, 13.5, 1.5, '#fbf4f0');
-    textOnY(g, 'HC', 17.15, 9.755, 6, 3, '#fbe6dc');
+    textOnY(g, 'SC', 17.15, 9.755, 6, 3, '#fbe6dc');
     crt(g, 16.7, 9.05, 15, false, '#7a9ee0');
   }));
   push(armchair(14.0, 8.5, 'w'), armchair(14.0, 9.6, 'w'), lowTable(14.95, 8.9, 0.7, 0.7, '#f3efe6'));
@@ -1163,7 +1163,7 @@ const SCENE = window.SCENE = {
        and taken to committee, costs ${cost}. More names will cross your screen than you can
        cover. Choosing which to drop is the job.`,
       null,                                  // he stands and reaches across the table
-      `The committee met this morning. Congratulations. Welcome to Howe Capital.`,
+      `The committee met this morning. Congratulations. Welcome to Stern Capital.`,
       `Thirty-first floor, tomorrow at seven. I will meet you off the lift, and we will start
        with one name together: Calderon Stores.`,
     ];
@@ -1285,13 +1285,21 @@ const SCENE = window.SCENE = {
     const bay = 36, frame = '#fbf6f2';
     for(let x = cx0 - bay * Math.ceil(cx0 / bay + 1); x <= W0 + bay; x += bay) blk(x - 1.6, wy0, 3.2, wy1 - wy0, 1.4, frame);   // the mullions
     blk(wx0, 24, wx1 - wx0, 2.2, 1.2, frame);                                     // the transom
-    // the fund's name, lettered in gold leaf across the glass
-    g.textAlign = 'center'; g.textBaseline = 'top';
-    g.font = '600 11px Georgia, "Times New Roman", serif';
-    if(g.letterSpacing !== undefined) g.letterSpacing = '2.2px';
-    g.fillStyle = 'rgba(255,243,214,.8)'; g.fillText('HOWE CAPITAL', cx0, 5.6);
-    g.fillStyle = '#4e3210'; g.fillText('HOWE CAPITAL', cx0, 6);
-    if(g.letterSpacing !== undefined) g.letterSpacing = '0px';
+    // the fund's wordmark, lettered in gold leaf across the glass: STERN in a spaced
+    // serif, a thin rule, CAPITAL in small spaced capitals (as on the logon screen)
+    g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+    const sp = v => { if(g.letterSpacing !== undefined) g.letterSpacing = v; };
+    g.font = '400 12px Georgia, "Times New Roman", serif'; sp('2.6px');
+    const wA = g.measureText('STERN').width;
+    g.font = '500 4.4px ui-sans-serif, system-ui, -apple-system, Helvetica, sans-serif'; sp('1.9px');
+    const wB = g.measureText('CAPITAL').width, gap = 4.5, wm0 = cx0 - (wA + gap * 2 + wB) / 2;
+    g.font = '400 12px Georgia, "Times New Roman", serif'; sp('2.6px');
+    g.fillStyle = 'rgba(255,243,214,.8)'; g.fillText('STERN', wm0, 15.6);
+    g.fillStyle = '#3a2a12'; g.fillText('STERN', wm0, 16);
+    R(wm0 + wA + gap - 0.2, 6.4, 0.5, 11.4, '#9a7432');                          // the rule, gold
+    g.font = '500 4.4px ui-sans-serif, system-ui, -apple-system, Helvetica, sans-serif'; sp('1.9px');
+    g.fillStyle = '#3a2a12'; g.fillText('CAPITAL', wm0 + wA + gap * 2, 14);
+    sp('0px'); g.textBaseline = 'top'; g.textAlign = 'center';
     blk(wx0, wy1, wx1 - wx0, 4, 2.4, frame);                                       // the sill
     R(-60, wy1 + 4, W0 + 120, 2, '#d9bcc6');                                       // the skirting under it
     // a plant in a blocky pot, to his left, as the floor has them

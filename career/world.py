@@ -344,7 +344,7 @@ class World:
 
     # ---- the start of a campaign
     def open_campaign(self, c: Career) -> None:
-        c.post("system", "Howe Capital", "You are on the desk",
+        c.post("system", "Stern Capital", "You are on the desk",
                "You cover stressed and distressed credit. Nobody will tell you which names to "
                "work on.\n\n"
                "The day holds eight hours. Screening a name costs half an hour and doing the "
