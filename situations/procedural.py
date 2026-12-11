@@ -346,6 +346,12 @@ def _junior_gap(senior: int, junior: int) -> float:
     A fifth of the shortfall in long-run recovery between the two ranks, and never less
     than one and a half per cent: first lien to second lien about six per cent, first lien
     to a HoldCo PIK about eleven, two classes with near-equal recoveries the floor.
+
+    The fifth and the floor are a calibration choice, not a cited figure. They are a floor
+    under the waterfall-implied price, and deliberately narrow beside the gaps Moyer reports
+    between a company's senior and subordinated debt: 50 against 20 (Boxco, p. 66), 60
+    against the low 30s (HealthSouth, 2003, p. 204), 82 against 65 (Chipco, p. 240), all
+    PDF pages of reference/text/moyer-distressed-debt-analysis.txt.
     """
     short = 1 - RECOVERY_BY_RANK[junior] / RECOVERY_BY_RANK[senior]
     return max(0.015, 0.2 * short)
@@ -665,6 +671,15 @@ def generate(seed: int, index: int, cid: str | None = None) -> Situation:
         for t in tranches:
             if t.rank < rank:
                 px = min(px, t.mid * (1 - _junior_gap(t.rank, rank)))
+        # In Chapter 11 every claim is accelerated, so maturity and coupon stop mattering and
+        # classes of one rank "should logically trade at the same price level" (Moyer,
+        # Distressed Debt Analysis, reference/text/moyer-distressed-debt-analysis.txt p. 246).
+        # Pricing each off its own promised coupons once put FAI6's convertible senior notes
+        # at 7.76 beside its senior unsecured notes at 10.36.
+        if arch.stage == "In Chapter 11":
+            peer = next((t for t in tranches if t.rank == rank), None)
+            if peer is not None:
+                px = peer.mid
         spread = max(0.25, min(4.0, (100 - px) * 0.06))
         due = dues[n]
         tranches.append(Tranche(

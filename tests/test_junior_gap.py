@@ -56,3 +56,22 @@ def test_the_structural_gap_is_wider_than_the_floor():
     """A HoldCo PIK sits further below the first lien than a second lien does."""
     from situations.procedural import _junior_gap
     assert _junior_gap(2, 6) > _junior_gap(2, 4) > _junior_gap(4, 5) == 0.015
+
+
+@pytest.mark.parametrize("cycle", CYCLES)
+def test_classes_of_one_rank_in_chapter_11_mark_at_one_price(cycle):
+    """Moyer p. 246: in Chapter 11, pari passu issues trade at the same level."""
+    book = Book()
+    book.macro = Macro(0, 0.0395, cycle)
+    apart, pairs = [], 0
+    for s in UNIVERSE:
+        if s.stage != "In Chapter 11":
+            continue
+        for a in s.tranches:
+            for b in s.tranches:
+                if a.id < b.id and a.rank == b.rank:
+                    pairs += 1
+                    if book.quote(s, a.id) != book.quote(s, b.id):
+                        apart.append((s.id, a.name, book.quote(s, a.id), b.name, book.quote(s, b.id)))
+    assert pairs, "no Chapter 11 name has two classes of one rank to compare"
+    assert not apart, apart
