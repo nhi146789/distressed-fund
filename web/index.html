@@ -485,11 +485,13 @@
   #menu .fg{position:absolute;inset:0}
   #menu .mark{position:relative;overflow:hidden;padding:.12em 0;text-shadow:0 0 .5em rgba(255,158,44,.28);
          animation:mglow 3.2s ease-in-out infinite}
-  #menu .mark span{display:inline-block}
-  #menu .mark::after{content:'';position:absolute;top:0;bottom:0;left:-30%;width:16%;pointer-events:none;
-         background:linear-gradient(90deg,rgba(255,236,200,0),rgba(255,236,200,.5),rgba(255,236,200,0));
-         transform:skewX(-20deg);mix-blend-mode:screen;animation:msweep 4.2s ease-in-out 1.4s infinite}
-  #menu.enter .mark span{animation:mdrop .62s cubic-bezier(.2,1.5,.4,1) both;animation-delay:calc(var(--i) * 60ms)}
+  /* the light runs through the letters themselves, one after another */
+  #menu .mark span{display:inline-block;color:transparent;-webkit-background-clip:text;background-clip:text;
+         background-image:linear-gradient(100deg,#ff9e2c 38%,#ffe9c4 50%,#ff9e2c 62%);
+         background-size:320% 100%;background-position:100% 0;
+         animation:msheen 4.2s ease-in-out infinite;animation-delay:calc(1.6s + var(--i) * 70ms)}
+  #menu.enter .mark span{animation:mdrop .62s cubic-bezier(.2,1.5,.4,1) both,msheen 4.2s ease-in-out infinite;
+         animation-delay:calc(var(--i) * 60ms),calc(1.6s + var(--i) * 70ms)}
   #menu.enter .sub{animation:mup .6s ease-out .75s both}
   #menu.enter .rule{animation:mgrow .8s ease-out .95s both}
   #menu.enter .btns button{animation:mup .5s ease-out both;animation-delay:calc(1.15s + var(--i) * .12s)}
@@ -499,10 +501,10 @@
   @keyframes mdrop{from{opacity:0;transform:translateY(-.7em) scale(1.3);filter:blur(5px)}to{opacity:1;transform:none;filter:none}}
   @keyframes mup{from{opacity:0;transform:translateY(.8em)}to{opacity:1;transform:none}}
   @keyframes mgrow{from{width:0;opacity:0}to{width:60%;opacity:1}}
-  @keyframes msweep{0%{left:-30%}55%,100%{left:120%}}
+  @keyframes msheen{0%{background-position:100% 0}30%,100%{background-position:0 0}}
   @keyframes mglow{0%,100%{text-shadow:0 0 .4em rgba(255,158,44,.22)}50%{text-shadow:0 0 .9em rgba(255,158,44,.45)}}
   @keyframes mpulse{0%,100%{box-shadow:0 0 0 1px #ff9e2c,0 0 .8em rgba(255,158,44,.15)}50%{box-shadow:0 0 0 1px #ff9e2c,0 0 1.8em rgba(255,158,44,.35)}}
-  @media (prefers-reduced-motion: reduce){ #menu *, #menu *::after{animation:none !important} }
+  @media (prefers-reduced-motion: reduce){ #menu *{animation:none !important} }
   #exitbtn{position:fixed;top:10px;left:10px;z-index:40;font:600 11px/1 ui-monospace,Menlo,monospace;
          letter-spacing:.18em;color:#c9cedb;background:rgba(7,10,20,.78);border:1px solid #262c3d;
          border-radius:4px;padding:.55em .9em;cursor:pointer}
@@ -4191,7 +4193,7 @@ const INTRO = {
     const day = (S && S.hours_max) || 8, cost = (S && S.cover_hours) || 0;
     const tape = (S && S.ticker && S.ticker.length) ? S.ticker.join('   ·   ') : '';
     const title = `<div class="mark">DISTRESSED</div>
-        <div class="sub">CREDIT &nbsp;·&nbsp; SPECIAL SITUATIONS</div><div class="rule"></div>`;
+        <div class="sub">FIND THE FULCRUM &nbsp;·&nbsp; MAKE THE CALL</div><div class="rule"></div>`;
     if(full === 'title') return [{html: title, tape, hold: true}];    // SCENE follows it
     if(!full) return [{html: title, tape, wait: 2200}];
     const named = S && S.name && S.name !== 'New analyst';
@@ -4381,7 +4383,7 @@ const MENU = {
         lost: the last three are kept and anything older is deleted.</p>` : '';
     const mark = [...'DISTRESSED'].map((c, i) => `<span style="--i:${i}">${c}</span>`).join('');
     this.fg.innerHTML = `<div class="card"><div class="mark">${mark}</div>
-        <div class="sub">CREDIT &nbsp;·&nbsp; SPECIAL SITUATIONS</div><div class="rule"></div>
+        <div class="sub">FIND THE FULCRUM &nbsp;·&nbsp; MAKE THE CALL</div><div class="rule"></div>
         ${ask}<div class="btns">${it.map(([l, a], i) =>
           `<button data-a="${a}" style="--i:${i}" class="${i === this.sel ? 'sel' : ''}">${l}</button>`).join('')}</div></div>
         <div class="foot"><b>&uarr; &darr;</b> CHOOSE &nbsp;·&nbsp; <b>ENTER</b> GO</div>`;
