@@ -3240,7 +3240,9 @@ const SND = {
   ctx: null, master: null, room: null, on: true, started: false, mus: true,
 
   init(){
-    if(this.started) return;
+    // A browser holds sound back until a key or a click. The start screen calls this at
+    // once (THEME); if the context comes up suspended, a later key or click resumes it.
+    if(this.started){ if(this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if(!AC) return;
     try { this.ctx = new AC(); } catch(e){ return; }
@@ -3248,6 +3250,7 @@ const SND = {
     this.master.gain.value = this.on ? 0.5 : 0.0;
     this.master.connect(this.ctx.destination);
     this.started = true;
+    this.ctx.onstatechange = () => { if(typeof MENU !== 'undefined' && MENU.on) MENU.sndHint(); };
     this.roomTone();
     if(this.mus) this.music(true);
     if(this.mus && typeof MENU !== 'undefined' && MENU.on) this.theme(true);    // THEME: on the start screen
@@ -3916,8 +3919,8 @@ const SND = {
               this.syllable(who === 'them' ? 205 : 140, t, 0.1 + Math.random() * 0.08, 0.05, -0.15); },
 };
 SND.load();
-addEventListener('keydown', () => SND.init(), {once: true});
-addEventListener('mousedown', () => SND.init(), {once: true});
+addEventListener('keydown', () => SND.init(), true);
+addEventListener('mousedown', () => SND.init(), true);
 
 /* ------------------------------------------------------------------ scale */
 function fit(){
@@ -4426,7 +4429,8 @@ const MENU = {
     this.el.innerHTML = '<canvas class="bg"></canvas><div class="fg"></div>';
     this.cv = this.el.querySelector('canvas'); this.fg = this.el.querySelector('.fg');
     this.t0 = performance.now(); this.entered = false;
-    if(SND.mus) SND.theme(true);                  // THEME: only once sound is allowed (SND.init)
+    SND.init();                                   // THEME: try for sound at once, every time
+    if(SND.mus) SND.theme(true);
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const loop = () => { if(!this.on) return; this.paint(); if(!still) this.raf = requestAnimationFrame(loop); };
     loop();
@@ -4485,11 +4489,13 @@ const MENU = {
         <div class="sub">FIND THE FULCRUM &nbsp;·&nbsp; MAKE THE CALL</div><div class="rule"></div>
         ${ask}<div class="btns">${it.map(([l, a], i) =>
           `<button data-a="${a}" style="--i:${i}" class="${i === this.sel ? 'sel' : ''}">${l}</button>`).join('')}</div></div>
-        <div class="foot"><b>&uarr; &darr;</b> CHOOSE &nbsp;·&nbsp; <b>ENTER</b> GO</div>`;
+        <div class="foot"><b>&uarr; &darr;</b> CHOOSE &nbsp;·&nbsp; <b>ENTER</b> GO<span class="snd" hidden>
+        &nbsp;·&nbsp; PRESS ANY KEY FOR SOUND</span></div>`;
     this.el.className = this.entered ? 'on' : 'on enter';       // the entrance plays once per opening
     if(!this.entered) setTimeout(() => { this.entered = true; }, 50);
     this.el.querySelectorAll('button').forEach(b => b.onclick = (e) => {
       e.stopPropagation(); this.act(b.dataset.a); });
+    this.sndHint();
   },
   async act(a){
     SND.init();
@@ -4511,6 +4517,11 @@ const MENU = {
       location.reload(); return;
     }
     this.close(a);
+  },
+  /* While the browser holds sound back, the foot says how to have it. */
+  sndHint(){
+    const h = this.fg && this.fg.querySelector('.snd'); if(!h) return;
+    h.hidden = !(SND.on && SND.mus && SND.ctx && SND.ctx.state !== 'running');
   },
   close(a){
     this.on = false; cancelAnimationFrame(this.raf); this.el.className = ''; this.el.innerHTML = '';
