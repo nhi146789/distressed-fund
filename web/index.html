@@ -3250,6 +3250,7 @@ const SND = {
     this.started = true;
     this.roomTone();
     if(this.mus) this.music(true);
+    if(this.mus && typeof MENU !== 'undefined' && MENU.on) this.theme(true);    // THEME: on the start screen
   },
 
   load(){
@@ -3270,7 +3271,10 @@ const SND = {
   toggleMusic(){
     this.mus = !this.mus;
     this.save();
-    this.music(this.mus);
+    if(typeof MENU !== 'undefined' && MENU.on){                       // THEME: the start screen's own
+      if(this.mus && !this.musicGain) this.music(true);
+      this.theme(this.mus);
+    } else this.music(this.mus);
     return this.mus;
   },
 
@@ -3281,6 +3285,96 @@ const SND = {
       this.on ? 0.5 : 0.0, this.ctx.currentTime + 0.12);
     return this.on;
   },
+
+  /* ------------------------------------------------------------------ theme
+     The start screen's own music, upbeat where the floor's is weather (Vinh, 11 Dec
+     2026: something more upbeat for the start screen). Still synthesised, still no
+     asset file: a four-chord loop in A minor (Am, F, C, G) at 122 beats a minute, one
+     chord a bar. Two bars of arpeggio and hats to open, then the drums and a plucked
+     bass come in; a short hook takes every other four bars so the loop keeps moving.
+     A lookahead scheduler places every note on the audio clock, so the beat holds even
+     when the page is busy. While it plays the floor's pad is held at nothing; leaving
+     the start screen fades the theme out and the pad back in. It hangs off the master,
+     so M mutes it, and N (music) stops it like the pad. */
+  th: null, noiseBuf: null,
+  theme(on){
+    if(!this.ctx) return;
+    const c = this.ctx, now = c.currentTime;
+    if(on && !this.th){
+      if(!this.noiseBuf){
+        this.noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
+        const d = this.noiseBuf.getChannelData(0); for(let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+      const g = c.createGain(); g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(0.32, now + 1.2);
+      g.connect(this.master);
+      const dl = c.createDelay(1), fb = c.createGain(), wet = c.createGain();      // a dotted-eighth echo
+      dl.delayTime.value = 0.75 * 60 / 122; fb.gain.value = 0.3; wet.gain.value = 0.3;
+      dl.connect(fb).connect(dl); dl.connect(wet).connect(g);
+      this.th = {g, dl, step: 0, next: now + 0.08};
+      this.th.timer = setInterval(() => this.themeTick(), 25);
+      if(this.musicGain){ this.musicGain.gain.cancelScheduledValues(now);
+        this.musicGain.gain.setValueAtTime(this.musicGain.gain.value, now);
+        this.musicGain.gain.linearRampToValueAtTime(0, now + 0.8); }
+    } else if(!on && this.th){
+      const th = this.th; this.th = null; clearInterval(th.timer);
+      th.g.gain.cancelScheduledValues(now); th.g.gain.setValueAtTime(th.g.gain.value, now);
+      th.g.gain.linearRampToValueAtTime(0, now + 1.2);
+      setTimeout(() => { try { th.g.disconnect(); th.dl.disconnect(); } catch(e){} }, 3000);
+      if(this.musicGain){ this.musicGain.gain.cancelScheduledValues(now);
+        this.musicGain.gain.setValueAtTime(this.musicGain.gain.value, now);
+        this.musicGain.gain.linearRampToValueAtTime(this.mus ? (this.isIn ? 0.34 : 0.5) : 0, now + 4); }
+    }
+  },
+  themeTick(){
+    const th = this.th; if(!th) return;
+    const step = 60 / 122 / 4;                                    // a sixteenth
+    while(th.next < this.ctx.currentTime + 0.12){ this.themeStep(th.step, th.next); th.next += step; th.step++; }
+  },
+  themeStep(s, t){
+    const bar = s >> 4, i = s & 15, intro = bar < 2, hz = m => 440 * Math.pow(2, (m - 69) / 12);
+    const CH = [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]], ROOT = [45, 41, 48, 43];
+    const ch = CH[bar % 4], root = ROOT[bar % 4];
+    if(!intro && i % 4 === 0) this.kick(t);
+    if(!intro && (i === 4 || i === 12)) this.clap(t);
+    if(i % 2 === 0) this.hat(t, i % 4 === 2 ? 0.05 : 0.02);
+    else if(!intro && Math.random() < 0.3) this.hat(t, 0.012);
+    if(!intro && [0, 3, 6, 8, 10, 11, 14].includes(i)) this.pluck(hz(root + (i === 3 || i === 11 ? 12 : 0)), t);
+    const tones = [ch[0], ch[1], ch[2], ch[0] + 12];
+    this.arp(hz(tones[[0, 1, 2, 3, 2, 1, 2, 3][i % 8]] + 12), t, intro ? 0.6 : 1);
+    if(bar >= 4 && (bar >> 2) % 2 === 1){
+      const HOOK = [{0: 76, 3: 74, 6: 72, 10: 69}, {0: 72, 3: 74, 6: 76, 12: 77},
+                    {0: 79, 3: 76, 6: 72, 10: 76}, {0: 74, 4: 71, 8: 74, 12: 79}][bar % 4];
+      if(HOOK[i]) this.lead(hz(HOOK[i]), t);
+    }
+  },
+  /* the theme's instruments, each a note on the audio clock */
+  tnote(type, f, t, vol, dur, to, filt){
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let out = g;
+    if(filt){ const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 2;
+      lp.frequency.setValueAtTime(filt, t); lp.frequency.exponentialRampToValueAtTime(filt * 0.25, t + dur);
+      g.connect(lp); out = lp; }
+    o.connect(g); for(const d of to) out.connect(d);
+    o.start(t); o.stop(t + dur + 0.05);
+    return o;
+  },
+  kick(t){ const o = this.tnote('sine', 130, t, 0.3, 0.28, [this.th.g]); o.frequency.exponentialRampToValueAtTime(42, t + 0.12); },
+  tnoise(t, type, f, vol, dur){
+    const c = this.ctx, n = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
+    n.buffer = this.noiseBuf; fl.type = type; fl.frequency.value = f;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    n.connect(fl).connect(g).connect(this.th.g);
+    n.start(t, Math.random() * 0.5); n.stop(t + dur + 0.02);
+  },
+  hat(t, v){ this.tnoise(t, 'highpass', 7500, v, 0.045); },
+  clap(t){ this.tnoise(t, 'bandpass', 1600, 0.12, 0.14); },
+  pluck(f, t){ this.tnote('sawtooth', f, t, 0.08, 0.2, [this.th.g], 900); },
+  arp(f, t, k){ this.tnote('square', f, t, 0.022 * k, 0.14, [this.th.g, this.th.dl], 2600); },
+  lead(f, t){ this.tnote('triangle', f, t, 0.07, 0.4, [this.th.g, this.th.dl]);
+              this.tnote('sine', f * 2, t, 0.018, 0.3, [this.th.g]); },
 
   /* ------------------------------------------------------------------ music
      Generative rather than a track, for the same reason everything else here is
@@ -4332,6 +4426,7 @@ const MENU = {
     this.el.innerHTML = '<canvas class="bg"></canvas><div class="fg"></div>';
     this.cv = this.el.querySelector('canvas'); this.fg = this.el.querySelector('.fg');
     this.t0 = performance.now(); this.entered = false;
+    if(SND.mus) SND.theme(true);                  // THEME: only once sound is allowed (SND.init)
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const loop = () => { if(!this.on) return; this.paint(); if(!still) this.raf = requestAnimationFrame(loop); };
     loop();
@@ -4419,6 +4514,7 @@ const MENU = {
   },
   close(a){
     this.on = false; cancelAnimationFrame(this.raf); this.el.className = ''; this.el.innerHTML = '';
+    SND.theme(false);
     const d = this.done; this.done = null; if(d) d(a);
   },
   key(e){
@@ -4428,6 +4524,8 @@ const MENU = {
     else if(k === 'arrowup' || k === 'w'){ this.sel = (this.sel + n - 1) % n; this.draw(); SND.init(); SND.tick(); }
     else if(k === 'enter' || k === ' ') this.act(this.items()[this.sel][1]);
     else if(k === 'escape' && this.ask){ this.act('cancel'); }
+    else if(k === 'n'){ SND.init(); SND.toggleMusic(); }
+    else if(k === 'm'){ SND.init(); SND.toggle(); }
   },
 };
 addEventListener('keydown', (e) => { if(MENU.on) MENU.key(e); }, true);
