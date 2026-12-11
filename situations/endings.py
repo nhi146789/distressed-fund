@@ -24,6 +24,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from credit.lme import best_route, permitting_clause
+
 # The in-group / out-group gap in a non-pro-rata transaction, in points: 11-15 (Pari Passu
 # estimates; Empire Today 93 against 82, Quest Software 92 against 77). situations/CLAUDE.md,
 # Calibration.
@@ -111,6 +113,32 @@ def _pick(prng, options):
     return options[int(prng.integers(len(options)))]
 
 
+_STRUCTURE = {"uptier": "uptier", "dropdown": "dropdown", "nonprorata": "exchange",
+              "double_dip": "double_dip"}
+
+
+def _route(path: str, docs) -> str:
+    """The route the document left open for this path, as `credit.lme` reads it."""
+    r = best_route(docs, _STRUCTURE[path]) if path in _STRUCTURE else None
+    return r.route if r else ""
+
+
+def _a(name: str) -> str:
+    return ("an " if name[0] in "AEIOU" else "a ") + name
+
+
+def _through(path: str, docs) -> str:
+    """A sentence naming the carve-out or waiver a dividing transaction went through, if any."""
+    r = best_route(docs, _STRUCTURE[path]) if path in _STRUCTURE else None
+    if r is None or (r.carve is None and not r.waiver):
+        return ""
+    if r.carve is not None:
+        return (f" The document did carry {_a(r.blocker.spec.name)}, but it had been negotiated with a "
+                f"carve-out: {r.carve.text}. {r.carve.why}")
+    return (f" The document did carry {_a(r.blocker.spec.name)}, but it was not a sacred right, so the "
+            f"same majority waived it first.")
+
+
 def _transaction(path, name, short, docs, weeks, res_ev, dip, group, tranches, prng,
                  headline="", fulcrum="", cyclical=False, final=None) -> str:
     t0 = tranches[0]
@@ -184,6 +212,26 @@ def _transaction(path, name, short, docs, weeks, res_ev, dip, group, tranches, p
             f"versions, and the final one was settled at mediation after the costs had already done "
             f"their damage.",
         ])
+    elif path == "uptier" and _route(path, docs) == "uptier.waterfall":
+        quote = docs.sacred_rights_quote.strip().rstrip(".")
+        body = _pick(prng, [
+            f"Subordination was a sacred right: the document said \"{quote}\". So nothing was "
+            f"subordinated to other debt. Lenders holding {group.share:.0%} of the {gt.name} and the "
+            f"sponsor rewrote the payment waterfall inside the agreement instead, with "
+            f"{docs.required_lenders:.1%} of the class, and took a first-out tranche ahead of the "
+            f"{1 - group.share:.0%} they had not asked. No clause protected the waterfall. The "
+            f"lenders left behind sued in {forum}.",
+            f"The sponsor needed {docs.required_lenders:.1%} of the {gt.name} and found "
+            f"{group.share:.0%}. The sacred rights, \"{quote}\", stopped priming debt under another "
+            f"agreement, so the group primed the minority under this one: an amendment to the "
+            f"waterfall made their loans first-out and left the rest last-out. The minority went to "
+            f"court in {forum}.",
+            f"It was NYDJ again. The document read \"{quote}\", which guarded against "
+            f"subordination to other indebtedness and said nothing of the order of payment within "
+            f"the facility. A group of {group.share:.0%} of the {gt.name} amended that order, put "
+            f"its own loans first, and left the rest behind them. The lenders left out sued in "
+            f"{forum}.",
+        ])
     elif path == "uptier":
         quote = docs.sacred_rights_quote.strip().rstrip(".")
         body = _pick(prng, [
@@ -203,6 +251,39 @@ def _transaction(path, name, short, docs, weeks, res_ev, dip, group, tranches, p
             f"{group.share:.0%} of the {gt.name} took new money and new seniority in exchange for "
             f"their consent; the language that allowed it, \"{quote}\", had been in the credit "
             f"agreement since the day it was signed. The lenders left behind sued in {forum}.",
+        ])
+    elif path == "dropdown" and _route(path, docs) == "dropdown.nonguarantor":
+        body = _pick(prng, [
+            f"The document kept the assets out of an unrestricted subsidiary, so they went "
+            f"to a non-guarantor restricted subsidiary instead, which the document let {short} fund "
+            f"without limit. The subsidiary borrowed against them from a group holding "
+            f"{group.share:.0%} of the {gt.name}; the guarantors' lenders had a claim on a smaller "
+            f"estate than the one they had lent to.",
+            f"The assets never left the restricted group, which is why the blocker did not catch "
+            f"them. They moved to a subsidiary that guaranteed nothing, and a group holding "
+            f"{group.share:.0%} of the {gt.name} lent against them there. No vote was needed, so "
+            f"none was held.",
+            f"Pluralsight had shown the way. {short}'s document kept its best assets out of an "
+            f"unrestricted subsidiary and said nothing of a non-guarantor one, so that is "
+            f"where they went. The new lenders, {group.share:.0%} of the {gt.name}, got first claim "
+            f"on what had moved; the rest were left with what had not, and the {forum} courts were "
+            f"never asked to undo it in time to matter.",
+        ])
+    elif path == "dropdown" and _route(path, docs) == "dropdown.release":
+        body = _pick(prng, [
+            f"{short} sold a minority stake in its most valuable guarantor to an affiliate, through "
+            f"the ${docs.unrestricted_basket:,.0f}M basket. The subsidiary was no longer wholly "
+            f"owned, so its guarantee and its collateral fell away, and it borrowed against its "
+            f"assets from a group holding {group.share:.0%} of the {gt.name}.",
+            f"It was the Chewy move. A minority stake changed hands, the guarantor stopped being "
+            f"wholly owned, and the document released it on those words alone. A group holding "
+            f"{group.share:.0%} of the {gt.name} financed the freed subsidiary. No vote was needed, "
+            f"so none was held.",
+            f"Nobody amended anything. The document released a guarantor once it ceased to be wholly "
+            f"owned, so {short} made sure one did. The freed subsidiary's lenders, "
+            f"{group.share:.0%} of the {gt.name}, got first claim on its assets; the rest were left "
+            f"with what had not moved, and the {forum} courts were never asked to undo it in time "
+            f"to matter.",
         ])
     elif path == "dropdown":
         body = _pick(prng, [
@@ -298,7 +379,7 @@ def _transaction(path, name, short, docs, weeks, res_ev, dip, group, tranches, p
         ])
     else:
         raise KeyError(path)
-    return f"{opening} {body}".strip()
+    return f"{opening} {body}{_through(path, docs)}".strip()
 
 
 def _value(res_ev, true_ev, market_ev, admin, dip, fulcrum, break_turns, honest, reported, adjusted,
@@ -501,10 +582,7 @@ def lesson(*, path, tranches, final, equity_mid, equity_final, docs, group, fulc
         work.append(f"a valuation on that figure would have put the business {abs(gap):.0%} "
                     f"{'above' if gap > 0 else 'below'} the market's number")
     if path in ("uptier", "dropdown", "nonprorata", "double_dip"):
-        clause = {"uptier": "subordination that a majority could amend",
-                  "dropdown": "the trapdoor and the unrestricted basket",
-                  "nonprorata": "a repurchase exception wider than a pro rata offer",
-                  "double_dip": "intercompany debt with no cap"}[path]
+        clause = permitting_clause(path, docs)
         work.append(f"and Step 6 would have found {clause} before the trade, not after it")
     elif path == "credit_bid":
         work.append(f"and Step 6 would have found an agent able to credit bid for a secured "

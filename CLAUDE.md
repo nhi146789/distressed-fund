@@ -136,7 +136,7 @@ Rules that cross every area:
 
 ## 4. Verification standard
 
-1,992 tests; new work is not done until they pass. Each area's `CLAUDE.md` lists what its tests enforce; the full itemised list with the reason each exists is in `docs/history.md` §8. Interface changes are verified by rendering every page in a browser and reading it. "It compiles" is not verification.
+2,750 tests; new work is not done until they pass. Each area's `CLAUDE.md` lists what its tests enforce; the full itemised list with the reason each exists is in `docs/history.md` §8. Interface changes are verified by rendering every page in a browser and reading it. "It compiles" is not verification.
 
 ### Lessons that keep recurring
 

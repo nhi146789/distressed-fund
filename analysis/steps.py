@@ -227,6 +227,7 @@ STEPS: list[Step] = [
             "Is there a trapdoor, and how much unrestricted subsidiary capacity exists?",
             "Is secured intercompany debt capped?",
             "Which blockers are present, and which court would hear a dispute?",
+            "Does each blocker carry a carve-out that lets the deal through, and is it a sacred right?",
         ],
         deliverable="A terms, collateral, covenants and amendments sheet, and a list of available LME structures.",
         hints=[
@@ -237,6 +238,13 @@ STEPS: list[Step] = [
             "'Open market purchase' and 'purchase at any time' look similar and are worth tens of points. The "
             "Fifth Circuit read the first narrowly in Serta. New York upheld the second in Mitel.",
             "Uncapped secured intercompany debt is what permits a double dip: one advance, two claims.",
+            "A named blocker is only as good as its carve-outs. A J.Crew blocker limited to intellectual "
+            "property lets every other asset walk; one with an arm's-length exception invites an argument "
+            "about what arm's length means. Read the exceptions before you count the blocker.",
+            "A blocker that is not itself a sacred right can be waived by the same majority that wants the "
+            "deal, so it only stops a transaction done with outsiders (Banking Law Journal, March 2026, p. 122).",
+            "J.Crew stops an unrestricted subsidiary holding the assets; it does not stop a non-guarantor "
+            "restricted one. That gap is Pluralsight, and only a Pluralsight blocker closes it.",
         ],
         record=["Document vulnerability", "Structures available to the sponsor", "What I would do about it"],
     ),

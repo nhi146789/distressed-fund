@@ -17,6 +17,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Literal
 
+from situations.blockers import Blocker
+
 Rank = Literal[1, 2, 3, 4, 5, 6]
 
 SENIORITY = {
@@ -183,6 +185,20 @@ class DocTerms:
     # table. Bankruptcy Code §363(k) gives a secured creditor the right to bid its claim at face
     # (Gatto ch. 16, p. 455; Moyer p. 343); the document decides who may exercise it.
     credit_bid_authority: bool = True
+    # The named LME blockers, with the carve-outs negotiated into each (`situations.blockers`).
+    # `credit.lme` reads these, never the display lines: each one's line is put into
+    # `blockers` here, so the page cannot show a blocker the engine does not apply.
+    lme_blockers: list[Blocker] = field(default_factory=list)
+
+    def __post_init__(self):
+        kinds = [b.kind for b in self.lme_blockers]
+        if len(set(kinds)) != len(kinds):
+            raise ValueError(f"a blocker is named twice: {kinds}")
+        if "serta_uptier" in kinds and not self.subordination_sacred:
+            raise ValueError("a Serta uptier blocker makes subordination a sacred right")
+        lines = [b.line for b in self.lme_blockers if b.line not in self.blockers]
+        if lines:
+            self.blockers = lines + [x for x in self.blockers if x != "None of substance"]
 
 
 # --------------------------------------------------------------------------- context

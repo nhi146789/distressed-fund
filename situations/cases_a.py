@@ -5,6 +5,7 @@ outcome statistics are drawn from real market practice.
 """
 from __future__ import annotations
 
+from situations.blockers import Blocker
 from situations.model import (Comp, DocTerms, Equity, Hidden, NewsItem, Situation, Tranche, YearInput,
                               build_year)
 
@@ -433,8 +434,10 @@ def pinewell() -> Situation:
             trapdoor=False, unrestricted_basket=150, incremental_capacity=325,
             guarantor_release="ceases_to_be_subsidiary",
             intercompany_debt_capped=True,
-            blockers=["J.Crew blocker: no unrestricted subsidiary may hold Material Intellectual Property",
-                      "Chewy blocker: guarantor release only on a genuine third-party disposition"],
+            blockers=[],
+            # J.Crew drafted narrowly, to intellectual property alone; Chewy with the
+            # third-party carve-out, which leaves an affiliate transfer caught.
+            lme_blockers=[Blocker("jcrew", ("ip_only",)), Blocker("chewy", ("third_party",))],
             forum="New York",
             notes=[
                 "The surgery centre subsidiaries are guarantors and their equity is pledged. They cannot "
@@ -684,10 +687,10 @@ def northwind() -> Situation:
             trapdoor=False, unrestricted_basket=60, incremental_capacity=85,
             guarantor_release="ceases_to_be_subsidiary",
             intercompany_debt_capped=True,
-            blockers=["Subordination is a sacred right requiring each affected holder",
-                      "J.Crew blocker on material assets",
-                      "Unrestricted subsidiary investments capped at a single $60M basket",
-                      "Secured intercompany debt prohibited, which blocks double-dip structures"],
+            blockers=["Secured intercompany debt prohibited, which blocks double-dip structures"],
+            # The single $60M basket is an Envision blocker; the sacred subordination right
+            # reaches the waterfall too, which is the Serta form.
+            lme_blockers=[Blocker("serta_uptier"), Blocker("jcrew"), Blocker("envision")],
             forum="New York",
             notes=[
                 "This is a strong document. A bond indenture with sacred-rights subordination protection, "

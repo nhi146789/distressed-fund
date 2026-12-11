@@ -127,13 +127,20 @@ def scenarios(s: Situation, ev: float) -> list[Scenario]:
     if "dropdown" in avail and d.unrestricted_basket > 0:
         moved = min(d.unrestricted_basket, DROPDOWN_CEILING * ev)
         after = _run(s, ev - moved, base, {})
-        sc = Scenario("dropdown", avail["dropdown"].name, before, after, outside=moved,
-                      assumption=(f"${moved:,.0f}M of value moved to an unrestricted "
-                                  f"subsidiary — the investment basket "
-                                  f"(${d.unrestricted_basket:,.0f}M)"
+        dd = avail["dropdown"]
+        where = {"dropdown.nonguarantor": "a non-guarantor restricted subsidiary",
+                 "dropdown.release": "a guarantor released by a minority sale"}.get(
+                     dd.route, "an unrestricted subsidiary")
+        vote = (f" A {d.required_lenders:.0%} vote to waive the blocker first." if dd.needs_vote
+                else " No vote needed.")
+        sc = Scenario("dropdown", dd.name, before, after, outside=moved,
+                      assumption=(f"${moved:,.0f}M of value moved to {where} — sized at the "
+                                  f"investment basket (${d.unrestricted_basket:,.0f}M)"
                                   + (", capped at 45% of value" if moved < d.unrestricted_basket
-                                     else "") + ". No vote needed."),
-                      caption=("Nobody votes. The asset leaves the collateral pool, new money is "
+                                     else "") + "." + vote),
+                      caption=(("Nobody votes. " if not dd.needs_vote else
+                                "The majority waives the blocker, then nobody else is asked. ")
+                               + "The asset leaves the collateral pool, new money is "
                                "secured on it outside the reach of every existing claim, and "
                                "the stack you lent against is re-run on what is left."))
         sc.deltas = _deltas(before, after)

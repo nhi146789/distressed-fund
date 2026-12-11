@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from situations.blockers import ROUTE_LABEL, Blocker, CarveOut
 from situations.model import DocTerms, Situation
 
 POST_LME_BANKRUPTCY_HAZARD = {12: 0.40, 24: 0.58, 36: 0.71}
@@ -33,20 +34,207 @@ class Structure:
     litigation_risk: str           # "low" | "medium" | "high"
     litigation_note: str
     defence: str                   # what a lender can do about it
+    route: str = ""                # the way it is done (`situations.blockers.ROUTES`), if available
+    carve_out: str = ""            # the carve-out it slips through, if it runs through one
+    vote_can_be_swayed: bool = False   # can the majority issue itself debt to carry the vote?
+
+
+# --------------------------------------------------------------------------- routes
+# A structure is available if any of its routes is open. A route has a precondition in the
+# document's plain terms (a trapdoor, capacity, a release clause) and then has to get past
+# every named blocker that covers it. The Banking Law Journal guide (March 2026) is the source
+# for what each blocker closes and how each negotiated carve-out reopens it; see
+# `situations/blockers.py`, which carries the catalogue with page references.
+
+@dataclass
+class Route:
+    route: str
+    open: bool
+    reason: str                    # one sentence on why it is open or closed
+    waiver: bool = False           # open only because a Required Lenders vote can waive a blocker
+    carve: CarveOut | None = None  # open only through this carve-out
+    blocker: Blocker | None = None
+
+
+_RANK = {"clear": 0, "carve": 1, "waiver": 2}
+
+
+def _past_blockers(d: DocTerms, route: str, opened: str) -> Route:
+    """Can `route`, whose precondition is met, get past the document's named blockers?
+
+    A blocker with no carve-out for this route closes it, unless it is not a sacred right, in
+    which case the Required Lenders can waive it first (Banking Law Journal, p. 122: such a
+    blocker binds only a deal done with outsiders). A carve-out that lets the route through
+    opens it, but only if no other blocker also covers the route.
+    """
+    leaked: list[tuple[Blocker, CarveOut]] = []
+    waivable: list[Blocker] = []
+    for b in d.lme_blockers:
+        if route not in b.spec.blocks:
+            continue
+        co = b.leaks(route)
+        if co is not None:
+            leaked.append((b, co))
+        elif not b.sacred:
+            waivable.append(b)
+        else:
+            return Route(route, False, f"the {b.spec.name} closes {ROUTE_LABEL[route]}", blocker=b)
+    if waivable:
+        b = waivable[0]
+        return Route(route, True,
+                     f"{opened}; the {b.spec.name} would stop it, but it is not a sacred right, so "
+                     f"the Required Lenders ({d.required_lenders:.1%}) can waive it first",
+                     waiver=True, blocker=b)
+    if leaked:
+        b, co = leaked[0]
+        return Route(route, True,
+                     f"{opened}; the {b.spec.name} is in the document, but its carve-out ({co.text}) "
+                     f"lets it through. {co.why}", carve=co, blocker=b)
+    return Route(route, True, opened)
+
+
+def _named(d: DocTerms, kind: str) -> Blocker | None:
+    return next((b for b in d.lme_blockers if b.kind == kind), None)
+
+
+def routes(d: DocTerms, key: str) -> list[Route]:
+    """Every route to structure `key`, open or closed, in the order a sponsor would try them."""
+    out: list[Route] = []
+    if key == "uptier":
+        if d.incremental_capacity <= 0:
+            return [Route("uptier.subordination", False,
+                          "there is no incremental debt capacity that can be designated senior")]
+        if d.subordination_sacred and _named(d, "serta_uptier") is None:
+            out.append(Route("uptier.subordination", False,
+                             "subordination of the liens or the obligations is a sacred right "
+                             "requiring each affected lender, so a majority cannot approve priming "
+                             "debt under a separate agreement"))
+        else:
+            out.append(_past_blockers(
+                d, "uptier.subordination",
+                f"subordination needs only the Required Lenders ({d.required_lenders:.1%}), and "
+                f"there is ${d.incremental_capacity:.0f}M of incremental capacity that can rank ahead"
+                if not d.subordination_sacred else
+                f"there is ${d.incremental_capacity:.0f}M of incremental capacity that can rank ahead"))
+        out.append(_past_blockers(
+            d, "uptier.waterfall",
+            f"nothing protects the payment waterfall, so the Required Lenders "
+            f"({d.required_lenders:.1%}) can create a first-out tranche inside this agreement from "
+            f"${d.incremental_capacity:.0f}M of incremental capacity, as NYDJ did in 2018"))
+    elif key == "dropdown":
+        if not d.trapdoor:
+            out.append(Route("dropdown.unrestricted", False,
+                             "there is no trapdoor: non-loan-party restricted subsidiaries cannot "
+                             "on-invest into unrestricted subsidiaries, so the asset cannot be "
+                             "walked out in steps"))
+        elif d.unrestricted_basket <= 0:
+            out.append(Route("dropdown.unrestricted", False,
+                             "there is no investment capacity into unrestricted subsidiaries"))
+        else:
+            out.append(_past_blockers(
+                d, "dropdown.unrestricted",
+                f"the trapdoor is open and ${d.unrestricted_basket:.0f}M of unrestricted "
+                f"subsidiary investment capacity exists, so assets can be moved out of the "
+                f"collateral pool in steps"))
+        if d.trapdoor:
+            out.append(_past_blockers(
+                d, "dropdown.nonguarantor",
+                "investments in non-guarantor restricted subsidiaries are uncapped, so an asset "
+                "can be moved to one and financed there, out of the guarantors' reach, as "
+                "Pluralsight did in 2024"))
+        else:
+            out.append(Route("dropdown.nonguarantor", False,
+                             "investments in non-guarantor subsidiaries are limited"))
+        if d.guarantor_release != "ceases_to_be_wholly_owned":
+            out.append(Route("dropdown.release", False,
+                             "a guarantor is released only when it ceases to be a subsidiary"))
+        elif d.unrestricted_basket <= 0:
+            out.append(Route("dropdown.release", False,
+                             "there is no basket to move a minority stake through"))
+        else:
+            out.append(_past_blockers(
+                d, "dropdown.release",
+                "a guarantor is released once it stops being wholly owned, so selling a minority "
+                "stake to an affiliate takes the subsidiary and its assets out of the "
+                "guarantee, as PetSmart did with Chewy in 2018"))
+    elif key == "double_dip":
+        if d.intercompany_debt_capped:
+            out.append(Route("double_dip", False, "secured intercompany debt is prohibited or "
+                                                  "capped, which removes the second claim"))
+        else:
+            out.append(_past_blockers(
+                d, "double_dip",
+                "there is no limit on secured intercompany notes or on the loan parties "
+                "guaranteeing a subsidiary's borrowings, so one advance can generate two claims"))
+    elif key == "exchange":
+        if d.repurchase_language == "dutch_auction_only":
+            out.append(Route("exchange", False, "repurchases are limited to pro rata tenders and "
+                                                "Dutch auctions open to all holders"))
+        else:
+            out.append(_past_blockers(d, "exchange", f"the repurchase exception reads: "
+                                                     f"{d.repurchase_quote[:120]}..."))
+    elif key == "vote":
+        if d.incremental_capacity <= 0:
+            out.append(Route("vote", False, "there is no incremental capacity to issue to the majority"))
+        else:
+            out.append(_past_blockers(
+                d, "vote",
+                f"${d.incremental_capacity:.0f}M of incremental debt can be issued to a friendly "
+                f"group and carries a vote at once, as in Incora (2022)"))
+    return out
+
+
+def best_route(d: DocTerms, key: str) -> Route | None:
+    """The open route a sponsor would take: no vote and no carve-out to argue over first."""
+    live = [r for r in routes(d, key) if r.open]
+    if not live:
+        return None
+    return min(live, key=lambda r: _RANK["waiver" if r.waiver else "carve" if r.carve else "clear"])
+
+
+def _why(d: DocTerms, key: str) -> tuple[Route | None, str]:
+    r = best_route(d, key)
+    if r is not None:
+        return r, "Available. " + r.reason[0].upper() + r.reason[1:] + ("" if r.reason.endswith(".") else ".")
+    shut = "; ".join(x.reason for x in routes(d, key))
+    return None, "Blocked. " + shut[0].upper() + shut[1:] + "."
+
+
+_RISK = {"low": 0, "medium": 1, "high": 2}
+
+
+def _through(r: Route | None, risk: str, note: str) -> tuple[str, str]:
+    """Raise the litigation read when the deal runs through a carve-out or a waiver."""
+    if r is None:
+        return risk, note
+    if r.carve is not None:
+        if _RISK[r.carve.contest] > _RISK[risk]:
+            risk = r.carve.contest
+        note += (f" It runs through a carve-out of the {r.blocker.spec.name}, so the fight is over "
+                 f"whether the transaction fits it: {r.carve.why}")
+    elif r.waiver:
+        note += (f" The {r.blocker.spec.name} is waived by the same majority that does the deal, "
+                 f"which is permitted when the blocker is not a sacred right.")
+    return risk, note
+
+
+def _swayable(d: DocTerms) -> bool:
+    return best_route(d, "vote") is not None
+
+
+def _vote_defence(d: DocTerms, base: str) -> str:
+    if not _swayable(d):
+        if _named(d, "incora") is not None:
+            return base + " The Incora blocker keeps debt issued to sway the vote from voting, so the position holds."
+        return base
+    return (base + f" But nothing stops the borrower issuing ${d.incremental_capacity:.0f}M of "
+            f"incremental debt to a friendly group to carry the vote (Incora, 2022), so a blocking "
+            f"position is weaker than its percentage suggests.")
 
 
 def _uptier(d: DocTerms) -> Structure:
-    blocked_by_sacred = d.subordination_sacred
-    has_capacity = d.incremental_capacity > 0
-    avail = (not blocked_by_sacred) and has_capacity
-    if blocked_by_sacred:
-        why = ("Blocked. Subordination of the liens or the obligations is a sacred right requiring the "
-               "consent of each affected lender, so a majority cannot approve priming debt.")
-    elif not has_capacity:
-        why = "Blocked. There is no incremental debt capacity that can be designated senior."
-    else:
-        why = (f"Available. Subordination needs only Required Lenders ({d.required_lenders:.1%}), and there is "
-               f"${d.incremental_capacity:.0f}M of incremental capacity that can rank ahead.")
+    r, why = _why(d, "uptier")
+    avail = r is not None
     if d.repurchase_language == "open_market":
         lit, note = "high", (
             "High. The repurchase exception says 'open market purchases'. The Fifth Circuit held in Serta "
@@ -63,75 +251,101 @@ def _uptier(d: DocTerms) -> Structure:
             "no sacred-rights violation where the subordination was indirect.")
     else:
         lit, note = "low", "Not applicable. Repurchases are limited to pro rata tenders and Dutch auctions."
+    lit, note = _through(r, lit, note)
     return Structure(
         "uptier", "Non-pro-rata uptier (priming exchange)", avail, why, True, d.required_lenders,
         "Exchange into first-out and second-out super-priority paper, usually near par.",
         "Left in the legacy tranche behind the new money, with covenants stripped.",
         lit, note,
-        "A cooperation agreement works here: an uptier needs a majority vote, so a blocking position stops it.")
+        _vote_defence(d, "A cooperation agreement works here: an uptier needs a majority vote, so a "
+                         "blocking position stops it."),
+        route=r.route if r else "", carve_out=r.carve.key if r and r.carve else "",
+        vote_can_be_swayed=_swayable(d))
 
 
 def _dropdown(d: DocTerms) -> Structure:
-    jcrew = any("J.Crew" in b for b in d.blockers)
-    avail = (not jcrew) and d.unrestricted_basket > 0 and d.trapdoor
-    if jcrew:
-        why = ("Blocked. A J.Crew blocker prevents any unrestricted subsidiary from holding material assets "
-               "or intellectual property.")
-    elif not d.trapdoor:
-        why = ("Largely blocked. There is no trapdoor: non-loan-party restricted subsidiaries cannot on-invest "
-               "into unrestricted subsidiaries, so the asset cannot be walked out in steps.")
-    elif d.unrestricted_basket <= 0:
-        why = "Blocked. There is no investment capacity into unrestricted subsidiaries."
-    else:
-        why = (f"Available. The trapdoor is open and ${d.unrestricted_basket:.0f}M of unrestricted subsidiary "
-               f"investment capacity exists. Assets can be moved out of the collateral pool in steps.")
-    return Structure(
-        "dropdown", "Drop-down to an unrestricted subsidiary", avail, why, False, 0.0,
-        "New money secured on the transferred asset, plus an exchange usually offered only to the group.",
-        "Keeps its claim on a company whose best asset has left the collateral pool.",
-        "medium",
+    r, why = _why(d, "dropdown")
+    avail = r is not None
+    waiver = bool(r and r.waiver)
+    lit, note = _through(r, "medium",
         ("Medium. J.Crew itself settled with no judicial rebuke. Courts test each step on its own words, and "
          "the Incora district court decision in 2025 rejected collapsing multi-step amendments into one "
-         "transaction. STG Logistics went the other way in New York."),
-        ("A cooperation agreement does not help. A drop-down usually needs no lender vote at all, which is why "
-         "it is the hardest structure to defend against."))
+         "transaction. STG Logistics went the other way in New York."))
+    defence = ("A blocking position works here, but only because the blocker has to be waived first."
+               if waiver else
+               "A cooperation agreement does not help. A drop-down usually needs no lender vote at all, which is why "
+               "it is the hardest structure to defend against.")
+    return Structure(
+        "dropdown", "Drop-down to an unrestricted subsidiary", avail, why, waiver,
+        d.required_lenders if waiver else 0.0,
+        "New money secured on the transferred asset, plus an exchange usually offered only to the group.",
+        "Keeps its claim on a company whose best asset has left the collateral pool.",
+        lit, note, defence,
+        route=r.route if r else "", carve_out=r.carve.key if r and r.carve else "",
+        vote_can_be_swayed=waiver and _swayable(d))
 
 
 def _double_dip(d: DocTerms) -> Structure:
-    avail = not d.intercompany_debt_capped
-    why = ("Blocked. Secured intercompany debt is prohibited or capped, which removes the second claim."
-           if d.intercompany_debt_capped else
-           "Available. There is no limit on secured intercompany notes or on the loan parties guaranteeing a "
-           "subsidiary's borrowings, so one advance can generate two claims.")
-    return Structure(
-        "double_dip", "Double dip or pari-plus", avail, why, False, 0.0,
-        "Two claims for one advance: a guarantee claim and a pledged intercompany note ranking pari passu.",
-        "Not primed, but materially diluted: the pool it shares now has the second claim in it.",
-        "low",
+    r, why = _why(d, "double_dip")
+    avail = r is not None
+    waiver = bool(r and r.waiver)
+    lit, note = _through(r, "low",
         ("Low. Guarantees are joint and several and are guarantees of payment. Hoonigan was the first "
          "bankruptcy test in 2024 and the structure held. Recovery is capped at 100% of the advance in "
-         "aggregate, but it can be collected from two places."),
-        ("Nothing contractual, once it is done. The protection is a cap on secured intercompany debt in the "
-         "original document."))
+         "aggregate, but it can be collected from two places."))
+    defence = ("A blocking position stops the waiver the deal needs first." if waiver else
+               "Nothing contractual, once it is done. The protection is a cap on secured intercompany debt, "
+               "or an At Home blocker, in the original document.")
+    return Structure(
+        "double_dip", "Double dip or pari-plus", avail, why, waiver,
+        d.required_lenders if waiver else 0.0,
+        "Two claims for one advance: a guarantee claim and a pledged intercompany note ranking pari passu.",
+        "Not primed, but materially diluted: the pool it shares now has the second claim in it.",
+        lit, note, defence,
+        route=r.route if r else "", carve_out=r.carve.key if r and r.carve else "",
+        vote_can_be_swayed=waiver and _swayable(d))
 
 
 def _nonprorata_exchange(d: DocTerms) -> Structure:
-    avail = d.repurchase_language != "dutch_auction_only"
-    why = ("Blocked. Repurchases are limited to pro rata tenders and Dutch auctions open to all holders."
-           if not avail else
-           f"Available. {d.repurchase_quote[:120]}...")
+    r, why = _why(d, "exchange")
+    avail = r is not None
+    lit, note = _through(r, "medium",
+        ("Medium. Exit consents to strip covenants from holdouts date to the 1980s and are generally "
+         "enforceable. The risk is in the pro rata sharing provision, not the consent mechanic."))
     return Structure(
         "exchange", "Non-pro-rata exchange or exit consent", avail, why, True, d.required_lenders,
         "Exchanged into new paper, usually at a discount to par but senior to what is left behind.",
         "Holds stripped paper after exit consents remove the covenants.",
-        "medium",
-        ("Medium. Exit consents to strip covenants from holdouts date to the 1980s and are generally "
-         "enforceable. The risk is in the pro rata sharing provision, not the consent mechanic."),
-        "A blocking position above the amendment threshold prevents it.")
+        lit, note,
+        _vote_defence(d, "A blocking position above the amendment threshold prevents it."),
+        route=r.route if r else "", carve_out=r.carve.key if r and r.carve else "",
+        vote_can_be_swayed=_swayable(d))
 
 
 def available_structures(d: DocTerms) -> list[Structure]:
     return [_uptier(d), _dropdown(d), _double_dip(d), _nonprorata_exchange(d)]
+
+
+# The clause an ending names as the one that let the transaction through, by resolution path.
+def permitting_clause(path: str, d: DocTerms) -> str:
+    key = {"uptier": "uptier", "dropdown": "dropdown", "nonprorata": "exchange",
+           "double_dip": "double_dip"}[path]
+    r = best_route(d, key)
+    base = {"uptier.subordination": "subordination that a majority could amend",
+            "uptier.waterfall": "a payment waterfall that a majority could rewrite",
+            "dropdown.unrestricted": "the trapdoor and the unrestricted basket",
+            "dropdown.nonguarantor": "uncapped investments in a non-guarantor subsidiary",
+            "dropdown.release": "a guarantor release on ceasing to be wholly owned",
+            "exchange": "a repurchase exception wider than a pro rata offer",
+            "double_dip": "intercompany debt with no cap"}
+    if r is None:
+        return base[{"uptier": "uptier.subordination", "dropdown": "dropdown.unrestricted"}.get(key, key)]
+    out = base[r.route]
+    if r.carve is not None:
+        out += f", let through a carve-out in the {r.blocker.spec.name} ({r.carve.text})"
+    elif r.waiver:
+        out += f", once the majority had waived the {r.blocker.spec.name}, which was not a sacred right"
+    return out
 
 
 def vulnerability_score(d: DocTerms) -> tuple[int, str]:
@@ -158,6 +372,10 @@ def vulnerability_score(d: DocTerms) -> tuple[int, str]:
     elif d.incremental_capacity > 0:
         s += 3
     s -= 6 * len(d.blockers)
+    # A named blocker with a hole in it, or one the majority can waive, protects less than
+    # one that holds: it gives back most of what its line took off.
+    s += 4 * sum(1 for b in d.lme_blockers if not b.sacred or any(
+        b.spec.carve_outs[c].lets_through for c in b.carve_outs))
     if d.maintenance_covenant:
         s -= 8
     s = max(0, min(100, s))

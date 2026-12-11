@@ -30,6 +30,7 @@ from credit.lme import available_structures
 from credit.recovery import Claim, waterfall
 from situations import endings, prose
 from situations.reporting import segments
+from situations.blockers import KINDS, Blocker
 from situations.model import (Comp, DocTerms, Equity, Hidden, NewsItem, Situation, Tranche,
                               YearInput, build_year)
 
@@ -149,6 +150,7 @@ PROSE_STREAM = 0x9E05
 STACK_STREAM = 0x57AC
 ENDING_STREAM = 0xE7D5     # a name's consequences: DIP, group share, the gap
 PATH_STREAM = 0x9A7E      # which permitted resolution a name takes
+BLOCKER_STREAM = 0xB10C     # which named LME blockers a document carries, and their carve-outs
 CREDIT_BID_STREAM = 0xCB1D  # whether the document lets the agent credit bid; drawn apart so no other term moves
 SOFR = 0.0435
 
@@ -249,8 +251,6 @@ def _docs(rng, weakness: float, sector: Sector) -> DocTerms:
     blockers = []
     if sacred:
         blockers.append("Lien and payment subordination are sacred rights requiring each affected lender")
-    if not trapdoor:
-        blockers.append("J.Crew blocker: no transfer of material intellectual property to an unrestricted subsidiary")
     if capped:
         blockers.append("Secured intercompany debt prohibited, which blocks double-dip structures")
     if req > 0.6:
@@ -298,6 +298,80 @@ def _docs(rng, weakness: float, sector: Sector) -> DocTerms:
         guarantor_release="ceases_to_be_wholly_owned" if rng.random() < 0.3 + 0.5 * w
         else "ceases_to_be_subsidiary",
         intercompany_debt_capped=capped, blockers=blockers, forum=forum, notes=notes)
+
+
+# --------------------------------------------------------------------------- named blockers
+# Which of the named blockers in the Banking Law Journal guide (March 2026, pp. 122-127) a
+# generated document carries, and which of each one's "common points of negotiation" were
+# conceded. The guide gives no frequencies, so the shares below are this universe's
+# assumptions, set so a weak document (high `doc_weakness`) carries fewer blockers and more
+# holes in them, as a sponsor precedent would. Two follow the source: an omni-blocker appears
+# only in a post-LME document (p. 127: "relatively rare", found in post-LME documents or for
+# borrowers in severe distress), and a J.Crew blocker is often extended by a Pluralsight
+# blocker (p. 124). Drawn on a stream of its own, so the document's other terms, the
+# statements and the prices do not move; the path can, because the document decides it.
+from situations.blockers import SACRED_BY_NATURE as PLAIN_SACRED   # noqa: E402
+
+
+def _blocker_terms(d: DocTerms, seed: int, index: int, arch: Archetype) -> DocTerms:
+    b = np.random.default_rng(np.random.SeedSequence([int(seed), int(index), BLOCKER_STREAM]))
+    w = arch.doc_weakness
+    out: list[Blocker] = []
+
+    def add(kind: str, p: float, p_carve: float) -> None:
+        present = b.random() < p
+        carve = b.random() < p_carve
+        keys = list(KINDS[kind].carve_outs)
+        pick = keys[int(b.integers(len(keys)))]
+        sacred = kind in PLAIN_SACRED or b.random() < 0.9 - 0.3 * w
+        if present:
+            out.append(Blocker(kind, (pick,) if carve else (), sacred))
+
+    wholly = d.guarantor_release == "ceases_to_be_wholly_owned"
+    # A blocker on a route the document has already closed costs the sponsor nothing to
+    # concede; a hole matters where the route is otherwise open, so that is where it is drawn
+    # most often.
+    add("jcrew", 1.0 if not d.trapdoor else 0.6, 0.15 if not d.trapdoor else 0.55)
+    has_jcrew = any(x.kind == "jcrew" for x in out)
+    add("pluralsight", (0.15 + 0.35 * (1 - w)) if has_jcrew else 0.0, 0.5 if d.trapdoor else 0.15)
+    add("envision", 0.35 if d.trapdoor else 0.0, 0.5)
+    add("chewy", (0.75 - 0.3 * w) if wholly else 0.0, 0.5 if d.unrestricted_basket > 0 else 0.15)
+    add("serta_uptier", 0.55 if d.subordination_sacred else 0.0, 0.35)
+    has_serta = any(x.kind == "serta_uptier" for x in out)
+    add("nydj", 0.0 if has_serta else (0.6 if d.subordination_sacred else 0.15), 0.3)
+    add("serta_exchange", 0.4 if d.repurchase_language == "dutch_auction_only"
+        else 0.1 + 0.25 * (1 - w), 0.0 if d.repurchase_language == "dutch_auction_only" else 0.5)
+    add("incora", 0.15 + 0.3 * (1 - w), 0.3)
+    add("at_home", 0.25 if d.intercompany_debt_capped else 0.15 + 0.2 * (1 - w),
+        0.3 if d.intercompany_debt_capped else 0.5)
+    add("omni", 0.5 if arch.key == "post_lme" else 0.0, 0.6)
+
+    plain = [x for x in d.blockers if x != "None of substance"]
+    if any(x.kind == "serta_uptier" for x in out):
+        # The Serta blocker's line states the sacred right, and its carve-outs qualify it.
+        plain = [x for x in plain if not x.startswith("Lien and payment subordination")]
+    docs = replace(d, lme_blockers=out, blockers=plain or ([] if out else ["None of substance"]))
+    return replace(docs, notes=[_strength_note(docs)] + list(d.notes[1:]))
+
+
+def _strength_note(d: DocTerms) -> str:
+    """The first READ note, said from what the engine finds available, never from the flags
+    alone: a sacred subordination right with an unprotected waterfall is not a strong document."""
+    live = [x for x in available_structures(d) if x.available]
+    holes = [x for x in live if x.carve_out]
+    if not live:
+        return ("This is a strong document. Every route to a liability management exercise is closed: "
+                "read the blockers to see which clause closes each. There is no realistic LME here.")
+    if len(live) >= 3:
+        out = ("This is a wide-open document. Most liability management structures are available; the "
+               "question is which one the sponsor picks, not whether it can.")
+    else:
+        out = ("A mixed document. Read the repurchase exception, the amendment threshold and the "
+               "blockers together: they decide whether a majority can transact around you.")
+    if holes:
+        out += (" Note the carve-outs: a named blocker is in the document, but a negotiated exception "
+                "lets a transaction through it.")
+    return out
 
 
 # A structural resolution is only available if the document permits it. Rather than
@@ -634,7 +708,8 @@ def generate(seed: int, index: int, cid: str | None = None) -> Situation:
     true_ev = round(mid_cycle * mult, 0)
     market_ev = round(true_ev * float(rng.uniform(0.70, 1.30)), 0)
 
-    docs = _credit_bid_term(_docs(rng, arch.doc_weakness, sector), seed, index)
+    docs = _credit_bid_term(_blocker_terms(_docs(rng, arch.doc_weakness, sector), seed, index,
+                                           arch), seed, index)
 
     # ---- prices today, from the market's enterprise value
     def claims_for(debt_mix, abl, trade) -> list[Claim]:
