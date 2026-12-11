@@ -478,6 +478,31 @@
   #menu .foot{position:absolute;left:0;right:0;bottom:5%;text-align:center;
          font:clamp(10px,.95vw,12px)/1 ui-monospace,Menlo,monospace;color:#4e515c;letter-spacing:.16em}
   #menu .foot b{color:#ff9e2c;font-weight:600}
+  /* The start screen's energy: a moving market behind it (#menu canvas, MENU.paint), the
+     title's letters dropping in, a light sweeping over it, the buttons rising, the choice
+     pulsing. Amber only, so green and red keep their meaning. Still for reduced motion. */
+  #menu canvas.bg{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:auto}
+  #menu .fg{position:absolute;inset:0}
+  #menu .mark{position:relative;overflow:hidden;padding:.12em 0;text-shadow:0 0 .5em rgba(255,158,44,.28);
+         animation:mglow 3.2s ease-in-out infinite}
+  #menu .mark span{display:inline-block}
+  #menu .mark::after{content:'';position:absolute;top:0;bottom:0;left:-30%;width:16%;pointer-events:none;
+         background:linear-gradient(90deg,rgba(255,236,200,0),rgba(255,236,200,.5),rgba(255,236,200,0));
+         transform:skewX(-20deg);mix-blend-mode:screen;animation:msweep 4.2s ease-in-out 1.4s infinite}
+  #menu.enter .mark span{animation:mdrop .62s cubic-bezier(.2,1.5,.4,1) both;animation-delay:calc(var(--i) * 60ms)}
+  #menu.enter .sub{animation:mup .6s ease-out .75s both}
+  #menu.enter .rule{animation:mgrow .8s ease-out .95s both}
+  #menu.enter .btns button{animation:mup .5s ease-out both;animation-delay:calc(1.15s + var(--i) * .12s)}
+  #menu.enter .foot{animation:mup .6s ease-out 1.6s both}
+  #menu button.sel{box-shadow:0 0 0 1px #ff9e2c,0 0 1.4em rgba(255,158,44,.22);animation:mpulse 1.7s ease-in-out infinite}
+  #menu button.sel::before{content:'\25B8\00a0\00a0';color:#ff9e2c}
+  @keyframes mdrop{from{opacity:0;transform:translateY(-.7em) scale(1.3);filter:blur(5px)}to{opacity:1;transform:none;filter:none}}
+  @keyframes mup{from{opacity:0;transform:translateY(.8em)}to{opacity:1;transform:none}}
+  @keyframes mgrow{from{width:0;opacity:0}to{width:60%;opacity:1}}
+  @keyframes msweep{0%{left:-30%}55%,100%{left:120%}}
+  @keyframes mglow{0%,100%{text-shadow:0 0 .4em rgba(255,158,44,.22)}50%{text-shadow:0 0 .9em rgba(255,158,44,.45)}}
+  @keyframes mpulse{0%,100%{box-shadow:0 0 0 1px #ff9e2c,0 0 .8em rgba(255,158,44,.15)}50%{box-shadow:0 0 0 1px #ff9e2c,0 0 1.8em rgba(255,158,44,.35)}}
+  @media (prefers-reduced-motion: reduce){ #menu *, #menu *::after{animation:none !important} }
   #exitbtn{position:fixed;top:10px;left:10px;z-index:40;font:600 11px/1 ui-monospace,Menlo,monospace;
          letter-spacing:.18em;color:#c9cedb;background:rgba(7,10,20,.78);border:1px solid #262c3d;
          border-radius:4px;padding:.55em .9em;cursor:pointer}
@@ -4297,8 +4322,54 @@ const MENU = {
   open(){
     this.el = this.el || document.getElementById('menu');
     this.on = true; this.ask = false; this.sel = 0;
+    // the moving market behind the card, and the card itself in a layer of its own,
+    // so redrawing the buttons does not restart the background or the entrance
+    this.el.innerHTML = '<canvas class="bg"></canvas><div class="fg"></div>';
+    this.cv = this.el.querySelector('canvas'); this.fg = this.el.querySelector('.fg');
+    this.t0 = performance.now(); this.entered = false;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const loop = () => { if(!this.on) return; this.paint(); if(!still) this.raf = requestAnimationFrame(loop); };
+    loop();
     this.draw();
     return new Promise(res => { this.done = res; });
+  },
+  /* The market behind the start screen: a faint grid, three price lines racing past,
+     the tape scrolling in rows, and a scan crossing now and then. Amber and grey only;
+     the lines are shapes, not prices. The tape is the state's public news. */
+  paint(){
+    const cv = this.cv, dpr = devicePixelRatio || 1, w = innerWidth, h = innerHeight;
+    if(cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)){
+      cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const g = cv.getContext('2d'), T = (performance.now() - this.t0) / 1000;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = '#05070b'; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(120,130,160,.07)';                                     // the grid
+    for(let x = (-(T * 12) % 32 + 32) % 32; x < w; x += 32) for(let y = 16; y < h; y += 32) g.fillRect(x, y, 1.2, 1.2);
+    const lines = [[0.62, 0.11, 70, 0.30, 1.8], [0.70, 0.08, 46, 0.18, 1.3], [0.54, 0.06, 105, 0.11, 1]];
+    lines.forEach(([base, amp, speed, alpha, lw], k) => {                      // the price lines
+      const off = T * speed + k * 900, A = amp * h;
+      g.beginPath();
+      for(let x = -8; x <= w + 8; x += 6){
+        const u = (x + off) / 140;
+        const y = base * h + A * (Math.sin(u) * 0.55 + Math.sin(u * 2.3 + k) * 0.3 + Math.sin(u * 5.1 + k * 2) * 0.15);
+        x < 0 ? g.moveTo(x, y) : g.lineTo(x, y);
+      }
+      g.strokeStyle = `rgba(255,158,44,${alpha})`; g.lineWidth = lw; g.lineJoin = 'round'; g.stroke();
+    });
+    const tape = ((S && S.ticker && S.ticker.length) ? S.ticker : ['SCREEN', 'WORK THE NAME', 'WRITE IT UP', 'COMMIT']).join('     \u00b7     ') + '     \u00b7     ';
+    g.font = '12px ui-monospace, Menlo, monospace'; g.textBaseline = 'middle';
+    const tw = g.measureText(tape).width || 1;
+    [[0.07, 38, 'rgba(255,158,44,.30)'], [0.82, -26, 'rgba(160,168,190,.20)'], [0.865, 52, 'rgba(160,168,190,.13)']].forEach(([fy, sp, col]) => {
+      let x = -((T * sp) % tw); if(x > 0) x -= tw;
+      g.fillStyle = col; for(; x < w; x += tw) g.fillText(tape, x, fy * h);
+    });
+    const sweep = (T % 6.5) / 6.5, sx = sweep * (w + 300) - 150;                // the scan
+    const grd = g.createLinearGradient(sx - 120, 0, sx + 120, 0);
+    grd.addColorStop(0, 'rgba(255,158,44,0)'); grd.addColorStop(0.5, 'rgba(255,158,44,.06)'); grd.addColorStop(1, 'rgba(255,158,44,0)');
+    g.fillStyle = grd; g.fillRect(sx - 120, 0, 240, h);
+    const v = g.createRadialGradient(w / 2, h * 0.44, h * 0.2, w / 2, h * 0.44, Math.max(w, h) * 0.75);
+    v.addColorStop(0, 'rgba(5,7,11,.55)'); v.addColorStop(0.45, 'rgba(5,7,11,0)'); v.addColorStop(1, 'rgba(5,7,11,.7)');
+    g.fillStyle = v; g.fillRect(0, 0, w, h);
   },
   items(){
     if(this.ask) return [['START AGAIN', 'confirm'], ['CANCEL', 'cancel']];
@@ -4308,12 +4379,14 @@ const MENU = {
     const it = this.items();
     const ask = this.ask ? `<p class="ask">Start a new game? This campaign is set aside, not
         lost: the last three are kept and anything older is deleted.</p>` : '';
-    this.el.innerHTML = `<div class="card"><div class="mark">DISTRESSED</div>
+    const mark = [...'DISTRESSED'].map((c, i) => `<span style="--i:${i}">${c}</span>`).join('');
+    this.fg.innerHTML = `<div class="card"><div class="mark">${mark}</div>
         <div class="sub">CREDIT &nbsp;·&nbsp; SPECIAL SITUATIONS</div><div class="rule"></div>
         ${ask}<div class="btns">${it.map(([l, a], i) =>
-          `<button data-a="${a}" class="${i === this.sel ? 'sel' : ''}">${l}</button>`).join('')}</div></div>
+          `<button data-a="${a}" style="--i:${i}" class="${i === this.sel ? 'sel' : ''}">${l}</button>`).join('')}</div></div>
         <div class="foot"><b>&uarr; &darr;</b> CHOOSE &nbsp;·&nbsp; <b>ENTER</b> GO</div>`;
-    this.el.className = 'on';
+    this.el.className = this.entered ? 'on' : 'on enter';       // the entrance plays once per opening
+    if(!this.entered) setTimeout(() => { this.entered = true; }, 50);
     this.el.querySelectorAll('button').forEach(b => b.onclick = (e) => {
       e.stopPropagation(); this.act(b.dataset.a); });
   },
@@ -4322,7 +4395,7 @@ const MENU = {
     if(a === 'new'){ this.ask = true; this.sel = 1; return this.draw(); }
     if(a === 'cancel'){ this.ask = false; this.sel = 0; return this.draw(); }
     if(a === 'confirm'){
-      this.el.innerHTML = '<div class="card"><div class="sub">SETTING THIS CAMPAIGN ASIDE</div></div>';
+      this.fg.innerHTML = '<div class="card"><div class="sub">SETTING THIS CAMPAIGN ASIDE</div></div>';
       try {
         const r = await (await jfetch('/api/newgame', {method:'POST',
             headers:{'Content-Type':'application/json'}, body:'{}'})).json();
@@ -4339,14 +4412,14 @@ const MENU = {
     this.close(a);
   },
   close(a){
-    this.on = false; this.el.className = ''; this.el.innerHTML = '';
+    this.on = false; cancelAnimationFrame(this.raf); this.el.className = ''; this.el.innerHTML = '';
     const d = this.done; this.done = null; if(d) d(a);
   },
   key(e){
     e.preventDefault(); e.stopImmediatePropagation();
     const n = this.items().length, k = e.key.toLowerCase();
-    if(k === 'arrowdown' || k === 's' || k === 'tab'){ this.sel = (this.sel + 1) % n; this.draw(); }
-    else if(k === 'arrowup' || k === 'w'){ this.sel = (this.sel + n - 1) % n; this.draw(); }
+    if(k === 'arrowdown' || k === 's' || k === 'tab'){ this.sel = (this.sel + 1) % n; this.draw(); SND.init(); SND.tick(); }
+    else if(k === 'arrowup' || k === 'w'){ this.sel = (this.sel + n - 1) % n; this.draw(); SND.init(); SND.tick(); }
     else if(k === 'enter' || k === ' ') this.act(this.items()[this.sel][1]);
     else if(k === 'escape' && this.ask){ this.act('cancel'); }
   },
