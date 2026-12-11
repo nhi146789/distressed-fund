@@ -178,6 +178,11 @@ class DocTerms:
     blockers: list[str]                   # named protections present
     forum: str                            # "Fifth Circuit" | "New York" | "Delaware"
     notes: list[str] = field(default_factory=list)
+    # Can the Required Lenders direct the agent to credit bid the Obligations in a sale under
+    # Section 363? Without it a credit bid needs every lender, and a loan-to-own sale is off the
+    # table. Bankruptcy Code §363(k) gives a secured creditor the right to bid its claim at face
+    # (Gatto ch. 16, p. 455; Moyer p. 343); the document decides who may exercise it.
+    credit_bid_authority: bool = True
 
 
 # --------------------------------------------------------------------------- context
@@ -244,7 +249,7 @@ class Comp:
 @dataclass
 class Hidden:
     """The answer key."""
-    path: str                   # "uptier" | "dropdown" | "prepack" | "freefall" | "double_dip" | "recovers"
+    path: str                   # "uptier" | "dropdown" | "prepack" | "freefall" | "double_dip" | "recovers" | "nonprorata" | "credit_bid"
     path_label: str
     narrative: str              # what happens, told as a story
     weeks_to_resolution: int

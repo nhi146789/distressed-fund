@@ -124,7 +124,8 @@ ARCHETYPES = [
               {"recovers": 0.80, "nonprorata": 0.15, "prepack": 0.05}, 4,
               "trailing earnings at the bottom of a cycle that has turned four times before"),
     Archetype("secular_decline", "Deteriorating", (-0.06, -0.08, -0.07), -0.022, 0.55, (4.4, 6.0),
-              {"dropdown": 0.40, "nonprorata": 0.30, "prepack": 0.20, "freefall": 0.10}, 3,
+              {"dropdown": 0.40, "nonprorata": 0.30, "prepack": 0.20, "freefall": 0.10,
+               "credit_bid": 0.20}, 3,
               "a business losing a little ground every year, where the question is only how much time the balance sheet buys"),
     Archetype("levered_misfire", "Early stress", (0.01, -0.02, 0.0), -0.018, 0.70, (5.8, 7.4),
               {"uptier": 0.40, "dropdown": 0.40, "nonprorata": 0.15, "prepack": 0.05}, 3,
@@ -136,10 +137,10 @@ ARCHETYPES = [
               {"recovers": 0.30, "uptier": 0.35, "nonprorata": 0.35, "prepack": 0.30}, 2,
               "a maintenance covenant about to be tripped, which is the rare case where lenders have leverage early"),
     Archetype("post_lme", "Post-LME", (-0.04, -0.05, -0.04), -0.015, 0.85, (5.4, 7.4),
-              {"double_dip": 0.50, "prepack": 0.30, "freefall": 0.20}, 5,
+              {"double_dip": 0.50, "prepack": 0.30, "freefall": 0.20, "credit_bid": 0.30}, 5,
               "a company that already did its liability management exercise and bought itself seventeen months"),
     Archetype("in_court", "In Chapter 11", (-0.09, -0.11, 0.02), -0.028, 0.50, (5.8, 8.4),
-              {"freefall": 0.55, "prepack": 0.45}, 5,
+              {"freefall": 0.55, "prepack": 0.45, "credit_bid": 0.45}, 5,
               "a filed case where the fight is about valuation and nothing else"),
 ]
 
@@ -147,7 +148,8 @@ ARCHETYPES = [
 PROSE_STREAM = 0x9E05
 STACK_STREAM = 0x57AC
 ENDING_STREAM = 0xE7D5     # a name's consequences: DIP, group share, the gap
-PATH_STREAM = 0x9A7E      # which permitted resolution a name takes     # the capital structure's own stream: shape, coupons, prices, notes
+PATH_STREAM = 0x9A7E      # which permitted resolution a name takes
+CREDIT_BID_STREAM = 0xCB1D  # whether the document lets the agent credit bid; drawn apart so no other term moves
 SOFR = 0.0435
 
 PATH_LABEL = {
@@ -158,20 +160,27 @@ PATH_LABEL = {
     "dropdown": "Drop-down transfer to an unrestricted subsidiary",
     "nonprorata": "Non-pro-rata exchange at a discount",
     "double_dip": "Double-dip financing, then Chapter 11",
+    "credit_bid": "Section 363 sale to the secured lenders by credit bid",
 }
 
 # Enterprise value at resolution, as a multiple of the value today. Consensual outcomes
 # preserve value; contested ones burn it. Figures sit inside the ranges in CLAUDE.md §7.
+# A Section 363 sale sits between a prepack and a contested case: quicker and cheaper than a
+# fight, but a sale run fast and without a plan vote, which junior creditors argue leaves value
+# on the table (Gatto ch. 16, pp. 454-455, the "sub rosa plan" and "melting ice cube" arguments).
 PATH_EV = {"recovers": 1.26, "prepack": 1.00, "freefall": 0.86, "uptier": 0.95,
-           "dropdown": 0.93, "nonprorata": 0.97, "double_dip": 0.89}
+           "dropdown": 0.93, "nonprorata": 0.97, "double_dip": 0.89, "credit_bid": 0.92}
 PATH_ADMIN = {"recovers": 0.0, "prepack": 0.025, "freefall": 0.070, "uptier": 0.015,
-              "dropdown": 0.020, "nonprorata": 0.015, "double_dip": 0.055}
+              "dropdown": 0.020, "nonprorata": 0.015, "double_dip": 0.055, "credit_bid": 0.040}
 # Halved against the real-world durations in CLAUDE.md §7, deliberately: a case you
 # cannot reach the end of teaches nothing, and the lesson is in the outcome. The real
 # figures stay on the EDU screen, where they are the thing being taught rather than a
 # timer the player is waiting out.
 PATH_WEEKS = {"recovers": 17, "prepack": 6, "freefall": 24, "uptier": 8,
-              "dropdown": 10, "nonprorata": 7, "double_dip": 31}
+              "dropdown": 10, "nonprorata": 7, "double_dip": 31,
+              # Red Lobster filed on 19 May 2024 and emerged, sold to its DIP lender by credit
+              # bid, on 16 September: about seventeen weeks (red-lobster.txt pp. 16-18), halved.
+              "credit_bid": 9}
 
 
 # --------------------------------------------------------------------------- naming
@@ -299,10 +308,42 @@ PATH_STRUCTURE = {"uptier": "uptier", "dropdown": "dropdown",
 
 
 def _permits(path: str, d: DocTerms) -> bool:
+    if path == "credit_bid":
+        # Section 363(k) gives the right to a secured creditor; whether the Required Lenders can
+        # direct the agent to exercise it for the whole class is the document's to say.
+        return d.credit_bid_authority
     key = PATH_STRUCTURE.get(path)
     if key is None:
         return True
     return next((s.available for s in available_structures(d) if s.key == key), False)
+
+
+# Most agency sections written since the 2010s let the Required Lenders direct the agent to
+# credit bid; some older or bespoke documents do not. The share is this universe's assumption:
+# no source in reference/ gives a frequency. Drawn on a stream of its own so that adding the
+# term moved no other document term, statement or price.
+CREDIT_BID_SHARE = 0.8
+
+
+def _credit_bid_term(d: DocTerms, seed: int, index: int) -> DocTerms:
+    crng = np.random.default_rng(np.random.SeedSequence([int(seed), int(index), CREDIT_BID_STREAM]))
+    authority = bool(crng.random() < CREDIT_BID_SHARE)
+    note = ("The agency section lets the Required Lenders direct the Administrative Agent to credit "
+            "bid all or part of the Obligations in any sale of the Collateral, including under "
+            "Section 363 of the Bankruptcy Code. In a sale, the secured lenders can bid their claim "
+            "at face instead of cash." if authority else
+            "There is no credit bid provision in the agency section: the agent may credit bid the "
+            "Obligations only with the consent of each Lender. In a sale, the secured class cannot "
+            "bid its claim for the business unless every holder agrees.")
+    return replace(d, credit_bid_authority=authority, notes=list(d.notes) + [note])
+
+
+def credit_bid_fits(tranches, final: dict) -> bool:
+    """A loan-to-own sale needs a bidder: the class where value breaks must hold a lien and be
+    partly paid. Section 363(k) lets only a secured claim be bid (Gatto ch. 16, p. 455); a class
+    paid in full has no reason to take the keys, and one paid nothing has nothing to bid with."""
+    first = next((t for t in tranches if final[t.id] < 99), None)
+    return first is not None and first.secured and 2 < final[first.id] < 99
 
 
 # --------------------------------------------------------------------------- the stack
@@ -593,7 +634,7 @@ def generate(seed: int, index: int, cid: str | None = None) -> Situation:
     true_ev = round(mid_cycle * mult, 0)
     market_ev = round(true_ev * float(rng.uniform(0.70, 1.30)), 0)
 
-    docs = _docs(rng, arch.doc_weakness, sector)
+    docs = _credit_bid_term(_docs(rng, arch.doc_weakness, sector), seed, index)
 
     # ---- prices today, from the market's enterprise value
     def claims_for(debt_mix, abl, trade) -> list[Claim]:
@@ -722,6 +763,15 @@ def generate(seed: int, index: int, cid: str | None = None) -> Situation:
     dip = endings.dip_for(path, res_ev, erng)
     if dip:
         res_ev, admin, wf_end = resolve(path, dip)
+    # A 363 sale to the secured lenders is only a loan-to-own sale if the class where value
+    # breaks is secured and has a claim worth bidding. Where it is not, a plan fixes it instead.
+    if path == "credit_bid" and not credit_bid_fits(
+            tranches, {t.id: _price_from(wf_end, t.name) for t in tranches}):
+        path = "prepack"
+        res_ev, admin, wf_end = resolve(path)
+        dip = endings.dip_for(path, res_ev, erng)
+        if dip:
+            res_ev, admin, wf_end = resolve(path, dip)
     final = {t.id: round(min(100.0, _price_from(wf_end, t.name)), 1) for t in tranches}
     if path == "recovers":
         # No restructuring: the paper is refinanced rather than distributed, so it returns
@@ -1082,6 +1132,25 @@ def _plan_flows(path, tranches, final, wf_end, group=None) -> list[tuple[str, st
                 flows.append((t.name, "Unaffected, paid at par", round(got, 1)))
             else:
                 flows.append((t.name, "Left in place, behind the new debt", round(got, 1)))
+        return flows
+    if path == "credit_bid":
+        # A Section 363 sale, not a plan: the business is sold free and clear, the price goes
+        # into the estate and is paid out by priority (Gatto ch. 16, p. 454). The bidding class
+        # pays with its own claim, counted at face (§363(k)), so what it "receives" is the
+        # company; everything ahead of it is paid in cash from the sale, and everything behind
+        # it gets only what the price leaves after its bid.
+        bidder = next(t for t in tranches if final[t.id] < 99)
+        flows = []
+        for t in tranches:
+            got = round(t.amount * final.get(t.id, 0.0) / 100, 1)
+            if t.id == bidder.id:
+                flows.append((t.name, "The business, bought by credit bid", got))
+            elif final[t.id] > 99:
+                flows.append((t.name, "Repaid in cash from the sale proceeds", got))
+            elif got > 0.5:
+                flows.append((t.name, "Cash left over from the sale", got))
+            else:
+                flows.append((t.name, "Cancelled, no distribution", round(t.amount, 1)))
         return flows
     flows = []
     for t in tranches:

@@ -32,7 +32,12 @@ GROUP_GAP = (11.0, 15.0)
 GROUP_SHARE = (0.52, 0.72)
 # New money ranking ahead of every prepetition claim, as a share of enterprise value at
 # resolution. Contested and post-LME cases need a real DIP; a prepack usually a small one.
-DIP_SHARE = {"freefall": (0.08, 0.16), "double_dip": (0.08, 0.14), "prepack": (0.03, 0.07)}
+DIP_SHARE = {"freefall": (0.08, 0.16), "double_dip": (0.08, 0.14), "prepack": (0.03, 0.07),
+             # A sale case needs liquidity until the auction closes, and the lender that means
+             # to buy usually provides it: Fortress's DIP at Red Lobster was then credit bid
+             # whole (red-lobster.txt pp. 15-16), Apollo's at Bird assumed as the exit loan
+             # (pari-passu-bird-global.txt p. 9).
+             "credit_bid": (0.06, 0.12)}
 # Which paths divide one class into those who took part and those who did not.
 DIVIDING = ("uptier", "dropdown", "nonprorata", "double_dip")
 
@@ -107,7 +112,7 @@ def _pick(prng, options):
 
 
 def _transaction(path, name, short, docs, weeks, res_ev, dip, group, tranches, prng,
-                 headline="", fulcrum="", cyclical=False) -> str:
+                 headline="", fulcrum="", cyclical=False, final=None) -> str:
     t0 = tranches[0]
     gt = next((t for t in tranches if group and t.id == group.tranche_id), None)
     forum = docs.forum
@@ -252,6 +257,45 @@ def _transaction(path, name, short, docs, weeks, res_ev, dip, group, tranches, p
             f"uncapped intercompany loan; when the company filed in {forum}, behind a ${dip:,.0f}M "
             f"DIP, they were paid on both and everyone else on one.",
         ])
+    elif path == "credit_bid":
+        bt = next(t for t in tranches if final[t.id] < 99)
+        bid = bt.amount * final[bt.id] / 100
+        ahead = [t.name for t in tranches if final[t.id] >= 99]
+        behind = [t for t in tranches if t.rank > bt.rank or (t.rank == bt.rank and t.id != bt.id)]
+        left = sum(t.amount * final[t.id] / 100 for t in behind)
+        leftover = (" No class stood behind it." if not behind else
+                    " Every class behind it was left with whatever the price left over, which was "
+                    "nothing." if left < 0.5 else
+                    f" Every class behind it shared what the price left over, ${left:,.0f}M between "
+                    f"them on ${sum(t.amount for t in behind):,.0f}M of claims.")
+        paid = (f" The {', the '.join(ahead)} ahead of it had to be paid in cash out of the price, "
+                f"and was." if ahead else "")
+        dip_line = (f" The same lenders had provided the ${dip:,.0f}M DIP that kept {short} open "
+                    f"until the auction, and it was rolled into their bid."
+                    if dip else "")
+        body = _pick(prng, [
+            f"It filed in {forum} with one purpose: to sell the business under Section 363. The "
+            f"holders of the {bt.name} signed up as stalking horse, bidding their ${bt.amount:,.0f}M "
+            f"claim at face rather than cash, which the document let the Required Lenders direct "
+            f"the agent to do. No outside buyer came near the bid, and the court approved a sale "
+            f"free and clear of every lien and claim at ${res_ev:,.0f}M of enterprise value.{paid}"
+            f"{dip_line} The {bt.name} used ${bid:,.0f}M of its claim to pay and took the company."
+            f"{leftover}",
+            f"This was a loan-to-own. The holders of the {bt.name} let the company run down its "
+            f"liquidity, then took it into {forum} on a sale timetable with themselves as the "
+            f"stalking horse.{dip_line} Their bid was their claim: ${bid:,.0f}M of the "
+            f"${bt.amount:,.0f}M they were owed, counted at face, so their own capital at risk was "
+            f"whatever they had paid for the paper. The auction drew no competing bid above "
+            f"${res_ev:,.0f}M, the sale closed free and clear,{paid and ' the classes ahead of them were paid in cash,'} "
+            f"and the juniors argued, as juniors always do, that a quick sale had been a cheap one.",
+            f"{short} went into {forum} and was sold rather than reorganised. Under Section 363 the "
+            f"business could be bought free and clear of its liabilities, and under Section 363(k) "
+            f"the {bt.name} could pay with its own claim instead of cash.{dip_line} The auction "
+            f"opened with that credit bid and closed with it: ${bid:,.0f}M of claim for the "
+            f"business, at ${res_ev:,.0f}M of enterprise value.{paid} The lenders became the "
+            f"owners, and the unsecured creditors were left to argue that the sale had been a plan "
+            f"in all but name.",
+        ])
     else:
         raise KeyError(path)
     return f"{opening} {body}".strip()
@@ -294,6 +338,12 @@ def _flow(form: str, a: float) -> str:
     if form.startswith("Left in place"):
         return (f"left in place behind the new debt, worth ${a:,.0f}M" if a > 0.5 else
                 "left in place behind the new debt, and worth nothing")
+    if form.startswith("The business"):
+        return f"the business, paid for with ${a:,.0f}M of its claim bid at face"
+    if form.startswith("Repaid in cash"):
+        return f"${a:,.0f}M repaid in cash from the sale"
+    if form.startswith("Cash left"):
+        return f"${a:,.0f}M of cash left over from the sale"
     if form.startswith("New priority"):
         return f"${a:,.0f}M of new priority debt for the group"
     if form.startswith("Old paper"):
@@ -333,7 +383,7 @@ def narrative(*, name, path, docs, weeks, res_ev, true_ev, market_ev, admin, dip
     short = name.split()[0]
     return "\n\n".join([
         _transaction(path, name, short, docs, weeks, res_ev, dip, group, tranches, prng,
-                     headline=headline, fulcrum=fulcrum_name, cyclical=cyclical),
+                     headline=headline, fulcrum=fulcrum_name, cyclical=cyclical, final=final),
         _value(res_ev, true_ev, market_ev, admin, dip, fulcrum_name, break_turns, honest,
                reported, adjusted, path=path, debt=debt, cash=cash, equity_value=equity_value),
         _classes(path, tranches, final, flows, group),
@@ -396,6 +446,14 @@ _PATH_LESSON = {
         "Organise early. The holders who were in the group were paid for being there; the rest were "
         "paid for the paper alone.",
     ],
+    "credit_bid": [
+        "A secured claim is a currency in a sale. Bid at face, it buys the business for whoever "
+        "holds it, whatever they paid for the paper.",
+        "Loan-to-own is a trade in the fulcrum security. The class that can credit bid decides who "
+        "owns the company, and everything behind it is left with what the price leaves.",
+        "A 363 sale needs no vote. The juniors who were waiting for a plan to negotiate found "
+        "that the business had been sold before there was one.",
+    ],
     "double_dip": [
         "Liability management mostly buys time. On the record 40 per cent of these companies file "
         "within a year and 71 per cent within three.",
@@ -448,6 +506,9 @@ def lesson(*, path, tranches, final, equity_mid, equity_final, docs, group, fulc
                   "nonprorata": "a repurchase exception wider than a pro rata offer",
                   "double_dip": "intercompany debt with no cap"}[path]
         work.append(f"and Step 6 would have found {clause} before the trade, not after it")
+    elif path == "credit_bid":
+        work.append(f"and Step 6 would have found an agent able to credit bid for a secured "
+                    f"{fulcrum_name} where value broke: the class that would take the keys in a sale")
     elif path == "freefall":
         work.append("and the absence of any support agreement was the tell that this would be fought")
     elif path == "recovers":
