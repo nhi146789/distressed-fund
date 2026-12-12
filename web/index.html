@@ -4040,7 +4040,7 @@ const COACH = {
     const where = /^STEP /.test(g.step || '') ? `${esc(g.step)} \u00b7 ${g.n} OF ${g.of}`
                                              : `${g.n} OF ${g.of}`;
     const label = b.kind === 'done' ? `${where} \u00b7 DONE`
-                : b.kind === 'end' ? 'THE CASE IS WALKED' : where;
+                : b.kind === 'end' ? 'THE CASE IS WALKED \u00b7 WELL DONE' : where;
     const pips = Array.from({length: g.of || 0}, (_, i) =>
       `<i class="${i + 1 < g.n || g.key === 'done' ? 'd' : (i + 1 === g.n ? 'n' : '')}"></i>`).join('');
     let body = '';
@@ -4054,13 +4054,16 @@ const COACH = {
       if(g.parts > 1) body += `<p style="color:#7d808c;font-size:.86em">Part ${g.part} of ${g.parts} of this step.</p>`;
     }
     if(g.flag && b.kind !== 'done') body += `<p class="gf">${esc(g.flag)}</p>`;
-    const more = this.queue.length
-      ? `<button data-c="next">NEXT STEP \u203a</button>` : `<button data-c="guide">GUIDE</button>`;
+    // The end: his send-off, and the desk one click away (PRACTICE EXIT), asked for nothing.
+    const end = b.kind === 'end' || (g.key === 'done' && !this.queue.length);
+    const more = this.queue.length ? `<button data-c="next">NEXT STEP \u203a</button>`
+               : end ? `<button data-c="desk" class="sure">GO TO THE DESK \u203a</button>`
+               : `<button data-c="guide">GUIDE</button>`;
     // RESTART: Calderon again from the top (PRACTICE RESTART); SKIP: to the desk
     // (PRACTICE EXIT), and a reload stays there. Each asked once in place.
     const again = (this.sure === 'again' ? `<button data-c="again" class="sure">START OVER? YES</button>`
                             : `<button data-c="again" title="Calderon again from the top">RESTART</button>`) +
-                  (this.sure === 'skip' ? `<button data-c="skip" class="sure">TO THE DESK? YES</button>`
+                  (end ? '' : this.sure === 'skip' ? `<button data-c="skip" class="sure">TO THE DESK? YES</button>`
                             : `<button data-c="skip" title="Leave the guided case for the desk. PRACTICE brings you back.">SKIP</button>`);
     el.innerHTML = `<div class="cw"><canvas width="120" height="120" title="Click to put him away or bring him back"></canvas>
         <div><div class="ch">${who}</div><div class="ct">${label}</div>
@@ -4075,6 +4078,7 @@ const COACH = {
       const c = bt.dataset.c;
       if(c === 'next') this.next(true);
       else if(c === 'again' || c === 'skip') this.again(c);
+      else if(c === 'desk'){ this.sure = 'skip'; this.again('skip'); }   // finished: no need to ask
       else if(c === 'min') this.toggle();
       else if(c === 'guide' && TE.open) termGo('GUIDE');
       else if(c === 'guide') termOpen('GUIDE');

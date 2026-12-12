@@ -831,3 +831,24 @@ def test_every_call_in_the_script_comes_after_the_tab_it_stands_on():
                 for tab in tabs:
                     assert tab in st.needs and st.needs.index(tab) < st.needs.index(call), (
                         st.key, call, tab)
+
+
+def test_the_send_off_congratulates_and_sums_up_the_players_own_run():
+    """At the end Ferrance said only 'That is the whole process, once': no well done, no
+    word on how the run went (Vinh, 12 December 2026)."""
+    from career import guided
+    c = guided.PracticeCareer()
+    c.verdicts[guided.CASE_ID] = {"score": 70, "findings": [
+        {"key": "fulcrum", "label": "The fulcrum", "ok": True},
+        {"key": "ebitda", "label": "Your EBITDA", "ok": True},
+        {"key": "ev", "label": "Your valuation range", "ok": False}]}
+    c.book.closed[guided.CASE_ID] = {"legs": [{"pnl": 1.25}], "pnl": 1.25}
+    line = guided.send_off(c)
+    assert line.startswith("Well done.")
+    assert "scored 70%: 2 of 3 held, and you were wrong on your valuation range." in line
+    assert "The position made +$1.2M." in line or "The position made +$1.3M." in line
+    assert "ready for the desk" in line
+    c.book.closed[guided.CASE_ID] = {"legs": [{"pnl": -0.4}], "pnl": -0.4}
+    assert "The position lost $0.4M." in guided.send_off(c)
+    c.book.closed[guided.CASE_ID] = {"legs": [], "pnl": 0.0}
+    assert "You took no position" in guided.send_off(c)

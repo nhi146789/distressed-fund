@@ -37,7 +37,7 @@ from typing import Any
 
 from analysis.steps import READING
 from career.model import Career
-from career.world import Listing, World
+from career.world import Listing, World, _signed_money
 
 CASE_ID = "CALD"
 MENTOR = "Martin Ferrance"
@@ -489,8 +489,8 @@ SCRIPT: tuple[Step, ...] = (
                   "you could have found before the trade.",),
         good="Knowing which step you would do differently on the desk.",
         needs=("seen:DBRF",),
-        done=("That is the whole process, once. On the desk you will do it with fifty names "
-              "and eight hours a day. PRACTICE EXIT when you are ready."),
+        done=("Good. You read it back against what happened, which is the habit that "
+              "makes the next one better."),
     ),
 )
 
@@ -667,14 +667,51 @@ def advanced(before: Step | None, c: Career) -> str:
     return line
 
 
+def send_off(c: Career) -> str:
+    """What he says when the case is walked: well done, your run in a line, the desk.
+
+    Only reached after the debrief has been read, so the outcome is open by then. The run
+    is the player's own, from the save: the calls as the committee marked them at
+    resolution and what the position made or lost (Vinh, 12 December 2026).
+    """
+    run = []
+    v = c.verdicts.get(CASE_ID) or {}
+    fs = v.get("findings") or []
+    if fs:
+        right = [f for f in fs if f.get("ok") is True]
+        wrong = [f["label"].lower() for f in fs if f.get("ok") is False]
+        run.append(f"Your calls scored {v.get('score', 0)}%: {len(right)} of {len(fs)} held"
+                   + (f", and you were wrong on {_and(wrong)}." if wrong else "."))
+    rec = c.book.closed.get(CASE_ID) or {}
+    legs = rec.get("legs") or []
+    if legs:
+        run.append(f"The position made {_signed_money(rec.get('pnl') or 0.0)}."
+                   if (rec.get("pnl") or 0.0) >= 0 else
+                   f"The position lost {_signed_money(rec.get('pnl') or 0.0)[1:]}.")
+    elif rec:
+        run.append("You took no position, which is a call too.")
+    weak = fs and (v.get("score") or 0) < 50
+    return " ".join([
+        "Well done. That is the whole process, start to finish: you screened the name, did "
+        "the work, wrote it up, took it through committee and saw it out.",
+        *run,
+        ("The calls are what to work on; the order you work in, you have." if weak else
+         "That is how it should go."),
+        "You are ready for the desk: fifty names, eight hours a day, and nobody saying which "
+        "step comes next. Take today's order with you."])
+
+
+def _and(xs: list[str]) -> str:
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+
+
 # --------------------------------------------------------------------------- what is shown
 def strip(c: Career) -> dict:
     """The one-line prompt shown at the top of every screen in practice."""
     st = current(c)
     if st is None:
         return {"who": MENTOR, "step": "DONE", "title": "The case is walked",
-                "line": "That is the whole process, once. PRACTICE EXIT returns you to your "
-                        "campaign; PRACTICE RESTART runs Calderon again.",
+                "line": send_off(c),
                 "next": "PRACTICE EXIT", "flag": "", "key": "done",
                 "n": len(SCRIPT), "of": len(SCRIPT), "brief": "", "part": 1, "parts": 1,
                 "prev": done_line(c, SCRIPT[-1]), "look": mentor_look()}
