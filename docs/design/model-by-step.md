@@ -1,6 +1,6 @@
 # One model, built step by step — design note
 
-Status: proposal for Vinh's approval, 10 December 2026. Nothing below is built.
+Status: parts 5 and 6 approved and built 10 December 2026; part 4 built 11 December; parts 1-3 approved ("just build it fully") and built 12 December 2026. One change from the proposal in part 1: the workbook is written whole, once, not a tab at a time, because writing a tab into a saved workbook means rewriting the player's file (openpyxl drops Excel's cached values, which the grader reads, and a copy open in Excel saves over the new tab). Held by `tests/test_model.py`.
 
 ## The problem
 

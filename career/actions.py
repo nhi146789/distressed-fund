@@ -214,7 +214,9 @@ def _ic_decision(c: Career, case_id: str) -> Result:
                       f"The committee reads memos; it does not read guesses.")
 
     s = get_case(case_id)
-    findings, quality = review(s, calls, c.knowledge.has)
+    from career import own_model
+    model = own_model.figures(c, s)
+    findings, quality = review(s, calls, c.knowledge.has, model)
     weak = [f for f in findings if f.ok is False]
     cred = c.character.credibility / 100
     size = round(c.character.capital * (0.15 + 0.55 * quality + 0.30 * cred), 1)
@@ -236,8 +238,15 @@ def _ic_decision(c: Career, case_id: str) -> Result:
     if gaps:
         body += ("\n\nNot done: " + ", ".join(gaps) +
                  ". That is the first thing they will ask about if this goes wrong.")
+    # A memo with no model behind its figures still gets the size its coherence earns; it
+    # does not earn the committee's regard. Skipping Excel costs Credibility, nothing else.
+    backed = bool(model)
+    if not backed:
+        body += ("\n\nNo model behind these figures: they were typed, not taken from a tab "
+                 "you built. That is allowed, and it is noticed.")
     notes = c.character.award(xp=25 if first_time else 0,
-                              credibility=3 if (first_time and quality > 0.85) else 0)
+                              credibility=3 if (first_time and quality > 0.85 and backed)
+                              else 0)
     return Result(True, f"Approved: ${size:,.1f}M of risk", body, notes, approved=size)
 
 

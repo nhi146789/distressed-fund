@@ -304,16 +304,17 @@ READING: dict[str, str] = {
 }
 
 # The screens and drills that practise each step, in the order to open them. A drill is
-# `XL n`, numbered as the XL screen numbers `drills.ALL`.
+# `XL n`, numbered as the XL screen numbers `drills.ALL`: the tabs of the model, in step
+# order (`drills.model.TABS`).
 TRY_THIS: dict[str, tuple[str, ...]] = {
     "s1": ("FIL", "SU"),
     "s2": ("QA", "MGMT"),
     "s3a": ("FA", "QTR", "XL 1", "XL 2"),
-    "s3b": ("CF", "XL 3"),
-    "s3c": ("CAP", "MAT"),
-    "s4": ("FCST", "XL 3"),
-    "s5": ("VAL", "WF", "XL 6", "XL 5"),
-    "s6": ("DOCS", "COV", "XL 4"),
+    "s3b": ("CF", "XL 2"),
+    "s3c": ("CAP", "MAT", "XL 3"),
+    "s4": ("FCST", "XL 4"),
+    "s5": ("VAL", "WF", "XL 5", "XL 6"),
+    "s6": ("DOCS", "COV"),
     "s7": ("MEMO",),
 }
 

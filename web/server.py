@@ -30,10 +30,10 @@ try:                                                             # noqa: E402
     from career.world import World
     from situations.library import register
     from drills import ALL as DRILLS
-    from drills.core import export as xl_export, grade as xl_grade, path_for
+    from drills.core import grade as xl_grade, path_for, workbook_for
     from career.judgement import CONFIDENCES, DIRECTIONS, SIDES, Calls, LME_KEYS, mark, review
     from web import terminal as TERM
-    from career import guided
+    from career import guided, own_model
 except ImportError as e:
     print(f"\n  The engine will not import: {e}\n"
           "\n  This almost always means the wrong Python. The engine needs numpy and"
@@ -48,6 +48,18 @@ except ImportError as e:
 
 N_PROCEDURAL = 48
 MD_NAME = "Ferrance"
+
+
+def _no_model(field_: str) -> str:
+    """What CALL says when asked to take a figure from a tab that is not there."""
+    from drills import ALL
+    from drills.handoff import drill_no
+    key = own_model.SOURCES["ebitda" if field_ == "ebitda" else "ev_low"][1]
+    what = "EBITDA" if field_ == "ebitda" else "range"
+    usage = ("CALL EBITDA <figure>" if field_ == "ebitda"
+             else "CALL EV <low> <high> <confidence>")
+    return (f"No {what} of yours to take: hand in your {ALL[key].sheet} tab "
+            f"(XL {drill_no(key)} SUBMIT), or type it: {usage}.")
 
 
 def _open_in_excel(p: Path) -> None:
@@ -446,12 +458,29 @@ class Game:
             r = do(self.career, case_id, s.name, key, s.stage)
         if r.ok and key == "join_group":
             self.career.log.append(f"d{self.career.clock.world_day}: restricted on {case_id}")
+        extra = ""
+        if r.ok and key == "model":
+            # Building the model is building it: the hours open FCST and your workbook's
+            # Debt schedule tab, which starts from the EBITDA on your Three statement tab.
+            extra = self._open_model_tab(s, "debt")
         said = self._guide_after(before)
         self.career.save()
         self.caught_up = []
         return {"ok": r.ok, "headline": r.headline,
-                "detail": r.detail + (f"\n\n{said}" if said else ""),
+                "detail": r.detail + (f"\n\n{extra}" if extra else "")
+                + (f"\n\n{said}" if said else ""),
                 "notes": r.notes, "approved": r.approved}
+
+    def _open_model_tab(self, s, key: str) -> str:
+        """Open (or first write) the workbook holding this drill's tab; say where it is."""
+        from drills.handoff import drill_no
+        d = DRILLS.get(key)
+        if d is None or d.why_not(s):
+            return ""
+        p, fresh = workbook_for(d, s, self.models_dir)
+        _open_in_excel(p)
+        return (f"{'Written and opened' if fresh else 'Opened'} {p.name}: the "
+                f"'{d.sheet}' tab is yours to build. XL {drill_no(key)} SUBMIT grades it.")
 
     # ---- the floor
     def conversation(self, who: str) -> dict:
@@ -646,14 +675,15 @@ class Game:
             # Polled by the page while a workbook is open, so a save can be checked.
             return {"ok": True, "mtime": path.stat().st_mtime if path.exists() else 0.0}
         if action == "export":
-            # Never over your work: an existing workbook is opened, not rewritten.
-            fresh = not path.exists()
-            p = xl_export(d, s, self.models_dir) if fresh else path
+            # Never over your work: an existing workbook is opened, not rewritten. The
+            # first XL on a name writes its whole model, a tab per step (`drills.model`).
+            p, fresh = workbook_for(d, s, self.models_dir)
             _open_in_excel(p)
             where = "data/practice-models" if self.practice else "models"
+            tab = f" Your tab is '{d.sheet}'." if p.name.endswith("_model.xlsx") else ""
             return {"ok": True, "mtime": p.stat().st_mtime,
-                    "msg": (f"{'Written to' if fresh else 'Opened'} {where}/{s.id}/{p.name}. "
-                            f"Every save is checked; SUBMIT when you are done.")}
+                    "msg": (f"{'Written to' if fresh else 'Opened'} {where}/{s.id}/{p.name}."
+                            f"{tab} Every save is checked; SUBMIT when you are done.")}
         if action == "check":
             # Coaching only: nothing recorded, no hours, no unlock.
             r = xl_grade(d, s, path)
@@ -726,10 +756,28 @@ class Game:
                         return {"ok": False, "msg": f"Line 1 to {len(s.tranches)}, or NONE."}
                     calls.fulcrum = s.tranches[i - 1].id
             elif f == "ebitda":
-                calls.ebitda = float(args[0])
+                if args and args[0]:
+                    calls.ebitda = float(args[0])
+                else:
+                    # No figure typed: the one on your own Three statement tab, as an
+                    # analyst writes the exhibit's number into the memo.
+                    mine = own_model.figures(c, s).get("ebitda")
+                    if mine is None:
+                        return {"ok": False, "msg": _no_model("ebitda")}
+                    calls.ebitda = round(mine, 1)
             elif f == "ev":
-                lo, hi = float(args[0]), float(args[1])
+                if len(args) >= 2:
+                    lo, hi = float(args[0]), float(args[1])
+                    conf_arg = args[2:]
+                else:
+                    # CALL EV, or CALL EV <confidence>: the range on your Valuation tab.
+                    mine = own_model.figures(c, s)
+                    if "ev_low" not in mine or "ev_high" not in mine:
+                        return {"ok": False, "msg": _no_model("ev")}
+                    lo, hi = round(mine["ev_low"]), round(mine["ev_high"])
+                    conf_arg = args[:1]
                 calls.ev_low, calls.ev_high = min(lo, hi), max(lo, hi)
+                args = [lo, hi] + list(conf_arg)
                 if len(args) > 2:
                     # The third argument is how sure you say you are. It is the whole
                     # input to CAL: a range without one cannot be scored for calibration,

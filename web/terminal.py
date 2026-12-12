@@ -1377,7 +1377,7 @@ def scr_help(g, s=None):
               "ADV 30            run the world forward thirty days",
               "SIGN          on DEC: consent, take the fee, go restricted",
               "DECLINE       on DEC: stay out and stay free to trade",
-              "XL 1          open modelling drill 1 in Excel; every save is checked",
+              "XL 1          open your model at tab 1 in Excel; every save is checked",
               "XL 1 CHECK    have it checked now, nothing recorded",
               "XL 1 SUBMIT   grade the workbook you built (GRADE 1 also works)",
               "CALD          load that name and stay on this screen",
@@ -1563,8 +1563,19 @@ def scr_fcst(g, s):
     if not g.career.knowledge.has(s.id, "model"):
         return _locked("FCST", s, "Build the model first \u2014 3 hours at your desk. A "
                                   "forecast you did not build is management's forecast.")
-    base = forecast(s, ForecastAssumptions(years=3, revenue_growth=-0.01, margin_change=0.0))
-    down = forecast(s, ForecastAssumptions(years=3, revenue_growth=-0.07, margin_change=-0.02))
+    # Your forecast starts from your EBITDA, as Gatto's ch. 10 model carries forward the
+    # adjusted income of ch. 7; with no call it starts from management's, and says so.
+    from career.judgement import Calls
+    yours = Calls.from_dict(g.career.calls.get(s.id)).ebitda
+    base = forecast(s, ForecastAssumptions(years=3, revenue_growth=-0.01, margin_change=0.0),
+                    ebitda=yours)
+    down = forecast(s, ForecastAssumptions(years=3, revenue_growth=-0.07, margin_change=-0.02),
+                    ebitda=yours)
+    mgmt_e = s.ltm.adjusted_ebitda
+    source = (note(f"Starts from the EBITDA you called, {yours:,.0f}, against management's "
+                   f"{mgmt_e:,.0f}.") if yours is not None else
+              note(f"Starts from management's adjusted EBITDA, {mgmt_e:,.0f}, because you "
+                   f"have not called your own. CALL EBITDA, and this forecast is yours."))
     def f(df):
         cols = ["Year", "Revenue", "EBITDA", "Free cash flow", "Cash", "Net leverage", "Coverage"]
         rows = []
@@ -1579,7 +1590,7 @@ def scr_fcst(g, s):
                       col("NET LEV", "r", 9), col("COVER", "r", 8)], rows)
     return {"title": f"{s.id} FCST \u00b7 FORECAST", "sub": s.name, "blocks":
             _step_head(st) + [
-        fcst_chart(s, base, down),
+        fcst_chart(s, base, down), source,
         head("BASE CASE"), f(base),
         rule(), head("DOWNSIDE  revenue -7%, margin -200bp"), f(down),
         note("The downside is the case that matters. It is the one you have to survive, "
@@ -1981,15 +1992,29 @@ def scr_memo(g, s):
 
     fulc = ("nothing breaks" if calls.fulcrum == "NONE" else
             next((t.name for t in s.tranches if t.id == calls.fulcrum), None))
+    # The memo shows the call and what your own model says beside it, so a call taken from
+    # the tab and one typed over it are both visible (own_model; the committee reads both).
+    from career import own_model
+    mine = own_model.figures(c, s)
+
+    def model_says(*keys, fmt="{:,.0f}"):
+        if not all(k in mine for k in keys):
+            return ""
+        return "  · your model: " + "–".join(fmt.format(mine[k]) for k in keys)
+
     rows = [
         [["FULCRUM", "k"], [fulc or "\u2014", "w" if fulc else "m"],
          ["CALL FULCRUM <line|NONE>", "m"]],
-        [["EBITDA", "k"], [shown(calls.ebitda, "{:,.0f}"), "w" if calls.ebitda else "m"],
-         ["CALL EBITDA 118", "m"]],
+        [["EBITDA", "k"], [shown(calls.ebitda, "{:,.0f}") + model_says("ebitda"),
+                           "w" if calls.ebitda else "m"],
+         ["CALL EBITDA (your tab) or CALL EBITDA 118" if "ebitda" in mine
+          else "CALL EBITDA 118", "m"]],
         [["VALUE", "k"],
-         [f"{calls.ev_low:,.0f}\u2013{calls.ev_high:,.0f} at {calls.ev_conf}%"
-          if calls.ev_low else "\u2014", "w" if calls.ev_low else "m"],
-         ["CALL EV 900 1150 80", "m"]],
+         [(f"{calls.ev_low:,.0f}\u2013{calls.ev_high:,.0f} at {calls.ev_conf}%"
+           if calls.ev_low else "\u2014") + model_says("ev_low", "ev_high"),
+          "w" if calls.ev_low else "m"],
+         ["CALL EV 80 (your tab) or CALL EV 900 1150 80" if "ev_low" in mine
+          else "CALL EV 900 1150 80", "m"]],
         [["LME", "k"], [", ".join(calls.lme) if calls.lme else
                         ("none available" if c.knowledge.has(s.id, "docs") and
                          s.id in c.calls else "\u2014"),
@@ -2027,14 +2052,15 @@ def scr_memo(g, s):
             ("view", "view" not in missing),
             ("trade", bool(calls.legs()) and "trade" not in missing),
             ("conviction", "conviction" not in missing))]),
-        table([col("", "l", 10), col("WHAT YOU SAID", "l", 46),
-               col("HOW TO SET IT", "l", 40)], rows),
+        table([col("", "l", 10), col("WHAT YOU SAID", "l", 46, wrap=True),
+               col("HOW TO SET IT", "l", 40, wrap=True)], rows),
         _memo_readout(g, s, calls),
     ]
     # The committee pass runs from the first call, not the last. An incomplete memo
     # still has things in it that argue with each other, and the point of saying so now
     # is that he can still change his mind cheaply.
-    findings, quality = review(s, calls, c.knowledge.has)
+    from career import own_model
+    findings, quality = review(s, calls, c.knowledge.has, own_model.figures(c, s))
     scored = [f for f in findings if f.ok is not None]
     blocks += [
         rule(),
@@ -3020,7 +3046,7 @@ def scr_edu(g, s=None):
 
 # ------------------------------------------------------------ modelling drills
 def scr_xl(g, s):
-    """Three models to build in real Excel, and what the grader found last time."""
+    """Your model of this name, a tab per step in real Excel, and what the grader found."""
     from drills import ALL as DRILLS
     from drills.core import path_for
     c = g.career
@@ -3049,10 +3075,14 @@ def scr_xl(g, s):
         table([col("#", "l", 4), col("MODEL", "l", 45), col("TARGET", "r", 8),
                col("UNLOCKS", "l", 11), col("LAST RESULT", "l", 26)], rows),
     ] + skipped + [
-        note("XL 1 writes the stub to the models folder and opens it in Excel; after "
-             "that it opens your workbook and never rewrites it. Each save is checked "
-             "and the MD says what to look at; the comments on each row say where in the "
-             "filings it lives. XL 1 SUBMIT records the grade."),
+        note("One workbook per name, a tab per step in the order above: green cells link "
+             "a tab to the one before, so the forecast, the valuation and the waterfall "
+             "all start from the EBITDA on your Three statement tab. The first XL writes "
+             "the whole workbook to the models folder and opens it in Excel; after that it "
+             "only opens it and never rewrites it. Each save is checked and the MD says "
+             "what to look at; the comments on each row say where in the filings it lives. "
+             "XL n SUBMIT grades tab n. CALL EBITDA and CALL EV with no figures take them "
+             "from your submitted tabs."),
         rule(), head("HOW IT IS MARKED"),
         text(["The grader reads your workbook twice: once for the numbers Excel cached, "
               "and once for the formulas behind them. So it marks two separate things \u2014 "

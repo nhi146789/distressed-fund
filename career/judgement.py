@@ -161,11 +161,17 @@ class Finding:
 
 
 # ------------------------------------------------------------------ coherence
-def review(s, calls: Calls, knowledge_has) -> tuple[list[Finding], float]:
+def review(s, calls: Calls, knowledge_has,
+           model: dict[str, float] | None = None) -> tuple[list[Finding], float]:
     """What a committee can see before the outcome. Returns findings and a 0–1 quality.
 
     Nothing here knows the resolution. Every test is whether the memo argues with itself
     or with work the analyst has not done.
+
+    `model` is what the analyst's own submitted tabs say (`career.own_model.figures`), or
+    None when the caller has not read it. A call that differs from the analyst's own model
+    is the memo arguing with its own exhibit, and counts; a call with no model behind it is
+    noted at no weight, because skipping Excel is allowed and is never marked wrong.
     """
     from analysis.metrics import recovery_at
     from analysis.scorecard import ebitda_band
@@ -250,10 +256,45 @@ def review(s, calls: Calls, knowledge_has) -> tuple[list[Finding], float]:
                                                                       " — that is a strong view "
                                                                       "on thin work"), 2))
 
+    # 7. The calls stand on the analyst's own model.
+    if model is not None:
+        out.append(_model_finding(calls, model))
+
     scored = [f for f in out if f.ok is not None]
     weight = sum(f.weight for f in scored)
     quality = sum(f.weight for f in scored if f.ok) / weight if weight else 0.0
     return out, quality
+
+
+MODEL_LABEL = "The calls stand on your own model"
+# How far a call may sit from the analyst's own tab before the memo argues with its exhibit:
+# rounding and a small judgement made after the tab was saved, but not a different number.
+MODEL_TOL = {"ebitda": 0.02, "ev_low": 0.05, "ev_high": 0.05}
+
+
+def _model_finding(calls: Calls, model: dict[str, float]) -> Finding:
+    """Does each call agree with the tab it should come from? Reads only the player's own
+    inputs: their calls, and the cells of their own workbook."""
+    pairs = [("ebitda", "EBITDA", calls.ebitda), ("ev_low", "low", calls.ev_low),
+             ("ev_high", "high", calls.ev_high)]
+    called = [(k, w, v) for k, w, v in pairs if v is not None]
+    if not called:
+        return Finding("model", MODEL_LABEL, None, "nothing called yet", 0)
+    behind = [(k, w, v) for k, w, v in called if k in model]
+    if not behind:
+        return Finding("model", MODEL_LABEL, None, "no model behind these calls: they "
+                       "were typed, not taken from a tab you built", 0)
+    off = [f"your {w} is {v:,.0f} and your own tab says {model[k]:,.0f}"
+           for k, w, v in behind
+           if abs(v - model[k]) > MODEL_TOL[k] * max(abs(model[k]), 1.0)]
+    if off:
+        return Finding("model", MODEL_LABEL, False,
+                       "; ".join(off) + ". Either the memo or the model is wrong, and the "
+                       "committee will ask which", 2)
+    unbacked = [w for k, w, v in called if k not in model]
+    return Finding("model", MODEL_LABEL, True,
+                   "every figure ties to the tab it came from"
+                   + (f" (no tab behind your {', '.join(unbacked)})" if unbacked else ""), 2)
 
 
 def _paid_at(s, ev: float) -> dict[str, float]:

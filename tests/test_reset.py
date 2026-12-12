@@ -217,9 +217,12 @@ def test_each_company_keeps_its_workbooks_in_its_own_folder(tmp_path, monkeypatc
     for cid in ("PINE", "CALD"):
         s = get_case(cid)
         for key in ("fin", "ltm", "wf"):
-            p = core.path_for(s, ALL[key])
+            p = core.drill_file(s, ALL[key])
             assert p.parent.name == cid, f"{cid} {key} landed in {p.parent.name}"
             assert p.name == f"{cid}_{key}.xlsx", "the ticker stays in the filename too"
+            # The one model a name now has lives in the same folder, ticker in its name.
+            m = core.path_for(s, ALL[key])
+            assert m.parent.name == cid and m.name == f"{cid}_model.xlsx"
     assert sorted(d.name for d in tmp_path.iterdir() if d.is_dir()) == ["CALD", "PINE"]
 
 
@@ -230,7 +233,7 @@ def test_a_reset_archives_the_folders_and_leaves_none_behind(tmp_path, monkeypat
     monkeypatch.setattr(core, "MODELS_DIR", tmp_path)
     for cid in ("PINE", "CALD"):
         for key in ("fin", "ltm"):
-            core.path_for(get_case(cid), ALL[key]).write_bytes(b"x")
+            core.drill_file(get_case(cid), ALL[key]).write_bytes(b"x")
 
     moved = core.archive_models("20261120-0300")
     assert moved == 4
@@ -240,7 +243,7 @@ def test_a_reset_archives_the_folders_and_leaves_none_behind(tmp_path, monkeypat
     assert not (tmp_path / "PINE").exists(), "an emptied company folder is swept up"
 
     # A second reset must not drag the first archive along with it.
-    core.path_for(get_case("PINE"), ALL["fin"]).write_bytes(b"y")
+    core.drill_file(get_case("PINE"), ALL["fin"]).write_bytes(b"y")
     assert core.archive_models("20261120-0400") == 1
     assert (arch / "PINE" / "PINE_fin.xlsx").exists(), "the first archive stayed put"
 

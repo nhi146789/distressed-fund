@@ -32,9 +32,8 @@ def c():
 def _write(key, label, value, col=3, base=None):
     """Export the stub and type one figure beside its label, as the player would."""
     s = get_case(CID)
-    p = dc.path_for(s, ALL[key], base or guided.practice_models_dir())
-    if not p.exists():
-        dc.export(ALL[key], s, base or guided.practice_models_dir())
+    # As the game does it: the first XL writes the name's whole model, later ones open it.
+    p, _ = dc.workbook_for(ALL[key], s, base or guided.practice_models_dir())
     wb = load_workbook(p)
     ws = wb[ALL[key].sheet]
     row = next(r[0].row for r in ws.iter_rows(min_col=1, max_col=1)
@@ -76,7 +75,7 @@ def test_the_graded_adjusted_tab_hands_its_ebitda_into_3c(c):
     _grade(c, "fin")
     line = guided.done_line(c, guided.BY_KEY["s3a"])
     assert line.startswith(guided.BY_KEY["s3a"].done)
-    assert "Your Adjusted tab says $412M" in line and "3(c)" in line
+    assert "Your Three statement tab says $412M" in line and "3(c)" in line
     assert "no graded tab" not in line
 
 
@@ -119,14 +118,14 @@ def test_ferrance_says_it_when_the_step_moves_on_and_on_his_card(c):
     _write("fin", "Your defensible EBITDA", 412.0)
     _grade(c, "fin")
     said = guided.advanced(guided.BY_KEY["s3a"], c)
-    assert "Your Adjusted tab says $412M" in said
+    assert "Your Three statement tab says $412M" in said
 
 
 def test_his_card_on_the_next_step_carries_the_figure(c, monkeypatch):
     _write("fin", "Your defensible EBITDA", 412.0)
     _grade(c, "fin")
     monkeypatch.setattr(guided, "current", lambda _c: guided.BY_KEY["s3b"])
-    assert "Your Adjusted tab says $412M" in guided.strip(c)["prev"]
+    assert "Your Three statement tab says $412M" in guided.strip(c)["prev"]
 
 
 def test_steps_without_a_tab_keep_the_scripts_line():

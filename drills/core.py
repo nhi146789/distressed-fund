@@ -229,11 +229,22 @@ def folder_for(s, base: Path | None = None) -> Path:
     return d
 
 
-def path_for(s, drill: Drill, base: Path | None = None) -> Path:
+def drill_file(s, drill: Drill, base: Path | None = None) -> Path:
+    """The old one-file-per-drill workbook. Still read where a save already has one."""
     # The file keeps the ticker in its name as well as its folder, because it leaves the
     # folder: it gets opened in Excel, attached to something, and found again in a
     # downloads pile where `fin.xlsx` means nothing.
     return folder_for(s, base) / f"{s.id}_{drill.key}.xlsx"
+
+
+def path_for(s, drill: Drill, base: Path | None = None) -> Path:
+    """Where this drill's tab lives: the name's one model, unless an old per-drill file
+    for it already exists, which keeps its work and keeps being graded."""
+    old = drill_file(s, drill, base)
+    if old.exists():
+        return old
+    from drills.model import model_path
+    return model_path(s, base)
 
 
 def archive_models(stamp: str, base: Path | None = None) -> int:
@@ -283,11 +294,29 @@ def archived_model_sets() -> list[Path]:
     return sorted((p for p in MODELS_DIR.glob("archive-*") if p.is_dir()), reverse=True)
 
 
+def workbook_for(drill: Drill, s, base: Path | None = None) -> tuple[Path, bool]:
+    """The workbook this drill's tab lives in, written if there is none: (path, written).
+
+    New work goes into the name's one model, written whole the first time (`drills.model`).
+    A workbook that exists is never rewritten, whether the model or an old per-drill file.
+    """
+    p = path_for(s, drill, base)
+    if p.exists():
+        return p, False
+    from drills.model import export as export_model
+    return export_model(s, base), True
+
+
 def export(drill: Drill, s, base: Path | None = None) -> Path:
+    """One drill on its own, in its own file, as before the model. Rewrites that file.
+
+    The game no longer writes these (it writes the model, `workbook_for`); the tests and the
+    reference models in `test_selfplay.py` grade each drill alone through it.
+    """
     wb = drill.build(s)
     readme(wb, drill, s)
     from drills.coach import annotate
     annotate(drill, wb)
-    p = path_for(s, drill, base)
+    p = drill_file(s, drill, base)
     wb.save(p)
     return p

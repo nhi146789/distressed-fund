@@ -2919,8 +2919,9 @@ async function termCommand(raw){
     await termGo('MGMT'); TE.msg = r.msg; termPaint(); return;
   }
 
-  // CALL records one of the five judgements the memo has to carry.
-  if(parts[0]==='CALL' && parts.length >= 3){
+  // CALL records one of the five judgements the memo has to carry. CALL EBITDA and CALL EV
+  // with no figures take them from your own submitted tab (own_model on the server).
+  if(parts[0]==='CALL' && parts.length >= 2){
     const r = await (await jfetch('/api/call', {method:'POST',
         headers:{'Content-Type':'application/json'},
         body: JSON.stringify({id: TE.data.current, field: parts[1],

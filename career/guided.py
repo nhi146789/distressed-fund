@@ -262,7 +262,8 @@ SCRIPT: tuple[Step, ...] = (
                "room, line by line. Every multiple you apply later is applied to this number."),
         opens=("FA", "QTR", "XL"),
         commands=("FA", "QTR", "XL 1, then XL 1 SUBMIT: the LTM tab",
-                  "XL 2, then XL 2 SUBMIT: the Adjusted tab", "CALL EBITDA <your number>"),
+                  "XL 2, then XL 2 SUBMIT: the Three statement tab (your add-back bridge)",
+                  "CALL EBITDA: takes the figure on your Three statement tab"),
         look_for=("Add-backs that recur every year. A 'one-off' that appears in all three "
                   "years is a cost of doing business.",
                   "Savings that have not happened yet. A run-rate saving is a promise.",
@@ -310,7 +311,7 @@ SCRIPT: tuple[Step, ...] = (
                "you own, counting everything ranked ahead of it."),
         opens=("CAP", "MAT"),
         commands=("ACT, then 'Map the capital structure'", "CAP", "MAT",
-                  "XL 4, then XL 4 SUBMIT: the Covenants tab"),
+                  "XL 3, then XL 3 SUBMIT: the Covenant tab"),
         look_for=("Leverage through each tranche, using your EBITDA from Step 3(a).",
                   "Debt that is not called debt: leases, which Gatto capitalises at a "
                   "multiple of rent, and receivables that have been sold.",
@@ -335,7 +336,7 @@ SCRIPT: tuple[Step, ...] = (
                "which you have to be right."),
         opens=("FCST",),
         commands=("ACT, then 'Build the model'", "FCST",
-                  "XL 3, then XL 3 SUBMIT: the Forecast tab"),
+                  "XL 4, then XL 4 SUBMIT: the Debt schedule tab"),
         look_for=("In the downside, when does liquidity run out, and does it run out before "
                   "the first maturity?",
                   "Whether the company could refinance at today's prices, or whether the "
@@ -358,9 +359,9 @@ SCRIPT: tuple[Step, ...] = (
                "company if it restructures."),
         opens=("VAL", "WF"),
         commands=("ACT, then 'Pull comparables'", "VAL", "EX <n> to drop a comparable that "
-                  "does not belong", "XL 6, then XL 6 SUBMIT: the Valuation tab", "WF",
-                  "CALL EV <low> <high> <confidence>",
-                  "XL 5, then XL 5 SUBMIT: the Waterfall tab",
+                  "does not belong", "XL 5, then XL 5 SUBMIT: the Valuation tab", "WF",
+                  "CALL EV <confidence>: takes your Valuation tab's range",
+                  "XL 6, then XL 6 SUBMIT: the Waterfall tab",
                   "CALL FULCRUM <line>"),
         look_for=("The note under each comparable. At least one is not a fair comparison; "
                   "throw it out with EX and watch the field move.",
@@ -592,31 +593,32 @@ def note_call(c: Career, field_: str) -> None:
 
 
 # The tab each drill builds, as the MD names it when he asks for it.
-XL_TAB = {"ltm": "LTM", "fin": "Adjusted", "cov": "Covenants", "debt": "Forecast",
-          "val": "Valuation", "wf": "Waterfall"}
+# Named as the tab is named in the workbook, so what he says is what the player sees.
+XL_TAB = {"ltm": "LTM build", "fin": "Three statement", "cov": "Covenant",
+          "debt": "Debt schedule", "val": "Valuation", "wf": "Waterfall"}
 
 
 # How each step ends, as Gatto's chapters do: the figure on the tab just built, and the step
 # it carries into. (drill, tab name, the CELLS it reads, the sentence with {0}, {1}...)
 HANDOFF: dict[str, tuple[tuple[str, str, tuple[str, ...], str], ...]] = {
-    "s3a": (("fin", "Adjusted", ("ebitda",),
-             "Your Adjusted tab says {0}. That is the EBITDA you carry into 3(c)."),
-            ("ltm", "LTM", ("run_rate",),
-             "Your LTM tab carries the run-rate at {0}; hold it against the headline.")),
-    "s3b": (("fin", "Cash flow", ("fcf",),
-             "Your cash flow tab says free cash flow of {0}. That is what the runway rests "
-             "on, and what the forecast in Step 4 starts from."),),
-    "s3c": (("cov", "Covenants", ("tested", "cushion"),
-             "Your covenant tab tests at {0}, with {1} of EBITDA before a breach. That "
+    "s3a": (("fin", "Three statement", ("ebitda",),
+             "Your Three statement tab says {0}. That is the EBITDA you carry into 3(c)."),
+            ("ltm", "LTM build", ("run_rate",),
+             "Your LTM build tab carries the run-rate at {0}; hold it against the headline.")),
+    "s3b": (("fin", "Three statement", ("fcf",),
+             "The cash flow on your Three statement tab says free cash flow of {0}. That "
+             "is what the runway rests on, and what the forecast in Step 4 starts from."),),
+    "s3c": (("cov", "Covenant", ("tested", "cushion"),
+             "Your Covenant tab tests at {0}, with {1} of EBITDA before a breach. That "
              "cushion is what the downside in Step 4 has to eat through."),),
-    "s4": (("debt", "Forecast", ("exit_lev",),
-            "Your forecast tab ends at {0} net leverage. That is the debt your valuation "
+    "s4": (("debt", "Debt schedule", ("exit_lev",),
+            "Your Debt schedule tab ends at {0} net leverage. That is the debt your valuation "
             "in Step 5 has to cover."),),
     "s5": (("val", "Valuation", ("ev_low", "ev_high"),
-            "Your valuation tab says {0} to {1}. That is the pie the documents in Step 6 "
+            "Your Valuation tab says {0} to {1}. That is the pie the documents in Step 6 "
             "decide how to slice."),
            ("wf", "Waterfall", ("fulcrum",),
-            "Your waterfall tab names {0} as the fulcrum.")),
+            "Your Waterfall tab names {0} as the fulcrum.")),
 }
 
 
@@ -767,8 +769,10 @@ def _next_line(st: Step, todo: list[str]) -> str:
         return (f"Build your {XL_TAB[arg]} tab in Excel first: XL {n} opens it, and "
                 f"XL {n} SUBMIT when it is saved. The call comes after, from your own tab.")
     if kind == "call":
-        return {"ebitda": "Make the call: CALL EBITDA with the figure you would defend.",
-                "ev": "Make the call: CALL EV low high confidence.",
+        return {"ebitda": "Make the call: CALL EBITDA takes the figure your Three statement tab "
+                          "hands on. Type a number after it only to overwrite your own model.",
+                "ev": "Make the call: CALL EV and your confidence (CALL EV 80) takes the range "
+                      "on your Valuation tab.",
                 "fulcrum": "Make the call: CALL FULCRUM with the line your value breaks at.",
                 "lme": "Make the call: CALL LME with every structure the document permits, "
                        "or NONE.",
@@ -830,7 +834,9 @@ def committee_view(c: Career):
     if not any([calls.ebitda is not None, calls.ev_low is not None,
                 calls.fulcrum is not None, calls.direction is not None]):
         return [], None
-    return review(get_case(CASE_ID), calls, c.knowledge.has)
+    from career import own_model
+    s = get_case(CASE_ID)
+    return review(s, calls, c.knowledge.has, own_model.figures(c, s))
 
 
 # The call a player types, and the committee finding that reads it. `view` is read by the
@@ -842,7 +848,9 @@ FINDING_FOR = {"ebitda": "ebitda", "ev": "ev", "fulcrum": "fulcrum", "lme": "lme
 def _findings(c: Career):
     from career.judgement import review
     from situations.library import get_case
-    return review(get_case(CASE_ID), _calls(c), c.knowledge.has)[0]
+    from career import own_model
+    s = get_case(CASE_ID)
+    return review(s, _calls(c), c.knowledge.has, own_model.figures(c, s))[0]
 
 
 def _lower_first(label: str) -> str:

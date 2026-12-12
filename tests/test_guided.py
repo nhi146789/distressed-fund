@@ -433,7 +433,9 @@ def test_feedback_on_the_calls_is_the_committees_own():
               direction="long")
     c.calls[guided.CASE_ID] = k.to_dict()
     mine = guided.committee_view(c)
-    theirs = review(get_case(guided.CASE_ID), k, c.knowledge.has)
+    from career import own_model
+    s = get_case(guided.CASE_ID)
+    theirs = review(s, k, c.knowledge.has, own_model.figures(c, s))
     assert mine == theirs
     assert any(f.ok is False for f in mine[0])
 

@@ -47,22 +47,51 @@ def _fmt(x, kind: str) -> str | None:
     return f"${x:,.0f}M" if abs(x) >= 100 else f"${x:,.1f}M"
 
 
-def read(name: str, s, base: Path | None = None) -> str | None:
-    """The player's own figure for `name`, formatted, or None if there is none to read."""
+_CACHE: dict = {}
+
+
+def _sheet(path: Path, sheet: str):
+    """The saved values of one sheet, read once per save of the file.
+
+    The committee's live read and the guide ask for these after every move; reading a whole
+    model each time made a walk of the guided case ten times slower. Keyed on the file's
+    modification time, so a save in Excel is always read fresh.
+    """
+    try:
+        stamp = path.stat().st_mtime_ns
+    except OSError:
+        return None
+    k = (str(path), sheet)
+    hit = _CACHE.get(k)
+    if hit and hit[0] == stamp:
+        return hit[1]
+    try:
+        ws = load_workbook(path, data_only=True)[sheet]
+    except Exception:
+        ws = None
+    _CACHE[k] = (stamp, ws)
+    return ws
+
+
+def value(name: str, s, base: Path | None = None):
+    """The player's own cell for `name` as Excel last saved it: a number, a text for the
+    fulcrum, or None if there is nothing there to read."""
     key, text, cols, kind = CELLS[name]
     path = path_for(s, ALL[key], base)
-    if not path.exists():
-        return None
-    try:
-        ws = load_workbook(path, data_only=True)[ALL[key].sheet]
-    except Exception:
+    ws = _sheet(path, ALL[key].sheet)
+    if ws is None:
         return None
     for row in ws.iter_rows(min_col=1, max_col=1):
         cell = row[0]
         if isinstance(cell.value, str) and cell.value.strip().startswith(text):
             for col in cols:
-                out = _fmt(ws.cell(row=cell.row, column=col).value, kind)
-                if out is not None:
-                    return out
+                x = ws.cell(row=cell.row, column=col).value
+                if _fmt(x, kind) is not None:
+                    return x.strip() if isinstance(x, str) else float(x)
             return None
     return None
+
+
+def read(name: str, s, base: Path | None = None) -> str | None:
+    """The player's own figure for `name`, formatted, or None if there is none to read."""
+    return _fmt(value(name, s, base), CELLS[name][3])
