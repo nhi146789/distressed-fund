@@ -479,6 +479,10 @@
   #menu .foot{position:absolute;left:0;right:0;bottom:5%;text-align:center;
          font:clamp(10px,.95vw,12px)/1 ui-monospace,Menlo,monospace;color:#4e515c;letter-spacing:.16em}
   #menu .foot b{color:#ff9e2c;font-weight:600}
+  /* GATE: while the browser holds sound back, the start screen asks for a key first. */
+  #menu .gate{font:600 clamp(12px,1.2vw,15px)/1 ui-monospace,Menlo,monospace;letter-spacing:.32em;
+        color:#ff9e2c;text-align:center;cursor:pointer;animation:mblink 1.6s ease-in-out infinite}
+  @keyframes mblink{0%,100%{opacity:1}50%{opacity:.35}}
   /* The start screen's energy: a moving market behind it (#menu canvas, MENU.paint), the
      title's letters dropping in, a light sweeping over it, the buttons rising, the choice
      pulsing. Amber only, so green and red keep their meaning. Still for reduced motion. */
@@ -4439,7 +4443,7 @@ addEventListener('mousedown', (e) => {
    page reloads straight into the new campaign's first morning. EXIT, top left of the
    office, comes back here; RESUME returns to the floor as it was. */
 const MENU = {
-  on: false, el: null, sel: 0, ask: false, done: null,
+  on: false, el: null, sel: 0, ask: false, done: null, gate: false,
   begun(){ return !!(S && (S.intro_seen || S.scene_seen)); },
   open(){
     this.el = this.el || document.getElementById('menu');
@@ -4451,6 +4455,11 @@ const MENU = {
     this.t0 = performance.now(); this.entered = false;
     SND.init();                                   // THEME: try for sound at once, every time
     if(SND.mus) SND.theme(true);
+    // GATE: a browser holds sound back until a key or a click, and the first key here was
+    // usually ENTER on RESUME, which left before the theme could play. So while sound is
+    // held back the screen asks for any key first; that key brings the sound and the
+    // buttons. Sound already running (EXIT from the office), muted, or music off: no gate.
+    this.gate = !!(SND.on && SND.mus && SND.ctx && SND.ctx.state !== 'running');
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const loop = () => { if(!this.on) return; this.paint(); if(!still) this.raf = requestAnimationFrame(loop); };
     loop();
@@ -4508,14 +4517,15 @@ const MENU = {
     const mark = [...'DISTRESSED'].map((c, i) => `<span style="--i:${i}">${c}</span>`).join('');
     this.fg.innerHTML = `<div class="card"><div class="mark">${mark}</div>
         <div class="sub">FIND THE FULCRUM &nbsp;·&nbsp; MAKE THE CALL</div><div class="rule"></div>
-        ${ask}<div class="btns">${it.map(([l, a], i) =>
-          `<button data-a="${a}" style="--i:${i}" class="${i === this.sel ? 'sel' : ''}">${l}</button>`).join('')}</div></div>
+        ${ask}${this.gate ? '<div class="gate">PRESS ANY KEY</div>' : `<div class="btns">${it.map(([l, a], i) =>
+          `<button data-a="${a}" style="--i:${i}" class="${i === this.sel ? 'sel' : ''}">${l}</button>`).join('')}</div>`}</div>
         <div class="foot"><b>&uarr; &darr;</b> CHOOSE &nbsp;·&nbsp; <b>ENTER</b> GO<span class="snd" hidden>
         &nbsp;·&nbsp; PRESS ANY KEY FOR SOUND</span></div>`;
     this.el.className = this.entered ? 'on' : 'on enter';       // the entrance plays once per opening
     if(!this.entered) setTimeout(() => { this.entered = true; }, 50);
     this.el.querySelectorAll('button').forEach(b => b.onclick = (e) => {
       e.stopPropagation(); this.act(b.dataset.a); });
+    this.el.onclick = () => { if(this.gate) this.ungate(); };
     this.sndHint();
   },
   async act(a){
@@ -4540,7 +4550,10 @@ const MENU = {
     this.close(a);
   },
   /* While the browser holds sound back, the foot says how to have it. */
+  ungate(){ SND.init(); this.gate = false; this.draw(); },
   sndHint(){
+    // the sound came up by itself (a browser that allows it): the gate has nothing to wait for
+    if(this.gate && SND.ctx && SND.ctx.state === 'running'){ this.gate = false; this.draw(); return; }
     const h = this.fg && this.fg.querySelector('.snd'); if(!h) return;
     h.hidden = !(SND.on && SND.mus && SND.ctx && SND.ctx.state !== 'running');
   },
@@ -4551,6 +4564,7 @@ const MENU = {
   },
   key(e){
     e.preventDefault(); e.stopImmediatePropagation();
+    if(this.gate){ if(!['shift','control','alt','meta'].includes(e.key.toLowerCase())) this.ungate(); return; }
     const n = this.items().length, k = e.key.toLowerCase();
     if(k === 'arrowdown' || k === 's' || k === 'tab'){ this.sel = (this.sel + 1) % n; this.draw(); SND.init(); SND.tick(); }
     else if(k === 'arrowup' || k === 'w'){ this.sel = (this.sel + n - 1) % n; this.draw(); SND.init(); SND.tick(); }
