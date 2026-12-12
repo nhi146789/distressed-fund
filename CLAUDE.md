@@ -131,6 +131,7 @@ Rules that cross every area:
 - No statistic touches a price, a recovery, a waterfall or a fulcrum.
 - Nothing shown before `COMMIT` carries a case's resolution.
 - The framework comes from the book on disk: pull the chapter (`analysis/CLAUDE.md`), cite chapter and page, never copy the prose.
+- A change to a general mechanism (one that applies to every case) applies to the guided case too, in the same piece of work: Calderon on the practice save, its workbooks in `practice-models`, and Ferrance's script in `career/guided.py` where the change shows up there. Test it on the practice save as well (Vinh, 12 December 2026).
 
 ---
 
