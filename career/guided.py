@@ -256,8 +256,9 @@ SCRIPT: tuple[Step, ...] = (
         brief=("What does this business really earn? Management prints an adjusted EBITDA "
                "with add-backs. Your job is to decide which of them you would defend in a "
                "room, line by line. Every multiple you apply later is applied to this number."),
-        opens=("FA", "QTR"),
-        commands=("FA", "QTR", "CALL EBITDA <your number>"),
+        opens=("FA", "QTR", "XL"),
+        commands=("FA", "QTR", "XL 1, then XL 1 SUBMIT: the LTM tab",
+                  "XL 2, then XL 2 SUBMIT: the Adjusted tab", "CALL EBITDA <your number>"),
         look_for=("Add-backs that recur every year. A 'one-off' that appears in all three "
                   "years is a cost of doing business.",
                   "Savings that have not happened yet. A run-rate saving is a promise.",
@@ -266,7 +267,9 @@ SCRIPT: tuple[Step, ...] = (
         good=("An EBITDA you can walk from reported to your figure, line by line, with a "
               "reason for every add-back you keep. The committee checks it sits inside the "
               "band a careful analyst could argue for."),
-        needs=("k:filings", "seen:FA", "call:ebitda"),
+        # Gatto builds the adjusted income statement before he states the figure (ch. 7,
+        # pp. 191, 200): the tabs come first, and the call is the number they hand on.
+        needs=("k:filings", "seen:FA", "xl:ltm", "xl:fin", "call:ebitda"),
         done=("Noted. Every leverage figure and every valuation from here uses your number, "
               "not theirs."),
         debrief=("The transformation programme recurs and the sourcing savings are a promise; "
@@ -302,7 +305,8 @@ SCRIPT: tuple[Step, ...] = (
                "cumulative: what matters is the multiple of EBITDA through the instrument "
                "you own, counting everything ranked ahead of it."),
         opens=("CAP", "MAT"),
-        commands=("ACT, then 'Map the capital structure'", "CAP", "MAT"),
+        commands=("ACT, then 'Map the capital structure'", "CAP", "MAT",
+                  "XL 4, then XL 4 SUBMIT: the Covenants tab"),
         look_for=("Leverage through each tranche, using your EBITDA from Step 3(a).",
                   "Debt that is not called debt: leases, which Gatto capitalises at a "
                   "multiple of rent, and receivables that have been sold.",
@@ -312,7 +316,7 @@ SCRIPT: tuple[Step, ...] = (
                   "actually reaches."),
         good=("Leverage through the loan and through the notes, the figure you would print "
               "in a memo, with the debt-like items counted and said so."),
-        needs=("k:capstruct", "seen:CAP", "seen:MAT"),
+        needs=("k:capstruct", "seen:CAP", "seen:MAT", "xl:cov"),
         done=("You know the claims. Next you decide what the business will earn, in the "
               "case where things go badly."),
         debrief=("On the reported figures the loan looked comfortably covered. The question "
@@ -326,7 +330,8 @@ SCRIPT: tuple[Step, ...] = (
                "downside is the one that matters to a lender, because it is the case in "
                "which you have to be right."),
         opens=("FCST",),
-        commands=("ACT, then 'Build the model'", "FCST"),
+        commands=("ACT, then 'Build the model'", "FCST",
+                  "XL 3, then XL 3 SUBMIT: the Forecast tab"),
         look_for=("In the downside, when does liquidity run out, and does it run out before "
                   "the first maturity?",
                   "Whether the company could refinance at today's prices, or whether the "
@@ -334,7 +339,7 @@ SCRIPT: tuple[Step, ...] = (
                   "How much of the base case depends on management's savings arriving."),
         good=("Base and downside leverage and liquidity for each year, and one sentence on "
               "what would have to go wrong for you to lose money."),
-        needs=("k:model", "seen:FCST"),
+        needs=("k:model", "seen:FCST", "xl:debt"),
         done=("Now what the whole business is worth, which decides who is covered."),
         debrief=("A forecast models the business. Whatever your downside said, it could not "
                  "see where the assets were allowed to go, and that is where the loss came "
@@ -349,7 +354,9 @@ SCRIPT: tuple[Step, ...] = (
                "company if it restructures."),
         opens=("VAL", "WF"),
         commands=("ACT, then 'Pull comparables'", "VAL", "EX <n> to drop a comparable that "
-                  "does not belong", "WF", "CALL EV <low> <high> <confidence>",
+                  "does not belong", "XL 6, then XL 6 SUBMIT: the Valuation tab", "WF",
+                  "CALL EV <low> <high> <confidence>",
+                  "XL 5, then XL 5 SUBMIT: the Waterfall tab",
                   "CALL FULCRUM <line>"),
         look_for=("The note under each comparable. At least one is not a fair comparison; "
                   "throw it out with EX and watch the field move.",
@@ -360,7 +367,7 @@ SCRIPT: tuple[Step, ...] = (
         good=("A range whose width matches the confidence you put on it (at 80% the "
               "committee allows about twice as wide at the top as at the bottom), and a "
               "fulcrum that your own midpoint actually produces. The committee checks both."),
-        needs=("k:comps", "seen:VAL", "call:ev", "call:fulcrum"),
+        needs=("k:comps", "seen:VAL", "xl:val", "call:ev", "xl:wf", "call:fulcrum"),
         done=("That is your view of the pie. Now find out who is allowed to take slices "
               "of it. On some credits this next step changes everything you have just done."),
         debrief=("Before the transaction the enterprise covered the loan. After the brand "
@@ -499,6 +506,10 @@ def met(c: Career, token: str) -> bool:
         return c.knowledge.has(CASE_ID, arg)
     if kind == "seen":
         return arg in _guide(c).get("seen", [])
+    if kind == "xl":
+        # The tab has been submitted (XL n SUBMIT), passed or not: it is the player's
+        # model the call stands on, and correctness waits for resolution.
+        return arg in ((getattr(c, "drills", None) or {}).get(CASE_ID) or {})
     if kind == "call":
         calls = _calls(c)
         if arg == "ebitda":
@@ -574,6 +585,11 @@ def note_call(c: Career, field_: str) -> None:
     called = _guide(c).setdefault("called", [])
     if f and f not in called:
         called.append(f)
+
+
+# The tab each drill builds, as the MD names it when he asks for it.
+XL_TAB = {"ltm": "LTM", "fin": "Adjusted", "cov": "Covenants", "debt": "Forecast",
+          "val": "Valuation", "wf": "Waterfall"}
 
 
 # How each step ends, as Gatto's chapters do: the figure on the tab just built, and the step
@@ -704,6 +720,11 @@ def _next_line(st: Step, todo: list[str]) -> str:
         return (f"Do the work: on ACT, '{a.label}'." if a else st.brief)
     if kind == "seen":
         return f"Open {arg} and read it with the questions in GUIDE."
+    if kind == "xl":
+        from drills import handoff
+        n = handoff.drill_no(arg)
+        return (f"Build your {XL_TAB[arg]} tab in Excel first: XL {n} opens it, and "
+                f"XL {n} SUBMIT when it is saved. The call comes after, from your own tab.")
     if kind == "call":
         return {"ebitda": "Make the call: CALL EBITDA with the figure you would defend.",
                 "ev": "Make the call: CALL EV low high confidence.",
@@ -729,6 +750,9 @@ def next_command(c: Career, st: Step) -> str:
     kind, _, arg = todo[0].partition(":")
     if kind == "seen":
         return arg
+    if kind == "xl":
+        from drills import handoff
+        return f"XL {handoff.drill_no(arg)}"
     if kind == "call":
         return f"CALL {arg.upper()}"
     if kind == "k" or todo[0] == "ic":
@@ -966,6 +990,17 @@ LESSONS: dict[str, tuple[Lesson, ...]] = {
          "What the company does, and the market it does it in."),
         ("tab:The tape", "THE TAPE",
          "The latest news on the name, newest first. The tape keeps running while you work."),
+    ),
+    "XL": _L(
+        ("@table", "THE MODELS YOU BUILD",
+         "Each row is a tab of the model, built in real Excel from the filings. XL and the "
+         "row's number writes an empty sheet and opens it; when it is saved, XL, the number "
+         "and SUBMIT hands it in. A call comes after the tab it stands on: the figure you "
+         "type is the one your own sheet hands on, as an analyst builds the exhibit before "
+         "writing the number in the memo."),
+        ("HOW IT IS MARKED", "HOW IT IS MARKED",
+         "The grader reads both the numbers and the formulas behind them. A sheet of typed "
+         "numbers does not pass, however close they are."),
     ),
     "FIL": _L(
         ("ON FILE", "THE FILINGS",

@@ -77,16 +77,25 @@ def _walk_game(g, probe=None):
         assert r["ok"], (field, r)
         note("pre")
 
+    def xl(key):
+        # The tab as the player hands it in: written, then submitted. A stub left empty
+        # still counts as handed in; whether it passed is the grader's business.
+        for action in ("export", "submit"):
+            r = g.drill(cid, key, action)
+            assert r["ok"], (key, action, r)
+        note("pre")
+
     note("pre")
     act("screen"); view("DES")
     act("filings"); view("SU")
     act("industry"); view("QA")
-    view("FA"); call("ebitda", 123)
+    view("FA"); xl("ltm"); xl("fin"); call("ebitda", 123)
     view("CF")
-    act("capstruct"); view("CAP"); view("MAT")
-    act("model"); view("FCST")
-    act("comps"); view("VAL")
+    act("capstruct"); view("CAP"); view("MAT"); xl("cov")
+    act("model"); view("FCST"); xl("debt")
+    act("comps"); view("VAL"); xl("val")
     call("ev", 650, 850, 80)
+    xl("wf")
     call("fulcrum", _line_of(s, _fulcrum_at(s, 750.0)))
     act("docs"); view("DOCS"); call("lme", "dropdown", "exchange")
     # The trade as a pitch writes it: long the loan, short the notes, a target on each.
@@ -207,6 +216,13 @@ def test_every_step_is_reachable_and_advances_in_order_through_the_action_layer(
         guided.note_seen(c, fn)
         tick()
 
+    def xl(*keys):
+        for key in keys:
+            c.drills.setdefault(guided.CASE_ID, {})[key] = {
+                "score": 1, "total": 2, "pct": 50, "passed": False, "day": 0,
+                "attempts": 1}
+        tick()
+
     def calls(**kw):
         k = Calls.from_dict(c.calls.get(guided.CASE_ID))
         for a, v in kw.items():
@@ -217,12 +233,13 @@ def test_every_step_is_reachable_and_advances_in_order_through_the_action_layer(
     act("screen"); seen("DES")
     act("filings"); seen("SU")
     act("industry"); seen("QA")
-    seen("FA"); calls(ebitda=123.0)
+    seen("FA"); xl("ltm", "fin"); calls(ebitda=123.0)
     seen("CF")
-    act("capstruct"); seen("CAP"); seen("MAT")
-    act("model"); seen("FCST")
-    act("comps"); seen("VAL")
+    act("capstruct"); seen("CAP"); seen("MAT"); xl("cov")
+    act("model"); seen("FCST"); xl("debt")
+    act("comps"); seen("VAL"); xl("val")
     calls(ev_low=650.0, ev_high=850.0, ev_conf=80)
+    xl("wf")
     calls(fulcrum=_fulcrum_at(s, 750.0))
     act("docs"); seen("DOCS")
     calls(lme=["dropdown"]); guided.note_call(c, "lme"); tick()
@@ -777,3 +794,40 @@ def test_the_page_builds_the_screen_through_her_lesson():
     html = (Path(__file__).resolve().parents[1] / "web" / "index.html").read_text()
     assert "LESSON.html(d)" in html and "LESSON.after()" in html
     assert "action: 'toured'" in html
+
+
+# ------------------------------------------------------------------ the Excel comes first
+def test_profitability_asks_for_the_excel_tabs_before_the_ebitda_call():
+    """Vinh, 12 December 2026, the third time of asking: Calderon asked for CALL EBITDA
+    before any Excel. Gatto builds the adjusted income statement, then states the figure
+    (ch. 7, pp. 191, 200). A call typed early is kept, but the step waits for the tabs."""
+    import web.server as S
+    g = S.Game()
+    g.enter_practice()
+    cid = guided.CASE_ID
+    for key, fn in (("screen", "DES"), ("filings", "SU"), ("industry", "QA")):
+        assert g.act(cid, key)["ok"]
+        g.view(fn, cid)
+    g.view("FA", cid)
+    st = guided.current(g.career)
+    assert st.key == "s3a"
+    assert guided.next_command(g.career, st) == "XL 1"
+    assert "Excel" in guided.strip(g.career)["line"]
+    assert "CALL EBITDA" not in guided.strip(g.career)["line"]
+    assert g.call(cid, "ebitda", ["123"])["ok"]
+    assert guided.current(g.career).key == "s3a", "the call moved on with no tab behind it"
+    for key in ("ltm", "fin"):
+        for action in ("export", "submit"):
+            assert g.drill(cid, key, action)["ok"]
+    assert guided.current(g.career).key == "s3b"
+
+
+def test_every_call_in_the_script_comes_after_the_tab_it_stands_on():
+    pairs = {"call:ebitda": ("xl:ltm", "xl:fin"), "call:ev": ("xl:val",),
+             "call:fulcrum": ("xl:wf",)}
+    for st in guided.SCRIPT:
+        for call, tabs in pairs.items():
+            if call in st.needs:
+                for tab in tabs:
+                    assert tab in st.needs and st.needs.index(tab) < st.needs.index(call), (
+                        st.key, call, tab)
