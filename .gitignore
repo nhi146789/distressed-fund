@@ -24,3 +24,4 @@ data/*.tmp
 data/practice.json
 data/practice-*.json
 data/practice.lock
+data/practice-models/
