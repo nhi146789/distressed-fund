@@ -1,4 +1,5 @@
 import hashlib
+import json
 import sys
 import tempfile
 from pathlib import Path
@@ -60,6 +61,23 @@ def the_players_files_are_never_touched():
     changed = sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))
     assert not changed, ("the test suite touched the player's own files:\n  "
                          + "\n  ".join(changed))
+
+
+@pytest.fixture(autouse=True)
+def no_guided_case_left_open():
+    """A test that enters the guided case and stops there leaves the sandbox's practice
+    save marked open, and every later `Game()` would start inside it (the game reopens an
+    unfinished guided case at start-up). Close it after each test, the way SKIP does."""
+    yield
+    from career import model
+    p = model.SAVE_PATH.with_name("practice.json")
+    try:
+        d = json.loads(p.read_text())
+    except (OSError, ValueError):
+        return
+    if (d.get("guide") or {}).get("active"):
+        d["guide"]["active"] = False
+        p.write_text(json.dumps(d))
 
 
 from core.simulation import Simulation, load_config  # noqa: E402

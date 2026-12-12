@@ -4056,9 +4056,12 @@ const COACH = {
     if(g.flag && b.kind !== 'done') body += `<p class="gf">${esc(g.flag)}</p>`;
     const more = this.queue.length
       ? `<button data-c="next">NEXT STEP \u203a</button>` : `<button data-c="guide">GUIDE</button>`;
-    // RESTART: Calderon again from the top (PRACTICE RESTART), asked once in place.
-    const again = this.sure ? `<button data-c="again" class="sure">START OVER? YES</button>`
-                            : `<button data-c="again" title="Calderon again from the top">RESTART</button>`;
+    // RESTART: Calderon again from the top (PRACTICE RESTART); SKIP: to the desk
+    // (PRACTICE EXIT), and a reload stays there. Each asked once in place.
+    const again = (this.sure === 'again' ? `<button data-c="again" class="sure">START OVER? YES</button>`
+                            : `<button data-c="again" title="Calderon again from the top">RESTART</button>`) +
+                  (this.sure === 'skip' ? `<button data-c="skip" class="sure">TO THE DESK? YES</button>`
+                            : `<button data-c="skip" title="Leave the guided case for the desk. PRACTICE brings you back.">SKIP</button>`);
     el.innerHTML = `<div class="cw"><canvas width="120" height="120" title="Click to put him away or bring him back"></canvas>
         <div><div class="ch">${who}</div><div class="ct">${label}</div>
         <div class="ch"><span>${b.kind === 'end' ? '' : esc(g.title || '')}</span></div></div></div>
@@ -4071,7 +4074,7 @@ const COACH = {
       e.stopPropagation();
       const c = bt.dataset.c;
       if(c === 'next') this.next(true);
-      else if(c === 'again') this.again();
+      else if(c === 'again' || c === 'skip') this.again(c);
       else if(c === 'min') this.toggle();
       else if(c === 'guide' && TE.open) termGo('GUIDE');
       else if(c === 'guide') termOpen('GUIDE');
@@ -4080,18 +4083,18 @@ const COACH = {
   },
 
   /* The first click asks, the second within a few seconds restarts; left alone it lapses. */
-  async again(){
+  async again(c = 'again'){
     clearTimeout(this.sureT);
-    if(!this.sure){
-      this.sure = true; this.render(); SND.tick && SND.tick();
+    if(this.sure !== c){
+      this.sure = c; this.render(); SND.tick && SND.tick();
       this.sureT = setTimeout(() => { this.sure = false; if(this.beat) this.render(); }, 4000);
       return;
     }
     this.sure = false;
     this.cur = null; this.sig = ''; this.queue = []; this.beat = null;   // he starts afresh too
-    if(!TE.open) termOpen('GUIDE');
+    if(!TE.open) termOpen(c === 'skip' ? 'SCRN' : 'GUIDE');
     for(let i = 0; i < 60 && TE.phase !== 'on'; i++) await new Promise(r => setTimeout(r, 100));
-    if(TE.phase === 'on') await termCommand('PRACTICE RESTART');
+    if(TE.phase === 'on') await termCommand(c === 'skip' ? 'PRACTICE EXIT' : 'PRACTICE RESTART');
   },
 
   toggle(){

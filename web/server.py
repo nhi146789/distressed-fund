@@ -131,6 +131,22 @@ class Game:
         self.models_dir = None
         self._main = None
         self._boot()
+        self._resume_practice()
+
+    def _resume_practice(self) -> None:
+        """Back in the guided case if the game stopped in it and it is not finished.
+
+        The game is held in memory, so a restart of the server (and `--reload` restarts it
+        on every code change) used to drop the player onto the desk mid-lesson. Leaving
+        with PRACTICE EXIT (SKIP on Ferrance's card) clears the mark, so a skipped case
+        stays skipped (Vinh, 12 December 2026).
+        """
+        try:
+            c = guided.load_practice()
+        except Exception:
+            return              # an unreadable practice save is never replaced; the desk opens
+        if c is not None and c.guide.get("active") and guided.current(c) is not None:
+            self.enter_practice()
 
     def _boot(self) -> None:
         """Load the save, or start a campaign if there is none. Used by reset too."""
@@ -258,6 +274,7 @@ class Game:
             c.character.name = self.career.character.name
         world.mark_book(c)
         guided.top_up(c)
+        c.guide["active"] = True
         c.save()
         self._main = (self.world, self.career, self.current, self.caught_up)
         self.world, self.career, self.current = world, c, guided.CASE_ID
@@ -273,6 +290,7 @@ class Game:
             return {"ok": False, "msg": "You are not in practice. PRACTICE starts it.",
                     "state": self.state()}
         from career import model as _model
+        self.career.guide["active"] = False         # left on purpose: a reload stays on the desk
         self.career.save()
         _model.release_lock(guided.practice_path())
         self.world, self.career, self.current, self.caught_up = self._main
@@ -291,6 +309,7 @@ class Game:
         archive_models(stamp, base=guided.practice_models_dir())
         c = guided.new_practice(self.career.character.name)
         self.world.mark_book(c)
+        c.guide["active"] = True
         c.save()
         self.career, self.current, self.caught_up = c, guided.CASE_ID, []
         return {"ok": True, "practice": True,

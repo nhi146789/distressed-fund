@@ -82,7 +82,8 @@ class PracticeCareer(Career):
         d["practice"] = True
         d["guide"] = {"seen": list(self.guide.get("seen", [])),
                       "called": list(self.guide.get("called", [])),
-                      "toured": list(self.guide.get("toured", []))}
+                      "toured": list(self.guide.get("toured", [])),
+                      "active": bool(self.guide.get("active", False))}
         return d
 
     @classmethod
@@ -90,7 +91,10 @@ class PracticeCareer(Career):
         c = super().from_dict(d)
         g = d.get("guide") or {}
         c.guide = {"seen": list(g.get("seen", [])), "called": list(g.get("called", [])),
-                   "toured": list(g.get("toured", []))}
+                   "toured": list(g.get("toured", [])),
+                   # In the guided case when the game last stopped: a reload or a restart
+                   # of the server opens it again until it is finished or skipped.
+                   "active": bool(g.get("active", False))}
         return c
 
 

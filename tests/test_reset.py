@@ -369,3 +369,51 @@ def test_two_resets_in_one_second_keep_both_archives(tmp_path):
     assert [p.name for p in Career.archives(path)] == names[::-1], "newest first"
     gone = Career.prune(path, keep=2)
     assert [p.name for p in gone] == [names[0]], "the oldest of the three goes, not another"
+
+
+def _sandboxed_game(monkeypatch, tmp_path):
+    import career.model as model
+    path = tmp_path / "career.json"
+    monkeypatch.setattr(model, "SAVE_PATH", path)
+    monkeypatch.setattr(model.Career.save, "__defaults__", (path,))
+    monkeypatch.setattr(model.Career.load.__func__, "__defaults__", (path,))
+    monkeypatch.setattr(model.Career.archive.__func__, "__defaults__", (path, ""))
+    monkeypatch.setattr(model.Career.archives.__func__, "__defaults__", (path,))
+    return path
+
+
+def test_a_restart_mid_guided_case_opens_it_again(monkeypatch, tmp_path):
+    """The game is held in memory, so a server restart (--reload restarts on every code
+    change) dropped the player onto the desk in the middle of the guided case."""
+    import web.server as server
+    _sandboxed_game(monkeypatch, tmp_path)
+    g = server.Game()
+    g.login("Vinh", "guided")
+    assert g.practice
+    again = server.Game()                       # what a restart or a reload does
+    assert again.practice, "an unfinished guided case comes back"
+    assert again.career.character.name == "Vinh"
+    assert again.exit_practice()["ok"] and again._main is None
+    assert again.career.character.name == "Vinh", "and the real campaign is behind it"
+
+
+def test_a_skipped_guided_case_stays_skipped(monkeypatch, tmp_path):
+    import web.server as server
+    _sandboxed_game(monkeypatch, tmp_path)
+    g = server.Game()
+    g.login("Vinh", "guided")
+    g.exit_practice()                           # SKIP on Ferrance's card
+    assert not server.Game().practice, "a reload stays on the desk"
+    g2 = server.Game()
+    g2.enter_practice()                         # PRACTICE brings it back, and it sticks
+    assert server.Game().practice
+
+
+def test_a_finished_guided_case_does_not_reopen(monkeypatch, tmp_path):
+    import web.server as server
+    from career import guided
+    _sandboxed_game(monkeypatch, tmp_path)
+    g = server.Game()
+    g.login("Vinh", "guided")
+    monkeypatch.setattr(guided, "current", lambda c: None)
+    assert not server.Game().practice
